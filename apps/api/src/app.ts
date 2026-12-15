@@ -61,9 +61,16 @@ function inventoryUnit(conn: DbConn, users: UsersService): InventoryUnit {
 export function createApp({ db, auth, version, logRequests }: AppDeps) {
   const users = createUsersService({ auth, repo: createUsersRepo(db) })
   const workshops = createWorkshopsService({ repo: createWorkshopsRepo(db) })
+  // `vehicles` se crea después (depende de clientes, que usa las listas de precios):
+  // el inventario lo consulta solo al atender peticiones.
   const inventory = createInventoryService({
     ...inventoryUnit(db, users),
     users,
+    vehicles: {
+      vehicle: (actor, id) => vehicles.get(actor, id),
+      models: (actor, ids) => vehicles.listModels(actor, { ids }),
+      resolveModel: async (actor, make, model) => (await vehicles.resolveModel(actor, { make, model })).model,
+    },
     inTransaction: (fn) => db.transaction((tx) => fn(inventoryUnit(tx, users))),
   })
   const services = createServicesService({

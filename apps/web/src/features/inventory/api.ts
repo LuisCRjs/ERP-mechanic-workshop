@@ -5,6 +5,10 @@ import {
   type CategoryInput,
   categorySchema,
   type CreatePartInput,
+  type PartApplicationInput,
+  type PartsForVehicleQuery,
+  importResultSchema,
+  partApplicationSchema,
   type PartInput,
   partListSchema,
   partSchema,
@@ -17,6 +21,7 @@ import {
   type SearchPartsInput,
   type SearchReceiptsInput,
   stockMovementListSchema,
+  vehiclePartSchema,
 } from '@erp/shared'
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
@@ -143,3 +148,55 @@ export const useCancelReceipt = () =>
   useInventoryMutation(async ({ id, reason }: { id: string; reason: string }) =>
     receiptSchema.parse((await api.post(`/inventory/receipts/${id}/cancel`, { reason })).data),
   )
+
+export function applicationsQueryOptions(partId: string) {
+  return queryOptions({
+    queryKey: [...inventoryKeys.parts, 'applications', partId],
+    queryFn: async () => partApplicationSchema.array().parse((await api.get(`/inventory/parts/${partId}/applications`)).data),
+  })
+}
+
+/** Refacciones para un vehículo (registrado, o modelo y año): capturadas y sus equivalentes. */
+export function partsForVehicleQueryOptions(query: PartsForVehicleQuery) {
+  return queryOptions({
+    queryKey: [...inventoryKeys.parts, 'for-vehicle', query],
+    queryFn: async () => vehiclePartSchema.array().parse((await api.get('/inventory/parts/for-vehicle', { params: query })).data),
+  })
+}
+
+export async function fetchPart(id: string) {
+  return partSchema.parse((await api.get(`/inventory/parts/${id}`)).data)
+}
+
+export async function fetchEquivalents(id: string) {
+  return partSummarySchema.array().parse((await api.get(`/inventory/parts/${id}/equivalents`)).data)
+}
+
+/** Refacciones que ya tienen ese número (para preguntar si son equivalentes). */
+export async function partsByNumber(number: string, excludeId?: string) {
+  const { data } = await api.get('/inventory/parts/by-number', { params: { number, excludeId } })
+  return partSummarySchema.array().parse(data)
+}
+
+export const useAddApplication = () =>
+  useInventoryMutation(async ({ partId, data }: { partId: string; data: PartApplicationInput }) =>
+    partApplicationSchema.array().parse((await api.post(`/inventory/parts/${partId}/applications`, data)).data),
+  )
+
+export const useRemoveApplication = () =>
+  useInventoryMutation(async ({ partId, id }: { partId: string; id: string }) =>
+    partApplicationSchema.array().parse((await api.delete(`/inventory/parts/${partId}/applications/${id}`)).data),
+  )
+
+export const useLinkEquivalents = () =>
+  useInventoryMutation(async (partIds: string[]) => {
+    await api.post('/inventory/parts/equivalents', { partIds })
+  })
+
+export const useUnlinkEquivalent = () =>
+  useInventoryMutation(async ({ id, otherId }: { id: string; otherId: string }) => {
+    await api.delete(`/inventory/parts/${id}/equivalents/${otherId}`)
+  })
+
+export const useImport = (kind: 'applications' | 'equivalences') =>
+  useInventoryMutation(async (rows: unknown[]) => importResultSchema.parse((await api.post(`/inventory/parts/import/${kind}`, { rows })).data))

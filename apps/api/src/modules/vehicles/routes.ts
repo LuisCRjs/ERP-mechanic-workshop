@@ -1,4 +1,4 @@
-import { searchVehiclesSchema, vehicleInputSchema } from '@erp/shared'
+import { resolveModelSchema, searchVehiclesSchema, vehicleInputSchema } from '@erp/shared'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { validate } from '../../lib/validate.ts'
@@ -13,6 +13,14 @@ const canEdit = requireRole('admin', 'reception', 'cashier')
 export function vehiclesRoutes(service: VehiclesService) {
   return new Hono<AuthedEnv>()
     .use(requireSession)
+    // Catálogo de marcas y modelos (antes de '/:id').
+    .get('/makes', async (c) => c.json(await service.listMakes(c.var.user)))
+    .get('/models', validate('query', z.object({ makeId: z.uuid().optional().catch(undefined) })), async (c) =>
+      c.json(await service.listModels(c.var.user, { makeId: c.req.valid('query').makeId })),
+    )
+    .post('/models', canEdit, validate('json', resolveModelSchema), async (c) =>
+      c.json(await service.resolveModel(c.var.user, c.req.valid('json')), 201),
+    )
     .get('/', validate('query', searchVehiclesSchema), async (c) =>
       c.json(await service.search(c.var.user, c.req.valid('query'))),
     )

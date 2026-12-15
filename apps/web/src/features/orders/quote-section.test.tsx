@@ -71,6 +71,8 @@ function mockWorkshop(laborRate = '400.00') {
         data: { id: CUSTOMER_ID, name: 'Ana', phone: '5511110000', email: null, rfc: null, address: null, notes: null, priceListId: MAYOREO, createdAt: now2, updatedAt: now2 },
       }
     }
+    // Sugerencias para el vehículo e historial: vacías en estas pruebas.
+    if (url === '/inventory/parts/for-vehicle' || url.endsWith('/vehicle-parts')) return { data: [] }
     if (url === '/inventory/parts') {
       // El precio que se pide es el de la lista del cliente.
       expect(config?.params?.priceListId).toBe(MAYOREO)
@@ -91,6 +93,7 @@ function mockWorkshop(laborRate = '400.00') {
               minStock: null,
               lastCost: '200.0000',
               price: '350.00',
+              category: null,
             },
           ],
           total: 1,
@@ -131,7 +134,8 @@ describe('QuoteSection', () => {
     http.post.mockResolvedValue(respond(makeOrder([balatas])))
     renderWithRouter(<QuoteSection order={makeOrder()} editable />)
     fireEvent.click(await screen.findByRole('button', { name: 'Refacción' }))
-    typeInto('Refacción del catálogo', 'bd-1')
+    // El buscador aparece cuando carga el cliente (su lista de precios).
+    fireEvent.change(await screen.findByLabelText('Refacción del catálogo'), { target: { value: 'bd-1' } })
     fireEvent.click(await screen.findByRole('button', { name: /Balatas delanteras BD-1/ }))
     expect((screen.getByLabelText('Descripción') as HTMLInputElement).value).toBe('Balatas delanteras BD-1')
     typeInto('Cantidad', '2')

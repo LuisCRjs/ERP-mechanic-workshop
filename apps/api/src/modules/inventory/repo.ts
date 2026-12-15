@@ -11,6 +11,7 @@ import {
   locations,
   ne,
   or,
+  partApplications,
   partCategories,
   partPrices,
   partReferences,
@@ -61,6 +62,7 @@ const stockExpr = sql<string>`coalesce((select sum(${stockBalances.quantity}) fr
 const summaryColumns = (priceListId: string) => ({
   part: parts,
   brandName: brands.name,
+  categoryName: partCategories.name,
   stock: stockExpr,
   price: sql<string | null>`(select ${partPrices.price} from ${partPrices} where ${partPrices.partId} = ${partIdColumn} and ${partPrices.priceListId} = ${priceListId})`,
 })
@@ -68,6 +70,7 @@ const summaryColumns = (priceListId: string) => ({
 export type PartSummaryRow = {
   part: typeof parts.$inferSelect
   brandName: string | null
+  categoryName: string | null
   stock: string
   price: string | null
 }
@@ -234,6 +237,8 @@ export function createInventoryRepo(db: DbConn) {
         belowMin?: boolean
         active: boolean
         priceListId: string
+        /** Refacciones que le quedan al vehículo: salen primero. */
+        fitIds?: string[]
         limit: number
         offset: number
       },
@@ -260,8 +265,10 @@ export function createInventoryRepo(db: DbConn) {
           .select(summaryColumns(opts.priceListId))
           .from(parts)
           .leftJoin(brands, eq(brands.id, parts.brandId))
+          .leftJoin(partCategories, eq(partCategories.id, parts.categoryId))
           .where(filter)
           .orderBy(
+            ...(opts.fitIds?.length ? [desc(inArray(parts.id, opts.fitIds))] : []),
             // Coincidencia exacta de código o número de parte primero.
             ...(exact ? [desc(sql`${parts.code} = ${exact} or ${parts.partNumberKey} = ${exactKey}`)] : []),
             asc(spanishOrder(parts.name)),
@@ -289,6 +296,7 @@ export function createInventoryRepo(db: DbConn) {
         .select(summaryColumns(priceListId))
         .from(parts)
         .leftJoin(brands, eq(brands.id, parts.brandId))
+          .leftJoin(partCategories, eq(partCategories.id, parts.categoryId))
         .where(and(eq(parts.workshopId, workshopId), inArray(parts.id, ids)))
       return rows as PartSummaryRow[]
     },
@@ -304,6 +312,7 @@ export function createInventoryRepo(db: DbConn) {
         .select(summaryColumns(priceListId))
         .from(parts)
         .leftJoin(brands, eq(brands.id, parts.brandId))
+          .leftJoin(partCategories, eq(partCategories.id, parts.categoryId))
         .where(
           and(
             eq(parts.workshopId, workshopId),
@@ -416,6 +425,117 @@ export function createInventoryRepo(db: DbConn) {
           )))`,
         })
         .where(and(eq(parts.workshopId, workshopId), target))
+    },
+
+    // ── Equivalencias ────────────────────────────────────────────────────────
+
+    /** Refacciones que tienen ese número como número de parte o de referencia. */
+    async partIdsWithKey(workshopId: string, key: string) {
+      const rows = await db
+        .select({ id: parts.id })
+        .from(parts)
+        .where(
+          and(
+            eq(parts.workshopId, workshopId),
+            or(
+              eq(parts.partNumberKey, key),
+              sql`exists (select 1 from ${partReferences} r where r.part_id = ${partIdColumn} and r.number_key = ${key})`,
+            ),
+          ),
+        )
+      return rows.map((r) => r.id)
+    },
+
+    /** Refacciones por código exacto o número de parte (para importar). */
+    async findByCodeOrNumber(workshopId: string, text: string) {
+      const code = text.trim().toUpperCase()
+      const key = code.replace(/[^0-9A-Z]/g, '')
+      return db
+        .select({ id: parts.id, code: parts.code })
+        .from(parts)
+        .where(and(eq(parts.workshopId, workshopId), or(eq(parts.code, code), key ? eq(parts.partNumberKey, key) : undefined)))
+        .limit(3)
+    },
+
+    async addReference(
+      workshopId: string,
+      partId: string,
+      ref: { kind: 'oe' | 'alt'; brandName: string | null; number: string; numberKey: string },
+    ) {
+      await db.insert(partReferences).values({ ...ref, workshopId, partId }).onConflictDoNothing()
+    },
+
+    /** Quita de cada refacción las referencias que la ligan con la otra. */
+    async removeSharedReferences(workshopId: string, aId: string, bId: string) {
+      const keysOf = (id: string) =>
+        sql`(select pk.part_number_key from ${parts} pk where pk.id = ${id} and pk.part_number_key is not null)`
+      await db
+        .delete(partReferences)
+        .where(
+          and(
+            eq(partReferences.workshopId, workshopId),
+            or(
+              and(eq(partReferences.partId, bId), sql`${partReferences.numberKey} in ${keysOf(aId)}`),
+              and(eq(partReferences.partId, aId), sql`${partReferences.numberKey} in ${keysOf(bId)}`),
+            ),
+          ),
+        )
+    },
+
+    // ── Aplicaciones ─────────────────────────────────────────────────────────
+
+    async addApplication(
+      workshopId: string,
+      partId: string,
+      app: { modelId: string; yearFrom: number | null; yearTo: number | null; note: string | null },
+    ) {
+      const [row] = await db
+        .insert(partApplications)
+        .values({ ...app, workshopId, partId })
+        .returning()
+      return row!
+    },
+
+    async deleteApplication(workshopId: string, partId: string, id: string) {
+      const [row] = await db
+        .delete(partApplications)
+        .where(and(eq(partApplications.workshopId, workshopId), eq(partApplications.partId, partId), eq(partApplications.id, id)))
+        .returning()
+      return row ?? null
+    },
+
+    listApplications(workshopId: string, partId: string) {
+      return db
+        .select()
+        .from(partApplications)
+        .where(and(eq(partApplications.workshopId, workshopId), eq(partApplications.partId, partId)))
+        .orderBy(asc(partApplications.createdAt))
+    },
+
+    async replaceApplications(
+      workshopId: string,
+      partId: string,
+      apps: { modelId: string; yearFrom: number | null; yearTo: number | null; note: string | null }[],
+    ) {
+      await db.delete(partApplications).where(and(eq(partApplications.workshopId, workshopId), eq(partApplications.partId, partId)))
+      if (apps.length > 0) await db.insert(partApplications).values(apps.map((a) => ({ ...a, workshopId, partId })))
+    },
+
+    /** Refacciones capturadas para el modelo cuyo rango de años incluye `year` (sin año: todas las del modelo). */
+    applicationsFor(workshopId: string, modelId: string, year: number | null) {
+      return db
+        .select({ partId: partApplications.partId, note: partApplications.note })
+        .from(partApplications)
+        .where(
+          and(
+            eq(partApplications.workshopId, workshopId),
+            eq(partApplications.modelId, modelId),
+            year === null
+              ? undefined
+              : sql`(${partApplications.yearFrom} is null or ${partApplications.yearFrom} <= ${year})
+                and (${partApplications.yearTo} is null or ${partApplications.yearTo} >= ${year})`,
+          ),
+        )
     },
 
     // ── Existencias ───────────────────────────────────────────────────────────
@@ -534,6 +654,7 @@ export function createInventoryRepo(db: DbConn) {
         .from(stockReceiptLines)
         .innerJoin(parts, eq(parts.id, stockReceiptLines.partId))
         .leftJoin(brands, eq(brands.id, parts.brandId))
+          .leftJoin(partCategories, eq(partCategories.id, parts.categoryId))
         .where(and(eq(stockReceiptLines.workshopId, workshopId), eq(stockReceiptLines.receiptId, receiptId)))
         .orderBy(asc(stockReceiptLines.position))
     },

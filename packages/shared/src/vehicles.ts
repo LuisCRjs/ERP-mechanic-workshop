@@ -70,6 +70,9 @@ export const vehicleSchema = z.object({
   customerId: z.uuid(),
   /** Dueño actual, para mostrarlo sin otra petición. */
   customer: z.object({ id: z.uuid(), name: z.string(), phone: z.string() }),
+  /** Marca y modelo del catálogo (crece solo al registrar vehículos). */
+  makeId: z.uuid(),
+  modelId: z.uuid(),
   plates: z.string().nullable(),
   vin: z.string().nullable(),
   make: z.string(),
@@ -94,3 +97,16 @@ export type VehicleList = z.infer<typeof vehicleListSchema>
 /** "Nissan Versa 2019" */
 export const vehicleLabel = (v: Pick<Vehicle, 'make' | 'model' | 'year'>) =>
   [v.make, v.model, v.year].filter(Boolean).join(' ')
+
+export const vehicleMakeSchema = z.object({ id: z.uuid(), name: z.string() })
+export type VehicleMake = z.infer<typeof vehicleMakeSchema>
+
+export const vehicleModelSchema = z.object({ id: z.uuid(), makeId: z.uuid(), makeName: z.string(), name: z.string() })
+export type VehicleModel = z.infer<typeof vehicleModelSchema>
+
+/** Marca y modelo por nombre: se ligan a los del catálogo o se dan de alta. */
+export const resolveModelSchema = z.object({
+  make: required('La marca es obligatoria', 50),
+  model: required('El modelo es obligatorio', 50),
+})
+export type ResolveModelInput = z.output<typeof resolveModelSchema>

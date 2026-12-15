@@ -1,7 +1,9 @@
 import { formatMoney, formatQuantity, isBelowMin, PART_UNIT_LABELS, type SearchPartsInput } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Plus, Search } from 'lucide-react'
+import { Link2, Plus, Search } from 'lucide-react'
+import { toast } from 'sonner'
+import { readApiError } from '@/lib/api'
 import { useEffect, useState } from 'react'
 import { NativeSelect } from '@/components/native-select'
 import { Pager } from '@/components/pager'
@@ -10,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useCurrentUser } from '@/features/auth/session'
-import { categoriesQueryOptions, partsQueryOptions } from './api'
+import { categoriesQueryOptions, partsQueryOptions, useLinkEquivalents } from './api'
 import { canEditInventory, canSeePrices } from './permissions'
 
 /** Existencia con aviso si está bajo mínimo o en negativo. */
@@ -47,7 +49,18 @@ export function PartsPage({ filters, onSearch }: { filters: SearchPartsInput; on
     return () => clearTimeout(t)
   }, [text, filters, onSearch])
 
-  const columns = showPrices ? 6 : 5
+  const canEdit = canEditInventory(me.role)
+  const columns = (showPrices ? 6 : 5) + (canEdit ? 1 : 0)
+  // Selección para marcar equivalentes en lote (se conserva entre búsquedas).
+  const [selected, setSelected] = useState<Map<string, string>>(new Map())
+  const link = useLinkEquivalents()
+  const toggle = (id: string, label: string) =>
+    setSelected((m) => {
+      const next = new Map(m)
+      if (next.has(id)) next.delete(id)
+      else next.set(id, label)
+      return next
+    })
 
   return (
     <div className="grid gap-6">
@@ -56,7 +69,7 @@ export function PartsPage({ filters, onSearch }: { filters: SearchPartsInput; on
           <h1 className="text-2xl font-semibold tracking-tight">Refacciones</h1>
           <p className="text-muted-foreground">Busca por código, número de parte, número original, nombre o marca.</p>
         </div>
-        {canEditInventory(me.role) ? (
+        {canEdit ? (
           <Button asChild>
             <Link to="/parts/new">
               <Plus aria-hidden /> Nueva refacción
@@ -113,6 +126,11 @@ export function PartsPage({ filters, onSearch }: { filters: SearchPartsInput; on
         <Table className={isPlaceholderData ? 'opacity-60 transition-opacity' : undefined}>
           <TableHeader>
             <TableRow>
+              {canEdit ? (
+                <TableHead className="w-10">
+                  <span className="sr-only">Elegir</span>
+                </TableHead>
+              ) : null}
               <TableHead>Código</TableHead>
               <TableHead>Refacción</TableHead>
               <TableHead>Ubicación</TableHead>
@@ -132,7 +150,17 @@ export function PartsPage({ filters, onSearch }: { filters: SearchPartsInput; on
               </MessageRow>
             ) : (
               data.items.map((p) => (
-                <TableRow key={p.id}>
+                <TableRow key={p.id} data-state={selected.has(p.id) ? 'selected' : undefined}>
+                  {canEdit ? (
+                    <TableCell>
+                      <input
+                        type="checkbox"
+                        aria-label={`Elegir ${p.code}`}
+                        checked={selected.has(p.id)}
+                        onChange={() => toggle(p.id, [p.brand?.name, p.partNumber].filter(Boolean).join(' ') || p.name)}
+                      />
+                    </TableCell>
+                  ) : null}
                   <TableCell className="font-mono text-xs whitespace-nowrap">{p.code}</TableCell>
                   <TableCell>
                     <Link to="/parts/$partId" params={{ partId: p.id }} className="font-medium hover:underline">
@@ -156,6 +184,34 @@ export function PartsPage({ filters, onSearch }: { filters: SearchPartsInput; on
           </TableBody>
         </Table>
       </div>
+
+      {selected.size > 0 ? (
+        <div className="sticky bottom-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background p-3 shadow-lg">
+          <span className="text-sm">
+            {selected.size} elegidas: <span className="text-muted-foreground">{[...selected.values()].join(' · ')}</span>
+          </span>
+          <div className="flex gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setSelected(new Map())}>
+              Quitar selección
+            </Button>
+            <Button
+              size="sm"
+              disabled={selected.size < 2 || link.isPending}
+              onClick={() =>
+                link.mutate([...selected.keys()], {
+                  onSuccess: () => {
+                    toast.success(`${selected.size} refacciones marcadas como equivalentes`)
+                    setSelected(new Map())
+                  },
+                  onError: (e) => toast.error(readApiError(e).message),
+                })
+              }
+            >
+              <Link2 aria-hidden /> Marcar como equivalentes
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       {data ? (
         <Pager

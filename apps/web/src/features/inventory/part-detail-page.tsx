@@ -30,7 +30,9 @@ import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useCurrentUser } from '@/features/auth/session'
 import { showServerErrors } from '@/features/orders/server-errors'
-import { equivalentsQueryOptions, movementsQueryOptions, useAdjustStock } from './api'
+import { ApplicationsSection } from './applications-section'
+import { EquivalentsSection } from './equivalents-section'
+import { movementsQueryOptions, useAdjustStock } from './api'
 import { MessageRow, StockCell } from './parts-page'
 import { canEditInventory, canManageInventory, canSeePrices } from './permissions'
 
@@ -112,9 +114,9 @@ export function PartDetailPage({ part }: { part: Part }) {
       ) : null}
 
       {part.references.length > 0 ? (
-        <section className="grid gap-2">
-          <h2 className="font-medium">Números que reemplaza</h2>
-          <ul className="flex flex-wrap gap-2 text-sm">
+        <details className="text-sm">
+          <summary className="cursor-pointer text-muted-foreground">Números que reemplaza ({part.references.length})</summary>
+          <ul className="mt-2 flex flex-wrap gap-2">
             {part.references.map((r) => (
               <li key={r.id} className="rounded-md border bg-background px-3 py-1">
                 <span className="text-muted-foreground">{PART_REFERENCE_KIND_LABELS[r.kind]}:</span>{' '}
@@ -123,60 +125,16 @@ export function PartDetailPage({ part }: { part: Part }) {
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       ) : null}
 
-      <Equivalents part={part} showPrices={showPrices} />
+      <ApplicationsSection part={part} canEdit={canEditInventory(me.role)} />
+      <EquivalentsSection part={part} showPrices={showPrices} canEdit={canEditInventory(me.role)} />
       {canEditInventory(me.role) ? <Movements part={part} showPrices={showPrices} /> : null}
       {part.notes ? <p className="text-sm whitespace-pre-line text-muted-foreground">{part.notes}</p> : null}
 
       <AdjustDialog part={part} open={adjusting} onClose={() => setAdjusting(false)} />
     </div>
-  )
-}
-
-function Equivalents({ part, showPrices }: { part: Part; showPrices: boolean }) {
-  const { data, isPending } = useQuery(equivalentsQueryOptions(part.id))
-  return (
-    <section className="grid gap-2">
-      <h2 className="font-medium">Equivalentes</h2>
-      <div className="rounded-lg border bg-background">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Refacción</TableHead>
-              <TableHead className="text-right">Existencia</TableHead>
-              {showPrices ? <TableHead className="text-right">Precio</TableHead> : null}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isPending ? (
-              <MessageRow columns={3}>Cargando…</MessageRow>
-            ) : !data?.length ? (
-              <MessageRow columns={3}>Sin equivalentes: agrega el número original para encontrarlos.</MessageRow>
-            ) : (
-              data.map((p) => (
-                <TableRow key={p.id}>
-                  <TableCell>
-                    <Link to="/parts/$partId" params={{ partId: p.id }} className="font-medium hover:underline">
-                      {[p.brand?.name, p.partNumber].filter(Boolean).join(' ') || p.name}
-                    </Link>
-                    <div className="text-xs text-muted-foreground">
-                      {p.name}
-                      {p.active ? null : ' · inactiva'}
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <StockCell stock={p.stock} minStock={p.minStock} />
-                  </TableCell>
-                  {showPrices ? <TableCell className="text-right tabular-nums">{p.price ? formatMoney(p.price) : '—'}</TableCell> : null}
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
-    </section>
   )
 }
 

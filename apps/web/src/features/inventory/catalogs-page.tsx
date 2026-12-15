@@ -23,6 +23,7 @@ import { useCurrentUser } from '@/features/auth/session'
 import { showServerErrors } from '@/features/orders/server-errors'
 import { serviceCategoriesQueryOptions, useSaveServiceCategory } from '@/features/services/api'
 import { brandsQueryOptions, categoriesQueryOptions, priceListsQueryOptions, useSaveBrand, useSaveCategory, useSavePriceList } from './api'
+import { ImportSection } from './import-section'
 import { canManageInventory } from './permissions'
 
 type FieldDef = { name: string; label: string; type?: 'text' | 'number' | 'checkbox'; adminOnly?: boolean }
@@ -232,6 +233,7 @@ export function CatalogsPage() {
           detail={(c) => (c.satProductKey ? `· SAT ${c.satProductKey}` : null)}
           onEdit={(item) => setEditing({ kind: 'serviceCategory', item })}
         />
+        <ImportSection />
       </div>
 
       {editing?.kind === 'brand' ? (

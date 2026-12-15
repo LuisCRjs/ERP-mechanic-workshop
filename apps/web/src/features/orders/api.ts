@@ -10,6 +10,7 @@ import {
   orderSchema,
   type SearchOrdersInput,
   type UpdateOrderInput,
+  vehiclePartHistorySchema,
 } from '@erp/shared'
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
@@ -92,3 +93,11 @@ export function useChangeOrderStatus(orderId: string) {
 
 /** URL del PDF de la cotización (mismo origen: la cookie de sesión viaja sola). */
 export const quotePdfUrl = (orderId: string) => `/api/orders/${orderId}/quote.pdf`
+
+/** Refacciones que se le pusieron antes al vehículo de la orden. */
+export function vehiclePartsQueryOptions(orderId: string) {
+  return queryOptions({
+    queryKey: ['orders', 'vehicle-parts', orderId],
+    queryFn: async () => vehiclePartHistorySchema.array().parse((await api.get(`/orders/${orderId}/vehicle-parts`)).data),
+  })
+}

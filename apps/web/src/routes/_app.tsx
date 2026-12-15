@@ -30,6 +30,7 @@ const navigation: { to: string; label: string; roles?: Role[] }[] = [
   { to: '/orders', label: 'Órdenes', roles: ORDER_ROLES },
   { to: '/customers', label: 'Clientes' },
   { to: '/vehicles', label: 'Vehículos' },
+  { to: '/lookup', label: 'Consulta' },
   { to: '/parts', label: 'Refacciones' },
   { to: '/receipts', label: 'Entradas', roles: INVENTORY_EDITOR_ROLES },
   { to: '/services', label: 'Servicios' },
@@ -52,12 +53,12 @@ function AppLayout() {
   return (
     <div className="min-h-svh bg-muted/40">
       <header className="border-b bg-background">
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
-          <Link to="/" className="flex items-center gap-2 font-semibold">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
+          <Link to="/" className="flex shrink-0 items-center gap-2 font-semibold whitespace-nowrap">
             <Wrench className="size-5" aria-hidden />
             ERP Taller
           </Link>
-          <nav className="flex items-center gap-1 text-sm">
+          <nav className="flex items-center gap-0.5 overflow-x-auto text-sm whitespace-nowrap">
             {navigation
               .filter((n) => !n.roles || n.roles.includes(user.role))
               .map((n) => (
@@ -65,7 +66,7 @@ function AppLayout() {
                   key={n.to}
                   to={n.to}
                   activeOptions={{ exact: n.to === '/' }}
-                  className="rounded-md px-3 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  className="rounded-md px-2.5 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                   activeProps={{ className: 'bg-muted text-foreground font-medium' }}
                 >
                   {n.label}
@@ -95,7 +96,7 @@ function AppLayout() {
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-8">
+      <main className="mx-auto max-w-7xl px-4 py-8">
         <Outlet />
       </main>
     </div>

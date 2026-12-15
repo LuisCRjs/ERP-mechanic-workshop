@@ -13,6 +13,7 @@ export function PartPicker({
   id,
   onPick,
   priceListId,
+  vehicleId,
   invalid,
   autoFocus,
   footer,
@@ -21,6 +22,8 @@ export function PartPicker({
   onPick: (p: PartSummary) => void
   /** Lista cuyo precio se muestra (la del cliente). */
   priceListId?: string | null
+  /** Vehículo de la orden: las que le quedan salen primero con "✓ Le queda". */
+  vehicleId?: string
   invalid?: boolean
   autoFocus?: boolean
   /** Algo al final de los resultados (p. ej. "Nueva refacción"). */
@@ -33,7 +36,7 @@ export function PartPicker({
     return () => clearTimeout(t)
   }, [text])
   const { data, isFetching } = useQuery({
-    ...partsQueryOptions({ q: q || undefined, priceListId: priceListId ?? undefined }),
+    ...partsQueryOptions({ q: q || undefined, priceListId: priceListId ?? undefined, vehicleId }),
     enabled: q.length > 0,
   })
   const items = q && data ? data.items : []
@@ -79,6 +82,9 @@ export function PartPicker({
                   onClick={() => pick(p)}
                 >
                   <span>
+                    {p.fits ? (
+                      <span className="mr-2 rounded bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-800">✓ Le queda</span>
+                    ) : null}
                     <span className="font-medium">{p.name}</span>{' '}
                     <span className="text-muted-foreground">{[p.brand?.name, p.partNumber].filter(Boolean).join(' ')}</span>
                   </span>

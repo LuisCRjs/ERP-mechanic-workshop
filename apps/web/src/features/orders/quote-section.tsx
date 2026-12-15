@@ -82,7 +82,7 @@ export function QuoteSection({ order, editable }: { order: OrderDetail; editable
               <Fragment key={item.id}>
                 {editing?.mode === 'edit' && editing.itemId === item.id ? (
                   <FormRow>
-                    <ItemForm orderId={order.id} customerId={order.customerId} item={item} onDone={() => setEditing(null)} />
+                    <ItemForm orderId={order.id} customerId={order.customerId} vehicleId={order.vehicleId} item={item} onDone={() => setEditing(null)} />
                   </FormRow>
                 ) : (
                   <ItemRow
@@ -96,7 +96,7 @@ export function QuoteSection({ order, editable }: { order: OrderDetail; editable
             ))}
             {editing?.mode === 'new' ? (
               <FormRow>
-                <ItemForm key={editing.kind} orderId={order.id} customerId={order.customerId} kind={editing.kind} onDone={() => setEditing(null)} />
+                <ItemForm key={editing.kind} orderId={order.id} customerId={order.customerId} vehicleId={order.vehicleId} kind={editing.kind} onDone={() => setEditing(null)} />
               </FormRow>
             ) : null}
           </TableBody>

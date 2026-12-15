@@ -3,6 +3,7 @@ import { Field } from '@/components/field'
 import { formPath } from '@/components/form-path'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { MakeInput, ModelInput } from './make-model-inputs'
 
 /**
  * Datos del vehículo (sin el dueño). Usar dentro de un `FormProvider`;
@@ -11,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea'
 export function VehicleFields({ prefix = '', autoFocus }: { prefix?: string; autoFocus?: boolean }) {
   const {
     register,
+    watch,
     formState: { errors },
   } = useFormContext()
   const p = formPath(prefix, errors)
@@ -19,10 +21,10 @@ export function VehicleFields({ prefix = '', autoFocus }: { prefix?: string; aut
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field id={p.id('make')} label="Marca" error={p.error('make')}>
-        <Input autoFocus={autoFocus} autoComplete="off" placeholder="Nissan" {...input('make')} />
+        <MakeInput autoFocus={autoFocus} placeholder="Nissan" {...input('make')} />
       </Field>
       <Field id={p.id('model')} label="Modelo" error={p.error('model')}>
-        <Input autoComplete="off" placeholder="Versa" {...input('model')} />
+        <ModelInput make={String(watch(p.name('make')) ?? '')} placeholder="Versa" {...input('model')} />
       </Field>
       <Field id={p.id('year')} label="Año (opcional)" error={p.error('year')}>
         <Input inputMode="numeric" autoComplete="off" {...input('year')} />

@@ -4,7 +4,14 @@ import {
   cancelReceiptSchema,
   categoryInputSchema,
   createPartSchema,
+  byNumberQuerySchema,
+  importApplicationsSchema,
+  importEquivalencesSchema,
+  linkEquivalentsSchema,
   pageSchema,
+  partApplicationInputSchema,
+  partApplicationsInputSchema,
+  partsForVehicleQuerySchema,
   partInputSchema,
   priceListInputSchema,
   receiptInputSchema,
@@ -18,6 +25,8 @@ import { type AuthedEnv, requireRole, requireSession } from '../../middleware/au
 import type { InventoryService } from './service.ts'
 
 const idParam = z.object({ id: z.uuid('Id inválido') })
+const appParam = z.object({ id: z.uuid('Id inválido'), applicationId: z.uuid('Id inválido') })
+const otherParam = z.object({ id: z.uuid('Id inválido'), otherId: z.uuid('Id inválido') })
 const priceListQuery = z.object({ priceListId: z.uuid().optional().catch(undefined) })
 
 /**
@@ -61,7 +70,42 @@ export function inventoryRoutes(service: InventoryService) {
     .get('/', validate('query', searchPartsSchema), async (c) =>
       c.json(await service.searchParts(c.var.user, c.req.valid('query'))),
     )
+    .get('/for-vehicle', validate('query', partsForVehicleQuerySchema), async (c) =>
+      c.json(await service.forVehicle(c.var.user, c.req.valid('query'))),
+    )
+    .get('/by-number', validate('query', byNumberQuerySchema), async (c) => {
+      const { number, excludeId } = c.req.valid('query')
+      return c.json(await service.byNumber(c.var.user, number, excludeId))
+    })
+    .post('/equivalents', counter, validate('json', linkEquivalentsSchema), async (c) => {
+      await service.linkEquivalents(c.var.user, c.req.valid('json'))
+      return c.body(null, 204)
+    })
+    .post('/import/applications', counter, validate('json', importApplicationsSchema), async (c) =>
+      c.json(await service.importApplications(c.var.user, c.req.valid('json'))),
+    )
+    .post('/import/equivalences', counter, validate('json', importEquivalencesSchema), async (c) =>
+      c.json(await service.importEquivalences(c.var.user, c.req.valid('json'))),
+    )
     .get('/:id', validate('param', idParam), async (c) => c.json(await service.getPart(c.var.user, c.req.valid('param').id)))
+    .get('/:id/applications', validate('param', idParam), async (c) =>
+      c.json(await service.listApplications(c.var.user, c.req.valid('param').id)),
+    )
+    .post('/:id/applications', counter, validate('param', idParam), validate('json', partApplicationInputSchema), async (c) =>
+      c.json(await service.addApplication(c.var.user, c.req.valid('param').id, c.req.valid('json')), 201),
+    )
+    .delete('/:id/applications/:applicationId', counter, validate('param', appParam), async (c) => {
+      const { id, applicationId } = c.req.valid('param')
+      return c.json(await service.removeApplication(c.var.user, id, applicationId))
+    })
+    .delete('/:id/equivalents/:otherId', counter, validate('param', otherParam), async (c) => {
+      const { id, otherId } = c.req.valid('param')
+      await service.unlinkEquivalent(c.var.user, id, otherId)
+      return c.body(null, 204)
+    })
+    .put('/:id/applications', counter, validate('param', idParam), validate('json', partApplicationsInputSchema), async (c) =>
+      c.json(await service.setApplications(c.var.user, c.req.valid('param').id, c.req.valid('json'))),
+    )
     .get('/:id/equivalents', validate('param', idParam), validate('query', priceListQuery), async (c) =>
       c.json(await service.equivalents(c.var.user, c.req.valid('param').id, c.req.valid('query').priceListId)),
     )

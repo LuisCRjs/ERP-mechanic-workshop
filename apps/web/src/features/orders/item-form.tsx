@@ -12,13 +12,15 @@ import {
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
+import { useCallback, useRef } from 'react'
 import { FormProvider, useForm, useFormContext } from 'react-hook-form'
 import { toast } from 'sonner'
 import { Field } from '@/components/field'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { workshopQueryOptions } from '@/features/workshop/api'
-import { CatalogPart, CatalogService } from './item-catalog'
+import { useAddApplication } from '@/features/inventory/api'
+import { CatalogPart, CatalogService, type PendingFit } from './item-catalog'
 import { useSaveOrderItem } from './api'
 import { showServerErrors } from './server-errors'
 
@@ -48,6 +50,7 @@ const empty = (kind: OrderItemFormValues['kind']): OrderItemFormValues => ({
 export function ItemForm({
   orderId,
   customerId,
+  vehicleId,
   item,
   kind = 'part',
   onDone,
@@ -55,6 +58,8 @@ export function ItemForm({
   orderId: string
   /** Cliente de la orden: su lista de precios da el precio de las refacciones. */
   customerId: string
+  /** Vehículo de la orden: se sugieren las refacciones que le quedan. */
+  vehicleId: string
   /** Si viene, edita esa partida; si no, agrega una nueva del tipo `kind`. */
   item?: OrderItem
   kind?: OrderItemFormValues['kind']
@@ -66,9 +71,22 @@ export function ItemForm({
     defaultValues: item ? toFormValues(item) : empty(kind),
   })
 
+  // Lo marca la refacción elegida: al guardar la partida se liga con el vehículo.
+  const fit = useRef<PendingFit>(null)
+  const onFitChange = useCallback((f: PendingFit) => {
+    fit.current = f
+  }, [])
+  const addApplication = useAddApplication()
+
   const onSubmit = form.handleSubmit(async (data) => {
     try {
       await save.mutateAsync({ itemId: item?.id, data })
+      const f = fit.current
+      if (f && f.partId === data.partId) {
+        await addApplication
+          .mutateAsync({ partId: f.partId, data: { modelId: f.modelId, yearFrom: f.yearFrom, yearTo: f.yearTo, note: null } })
+          .catch(() => toast.warning('La partida se guardó, pero no se pudo ligar la refacción con el vehículo'))
+      }
       toast.success(item ? 'Partida actualizada' : 'Partida agregada')
       onDone()
     } catch (err) {
@@ -84,7 +102,7 @@ export function ItemForm({
         aria-label={item ? 'Editar partida' : 'Nueva partida'}
         className="grid gap-4 rounded-md border bg-muted/30 p-4"
       >
-        <ItemFields customerId={customerId} />
+        <ItemFields orderId={orderId} customerId={customerId} vehicleId={vehicleId} onFitChange={onFitChange} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <AmountPreview />
           <div className="flex gap-2">
@@ -101,7 +119,17 @@ export function ItemForm({
   )
 }
 
-function ItemFields({ customerId }: { customerId: string }) {
+function ItemFields({
+  orderId,
+  customerId,
+  vehicleId,
+  onFitChange,
+}: {
+  orderId: string
+  customerId: string
+  vehicleId: string
+  onFitChange: (f: PendingFit) => void
+}) {
   const {
     register,
     watch,
@@ -145,7 +173,7 @@ function ItemFields({ customerId }: { customerId: string }) {
         {errors.laborMode ? <p className="text-sm text-destructive">{errors.laborMode.message}</p> : null}
       </div>
       <div className="sm:col-span-6">
-        {kind === 'part' ? <CatalogPart customerId={customerId} /> : <CatalogService />}
+        {kind === 'part' ? <CatalogPart orderId={orderId} customerId={customerId} vehicleId={vehicleId} onFitChange={onFitChange} /> : <CatalogService />}
       </div>
       <div className="sm:col-span-6">
         <Field id="item-description" label="Descripción" error={errors.description?.message}>
