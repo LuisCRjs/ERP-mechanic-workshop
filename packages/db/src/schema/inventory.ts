@@ -318,6 +318,13 @@ export const stockMovements = pgTable(
     /** Costo por unidad al momento del movimiento, sin IVA. */
     unitCost: cost().notNull(),
     receiptId: uuid().references(() => stockReceipts.id),
+    /**
+     * Salidas y devoluciones por orden de servicio (módulo `orders`). Sin llave
+     * foránea: el inventario no depende de las tablas de órdenes, y la partida
+     * se puede borrar después de reponer su pieza.
+     */
+    orderId: uuid(),
+    orderItemId: uuid(),
     reason: text({ enum: ADJUSTMENT_REASONS }),
     note: text(),
     createdById: uuid()
@@ -328,11 +335,15 @@ export const stockMovements = pgTable(
   (t) => [
     index().on(t.workshopId, t.partId, t.createdAt),
     index().on(t.receiptId),
+    index().on(t.workshopId, t.orderId),
     check('stock_movements_quantity_not_zero', sql`${t.quantity} <> 0`),
     check(
       'stock_movements_type_fields',
       sql`(${t.type} NOT IN ('receipt', 'receipt_cancel') OR ${t.receiptId} IS NOT NULL)
-        AND (${t.type} <> 'adjustment' OR ${t.reason} IS NOT NULL)`,
+        AND (${t.type} <> 'adjustment' OR ${t.reason} IS NOT NULL)
+        AND (${t.type} NOT IN ('order_out', 'order_return') OR (${t.orderId} IS NOT NULL AND ${t.orderItemId} IS NOT NULL))
+        AND (${t.type} <> 'order_out' OR ${t.quantity} < 0)
+        AND (${t.type} <> 'order_return' OR ${t.quantity} > 0)`,
     ),
   ],
 )
@@ -369,7 +380,7 @@ export type StockBalanceRow = typeof stockBalances.$inferSelect
 
 /**
  * Aplicaciones capturadas a mano: la refacción le queda a ese modelo en ese
- * rango de años (vacío = todos). Las que salen del uso llegarán en el slice 8.
+ * rango de años (vacío = todos). Las que salen del uso se calculan de las órdenes terminadas.
  */
 export const partApplications = pgTable(
   'part_applications',

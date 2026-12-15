@@ -61,8 +61,11 @@ export const STOCK_RECEIPT_STATUS_LABELS: Record<StockReceiptStatus, string> = {
   cancelled: 'Cancelada',
 }
 
-/** Tipos de movimiento del libro de inventario. Las salidas por orden llegan en el slice 8. */
-export const STOCK_MOVEMENT_TYPES = ['initial', 'receipt', 'receipt_cancel', 'adjustment'] as const
+/**
+ * Tipos de movimiento del libro de inventario. `order_out` sale al terminar la
+ * orden; `order_return` regresa la pieza si la orden vuelve a en proceso o se cancela.
+ */
+export const STOCK_MOVEMENT_TYPES = ['initial', 'receipt', 'receipt_cancel', 'adjustment', 'order_out', 'order_return'] as const
 export const stockMovementTypeSchema = z.enum(STOCK_MOVEMENT_TYPES)
 export type StockMovementType = z.infer<typeof stockMovementTypeSchema>
 export const STOCK_MOVEMENT_TYPE_LABELS: Record<StockMovementType, string> = {
@@ -70,6 +73,8 @@ export const STOCK_MOVEMENT_TYPE_LABELS: Record<StockMovementType, string> = {
   receipt: 'Entrada',
   receipt_cancel: 'Cancelación de entrada',
   adjustment: 'Ajuste',
+  order_out: 'Salida por orden',
+  order_return: 'Devolución de orden',
 }
 
 export const ADJUSTMENT_REASONS = ['count_difference', 'damaged', 'lost', 'internal_use', 'capture_error', 'other'] as const
@@ -357,6 +362,8 @@ export const stockMovementSchema = z.object({
   balance: z.string(),
   unitCost: z.string(),
   receipt: z.object({ id: z.uuid(), number: z.number().int() }).nullable(),
+  /** Salidas y devoluciones por orden de servicio. */
+  order: z.object({ id: z.uuid(), number: z.number().int() }).nullable(),
   reason: adjustmentReasonSchema.nullable(),
   note: z.string().nullable(),
   createdBy: idName,
@@ -518,13 +525,39 @@ export const partsForVehicleQuerySchema = z
   .refine((q) => q.vehicleId || q.modelId, { message: 'Elige un vehículo o un modelo' })
 export type PartsForVehicleQuery = z.infer<typeof partsForVehicleQuerySchema>
 
-/** Refacción sugerida para un vehículo: capturada para su modelo o equivalente de una que sí. */
+/** Veces que la refacción salió en órdenes terminadas de vehículos del mismo modelo, y de qué años. */
+export const partUsageSchema = z.object({ times: z.number().int(), years: z.number().int().array() })
+export type PartUsage = z.infer<typeof partUsageSchema>
+
+/**
+ * Refacción sugerida para un vehículo: capturada para su modelo (`application`),
+ * usada antes en ese modelo (`used`) o equivalente de alguna de ellas.
+ */
 export const vehiclePartSchema = partSummarySchema.extend({
-  fit: z.enum(['application', 'equivalent']),
+  fit: z.enum(['application', 'used', 'equivalent']),
   /** Nota de la aplicación ("motor 1.6"). */
   note: z.string().nullable(),
+  /** Uso en órdenes terminadas del mismo modelo (también en las capturadas). */
+  usage: partUsageSchema.nullable(),
 })
 export type VehiclePart = z.infer<typeof vehiclePartSchema>
+
+/** "2010" · "2010–2012" · "2008, 2010 y 2012" */
+const yearsText = (years: number[]) => {
+  if (years.length <= 1) return years.join('')
+  const consecutive = years.every((y, i) => i === 0 || y === years[i - 1]! + 1)
+  return consecutive ? `${years[0]}–${years.at(-1)}` : `${years.slice(0, -1).join(', ')} y ${years.at(-1)}`
+}
+
+/** "usada 3 veces (2010–2012)" */
+export const usageText = ({ times, years }: PartUsage) =>
+  `usada ${times} ${times === 1 ? 'vez' : 'veces'}${years.length ? ` (${yearsText(years)})` : ''}`
+
+/** Por qué se sugiere la refacción: "Motor 1.6 · usada 2 veces", "usada 1 vez (2012)", "equivalente". */
+export function vehiclePartHint(p: Pick<VehiclePart, 'fit' | 'note' | 'usage'>): string {
+  if (p.fit === 'equivalent') return 'equivalente'
+  return [p.note, p.usage ? usageText(p.usage) : null].filter(Boolean).join(' · ')
+}
 
 /** Ligar varias refacciones como equivalentes entre sí. */
 export const linkEquivalentsSchema = z.object({

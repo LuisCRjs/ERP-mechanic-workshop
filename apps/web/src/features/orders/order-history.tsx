@@ -13,6 +13,7 @@ import {
   type OrderEvent,
   RECEPTION_FIELD_LABELS,
   receptionValueText,
+  type StockLineSnapshot,
 } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -127,13 +128,26 @@ function Details({ event }: { event: OrderEvent }) {
       return <ChangeList changes={event.data.changes} labels={RECEPTION_FIELD_LABELS} valueText={receptionValueText} />
     case 'item_updated':
       return <ChangeList changes={event.data.changes} labels={ITEM_FIELD_LABELS} valueText={itemValueText} />
-    case 'status_changed':
-      return event.data.reason ? (
-        <p className="whitespace-pre-line text-muted-foreground">
-          {event.data.to === 'cancelled' || CLOSED_ORDER_STATUSES.includes(event.data.from) ? 'Motivo' : 'Nota'}:{' '}
-          {event.data.reason}
-        </p>
-      ) : null
+    case 'status_changed': {
+      const { reason, stock } = event.data
+      const lines = (title: string, items: StockLineSnapshot[]) =>
+        items.length ? (
+          <p className="text-muted-foreground">
+            {title}: {items.map((i) => `${i.description} × ${formatQuantity(i.quantity)}`).join(', ')}
+          </p>
+        ) : null
+      return (
+        <>
+          {reason ? (
+            <p className="whitespace-pre-line text-muted-foreground">
+              {event.data.to === 'cancelled' || CLOSED_ORDER_STATUSES.includes(event.data.from) ? 'Motivo' : 'Nota'}: {reason}
+            </p>
+          ) : null}
+          {stock ? lines('Salieron del almacén', stock.out) : null}
+          {stock ? lines('Regresaron al almacén', stock.returned) : null}
+        </>
+      )
+    }
     default:
       return null
   }

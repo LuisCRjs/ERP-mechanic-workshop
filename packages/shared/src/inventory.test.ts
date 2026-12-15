@@ -5,6 +5,7 @@ import {
   partNumberKey,
   partPriceInputSchema,
   receiptInputSchema,
+  vehiclePartHint,
 } from './inventory.ts'
 import { costAmount, costSchema, formatQuantity, priceFromCost, removeVat, stockQuantitySchema } from './money.ts'
 import { serviceInputSchema } from './services.ts'
@@ -120,5 +121,19 @@ describe('servicios', () => {
   it('precio fijo sin precio es inválido', () => {
     const r = serviceInputSchema.safeParse({ ...base, price: null })
     expect(r.error?.issues[0]?.path).toEqual(['price'])
+  })
+})
+
+describe('vehiclePartHint', () => {
+  it('nota de la aplicación, uso en el modelo o equivalente', () => {
+    expect(vehiclePartHint({ fit: 'application', note: 'Motor 1.6', usage: null })).toBe('Motor 1.6')
+    expect(vehiclePartHint({ fit: 'application', note: 'Motor 1.6', usage: { times: 2, years: [2010, 2011, 2012] } })).toBe(
+      'Motor 1.6 · usada 2 veces (2010–2012)',
+    )
+    expect(vehiclePartHint({ fit: 'used', note: null, usage: { times: 1, years: [2012] } })).toBe('usada 1 vez (2012)')
+    expect(vehiclePartHint({ fit: 'used', note: null, usage: { times: 3, years: [2008, 2010, 2012] } })).toBe(
+      'usada 3 veces (2008, 2010 y 2012)',
+    )
+    expect(vehiclePartHint({ fit: 'equivalent', note: null, usage: null })).toBe('equivalente')
   })
 })

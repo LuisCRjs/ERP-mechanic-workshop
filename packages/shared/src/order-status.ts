@@ -1,6 +1,12 @@
 import { z } from 'zod'
 import { optionalText } from './fields.ts'
-import { CLOSED_ORDER_STATUSES, ORDER_STATUS_LABELS, type OrderStatus, orderStatusSchema } from './orders.ts'
+import {
+  CLOSED_ORDER_STATUSES,
+  ORDER_STATUS_LABELS,
+  type OrderStatus,
+  orderStatusSchema,
+  STOCK_ISSUED_STATUSES,
+} from './orders.ts'
 import type { Role } from './users.ts'
 
 /*
@@ -79,6 +85,22 @@ export function statusChangeLabel({ to, kind }: Pick<StatusChange, 'to' | 'kind'
 /** Cancelar o reabrir: piden motivo. Se deduce de los estados, sin depender del rol. */
 export const statusChangeNeedsReason = (from: OrderStatus, to: OrderStatus) => to === 'cancelled' || isClosed(from)
 
+const isIssued = (status: OrderStatus) => STOCK_ISSUED_STATUSES.includes(status)
+
+/**
+ * Qué pasa con las refacciones del almacén al cambiar de estado:
+ * - `issue`: salen (llega a terminada o entregada, avanzando o al reabrir una cancelada).
+ * - `return`: se reponen todas (una terminada regresa a en proceso).
+ * - `ask`: se cancela una terminada; se pregunta pieza por pieza cuáles regresan.
+ */
+export function stockEffect(from: OrderStatus, to: OrderStatus): 'issue' | 'return' | 'ask' | null {
+  // Solo una terminada se puede cancelar con piezas fuera (la entregada está cerrada).
+  if (to === 'cancelled') return from === 'finished' ? 'ask' : null
+  if (isIssued(to) && !isIssued(from)) return 'issue'
+  if (isIssued(from) && !isIssued(to)) return 'return'
+  return null
+}
+
 /**
  * Cambio de estado. `from` es el estado que veía quien lo pide: si la orden ya
  * cambió (otra persona la movió), la API rechaza el cambio en lugar de aplicarlo
@@ -89,10 +111,15 @@ export const changeOrderStatusSchema = z
     from: orderStatusSchema,
     to: orderStatusSchema,
     reason: optionalText(500),
+    /** Solo al cancelar una terminada: partidas cuyas piezas regresan al almacén (las demás se quedan como salida). */
+    returnItemIds: z.array(z.uuid()).max(500).optional(),
   })
   .superRefine((v, ctx) => {
     if (!v.reason && statusChangeNeedsReason(v.from, v.to)) {
       ctx.addIssue({ code: 'custom', path: ['reason'], message: 'Escribe el motivo' })
+    }
+    if (!v.returnItemIds && stockEffect(v.from, v.to) === 'ask') {
+      ctx.addIssue({ code: 'custom', path: ['returnItemIds'], message: 'Indica qué piezas regresan al almacén' })
     }
   })
 export type ChangeOrderStatusFormValues = z.input<typeof changeOrderStatusSchema>

@@ -76,6 +76,14 @@ export function createVehiclesRepo(db: DbConn) {
       return rows.map((r) => r.id)
     },
 
+    /** Vehículos de un modelo del catálogo, con su año. */
+    listByModel(workshopId: string, modelId: string) {
+      return db
+        .select({ id: vehicles.id, year: vehicles.year })
+        .from(vehicles)
+        .where(and(eq(vehicles.workshopId, workshopId), eq(vehicles.modelId, modelId)))
+    },
+
     // ── Catálogo de marcas y modelos ─────────────────────────────────────────
 
     /** Marca por nombre (sin importar mayúsculas); si no existe, se da de alta. */

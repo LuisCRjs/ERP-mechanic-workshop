@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { diffFields } from './order-history.ts'
-import { changeOrderStatusSchema, reopenTarget, statusChanges } from './order-status.ts'
+import { changeOrderStatusSchema, reopenTarget, statusChanges, stockEffect } from './order-status.ts'
 
 const at = (status: Parameters<typeof statusChanges>[0]['status'], statusBeforeCancel = null) => ({
   status,
@@ -70,5 +70,31 @@ describe('diffFields', () => {
     const before = { mileage: 100, belongings: ['jack'], reason: 'Ruido', other: 1 }
     const after = { mileage: 120, belongings: ['jack'], reason: 'Ruido', other: 2 }
     expect(diffFields(before, after, ['mileage', 'belongings', 'reason'])).toEqual({ mileage: { from: 100, to: 120 } })
+  })
+})
+
+describe('stockEffect', () => {
+  it('salen al llegar a terminada o entregada, avanzando o al reabrir una cancelada', () => {
+    expect(stockEffect('in_progress', 'finished')).toBe('issue')
+    expect(stockEffect('approved', 'delivered')).toBe('issue')
+    expect(stockEffect('cancelled', 'finished')).toBe('issue')
+  })
+  it('se reponen al regresar a en proceso; se pregunta al cancelar una terminada', () => {
+    expect(stockEffect('finished', 'in_progress')).toBe('return')
+    expect(stockEffect('finished', 'cancelled')).toBe('ask')
+  })
+  it('sin cambio en el almacén', () => {
+    expect(stockEffect('finished', 'delivered')).toBeNull()
+    expect(stockEffect('delivered', 'finished')).toBeNull()
+    expect(stockEffect('in_progress', 'cancelled')).toBeNull()
+    expect(stockEffect('cancelled', 'quote')).toBeNull()
+  })
+})
+
+describe('changeOrderStatusSchema', () => {
+  it('al cancelar una terminada exige indicar qué piezas regresan (puede ser ninguna)', () => {
+    const base = { from: 'finished', to: 'cancelled', reason: 'No pagó' }
+    expect(changeOrderStatusSchema.safeParse(base).success).toBe(false)
+    expect(changeOrderStatusSchema.safeParse({ ...base, returnItemIds: [] }).success).toBe(true)
   })
 })

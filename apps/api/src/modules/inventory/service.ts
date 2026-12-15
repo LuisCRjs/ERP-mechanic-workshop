@@ -6,6 +6,7 @@ import {
   type PartApplicationsInput,
   type PartApplicationInput,
   type PartsForVehicleQuery,
+  type PartUsage,
   type LinkEquivalentsInput,
   type ImportApplicationsInput,
   type ImportEquivalencesInput,
@@ -62,9 +63,18 @@ export type VehicleCatalog = {
   resolveModel: (actor: SessionUser, make: string, model: string) => Promise<{ id: string }>
 }
 
+/** Lo que el inventario consulta de las órdenes (módulo `orders`). */
+export type OrderLookup = {
+  /** Folios de las órdenes, para mostrar las salidas en los movimientos. */
+  numbers: (actor: SessionUser, ids: string[]) => Promise<{ id: string; number: number }[]>
+  /** Refacciones que salieron en órdenes terminadas de vehículos del modelo. */
+  usageForModel: (actor: SessionUser, modelId: string) => Promise<({ partId: string } & PartUsage)[]>
+}
+
 type Deps = InventoryUnit & {
   users: Pick<UsersService, 'getNames'>
   vehicles: VehicleCatalog
+  orders: OrderLookup
   inTransaction: <T>(fn: (unit: InventoryUnit) => Promise<T>) => Promise<T>
 }
 
@@ -148,7 +158,7 @@ function normalizeReferences(refs: PartInput['references']) {
     .filter((r) => (seen.has(r.numberKey) ? false : (seen.add(r.numberKey), true)))
 }
 
-export function createInventoryService({ repo, audit, users, vehicles, inTransaction }: Deps) {
+export function createInventoryService({ repo, audit, users, vehicles, orders, inTransaction }: Deps) {
   async function defaultPriceList(workshopId: string) {
     const lists = await repo.listPriceLists(workshopId)
     return lists.find((l) => l.isDefault) ?? lists[0]!
@@ -256,18 +266,27 @@ export function createInventoryService({ repo, audit, users, vehicles, inTransac
 
   /**
    * Refacciones para un vehículo (registrado o por modelo y año): las
-   * capturadas para su modelo y año, y después sus equivalentes.
+   * capturadas para su modelo y año, las que ya se le pusieron a ese modelo en
+   * órdenes terminadas (las más usadas primero) y después sus equivalentes.
    */
   async function forVehicle(actor: SessionUser, q: PartsForVehicleQuery): Promise<VehiclePart[]> {
     const { modelId, year } = q.vehicleId ? await vehicles.vehicle(actor, q.vehicleId) : { modelId: q.modelId!, year: q.year ?? null }
     const listId = q.priceListId ?? (await defaultPriceList(actor.workshopId)).id
-    const apps = await repo.applicationsFor(actor.workshopId, modelId, year)
+    const [apps, usage] = await Promise.all([repo.applicationsFor(actor.workshopId, modelId, year), orders.usageForModel(actor, modelId)])
     const notes = new Map(apps.map((a) => [a.partId, a.note]))
+    const used = new Map(usage.map(({ partId, ...u }) => [partId, u]))
     const show = canSeePrices(actor.role)
-    const direct = (await repo.getPartSummaries(actor.workshopId, [...notes.keys()], listId)).filter((r) => r.part.active)
-    const seen = new Set(direct.map((r) => r.part.id))
+    const summaries = new Map(
+      (await repo.getPartSummaries(actor.workshopId, [...new Set([...notes.keys(), ...used.keys()])], listId))
+        .filter((r) => r.part.active)
+        .map((r) => [r.part.id, r]),
+    )
+    const direct = [...notes.keys()].flatMap((id) => summaries.get(id) ?? [])
+    const byUse = [...used.keys()].filter((id) => !notes.has(id)).flatMap((id) => summaries.get(id) ?? [])
+    byUse.sort((a, b) => used.get(b.part.id)!.times - used.get(a.part.id)!.times)
+    const seen = new Set([...direct, ...byUse].map((r) => r.part.id))
     const equivalents: PartSummaryRow[] = []
-    for (const r of direct) {
+    for (const r of [...direct, ...byUse]) {
       for (const e of await repo.equivalents(actor.workshopId, r.part.id, listId)) {
         if (!seen.has(e.part.id) && e.part.active) {
           seen.add(e.part.id)
@@ -275,9 +294,11 @@ export function createInventoryService({ repo, audit, users, vehicles, inTransac
         }
       }
     }
-    const all = [
-      ...direct.map((r) => ({ ...toSummary(r, show), fit: 'application' as const, note: notes.get(r.part.id) ?? null })),
-      ...equivalents.map((r) => ({ ...toSummary(r, show), fit: 'equivalent' as const, note: null })),
+    const usageOf = (id: string) => used.get(id) ?? null
+    const all: VehiclePart[] = [
+      ...direct.map((r) => ({ ...toSummary(r, show), fit: 'application' as const, note: notes.get(r.part.id) ?? null, usage: usageOf(r.part.id) })),
+      ...byUse.map((r) => ({ ...toSummary(r, show), fit: 'used' as const, note: null, usage: usageOf(r.part.id) })),
+      ...equivalents.map((r) => ({ ...toSummary(r, show), fit: 'equivalent' as const, note: null, usage: null })),
     ]
     return q.categoryId ? all.filter((p) => p.category?.id === q.categoryId) : all
   }
@@ -559,7 +580,12 @@ export function createInventoryService({ repo, audit, users, vehicles, inTransac
       await getPartRow(actor, id)
       const perPage = MOVEMENTS_PER_PAGE
       const { items, total } = await repo.listMovements(actor.workshopId, id, { limit: perPage, offset: (page - 1) * perPage })
-      const names = await namesOf(actor, items.map((i) => i.movement.createdById))
+      const orderIds = [...new Set(items.flatMap((i) => (i.movement.orderId ? [i.movement.orderId] : [])))]
+      const [names, numbers] = await Promise.all([
+        namesOf(actor, items.map((i) => i.movement.createdById)),
+        orderIds.length ? orders.numbers(actor, orderIds) : Promise.resolve([]),
+      ])
+      const orderNumber = new Map(numbers.map((o) => [o.id, o.number]))
       const result: StockMovement[] = items.map(({ movement: m, balance, receiptNumber }) => ({
         id: m.id,
         type: m.type,
@@ -567,6 +593,7 @@ export function createInventoryService({ repo, audit, users, vehicles, inTransac
         balance,
         unitCost: m.unitCost,
         receipt: m.receiptId && receiptNumber !== null ? { id: m.receiptId, number: receiptNumber } : null,
+        order: m.orderId && orderNumber.has(m.orderId) ? { id: m.orderId, number: orderNumber.get(m.orderId)! } : null,
         reason: m.reason,
         note: m.note,
         createdBy: { id: m.createdById, name: names.get(m.createdById) ?? 'Usuario eliminado' },
@@ -878,3 +905,57 @@ function toReceiptSummary(row: {
 }
 
 export type InventoryService = ReturnType<typeof createInventoryService>
+
+/** Cantidad en milésimas enteras (la precisión de las existencias), para sumar sin errores de redondeo. */
+export const toThousandths = (q: string) => Math.round(Number(q) * 1000)
+export const fromThousandths = (n: number) => (n / 1000).toFixed(3)
+
+/** Salida (`quantity` > 0) o devolución (< 0) de una refacción por una partida de la orden. */
+export type OrderStockMove = { itemId: string; partId: string; quantity: string }
+
+/**
+ * Almacén para el módulo de órdenes, sobre la conexión que se le dé: las salidas
+ * se registran en la misma transacción que el cambio de estado de la orden.
+ * Qué sale y cuándo lo decide el módulo de órdenes; aquí solo se registra.
+ */
+export function createOrderStock(repo: InventoryRepo) {
+  return {
+    /** Neto que ha salido por cada partida de la orden. */
+    issued: (actor: SessionUser, orderId: string) => repo.issuedForOrder(actor.workshopId, orderId),
+
+    /** Existencia, código y unidad de las refacciones. */
+    stockOf: (actor: SessionUser, partIds: string[]) => repo.stockOf(actor.workshopId, [...new Set(partIds)]),
+
+    /**
+     * Registra salidas al último costo de la refacción y devoluciones al costo
+     * con que salieron. La existencia puede quedar negativa.
+     */
+    async move(actor: SessionUser, orderId: string, moves: OrderStockMove[]) {
+      if (moves.length === 0) return
+      const w = actor.workshopId
+      const [locationId, issued, parts] = await Promise.all([
+        repo.defaultLocationId(w),
+        repo.issuedForOrder(w, orderId),
+        repo.stockOf(w, [...new Set(moves.map((m) => m.partId))]),
+      ])
+      const outCost = new Map(issued.map((r) => [r.orderItemId, r.unitCost]))
+      const lastCost = new Map(parts.map((p) => [p.id, p.lastCost]))
+      for (const m of moves) {
+        const n = toThousandths(m.quantity)
+        if (n === 0) continue
+        await repo.recordMovement(w, {
+          partId: m.partId,
+          locationId,
+          type: n > 0 ? 'order_out' : 'order_return',
+          quantity: fromThousandths(-n),
+          unitCost: (n > 0 ? lastCost.get(m.partId) : (outCost.get(m.itemId) ?? lastCost.get(m.partId))) ?? '0',
+          orderId,
+          orderItemId: m.itemId,
+          createdById: actor.id,
+        })
+      }
+    },
+  }
+}
+
+export type OrderStock = ReturnType<typeof createOrderStock>

@@ -11,7 +11,7 @@ import { createCustomersRepo } from './modules/customers/repo.ts'
 import { createCustomersService } from './modules/customers/service.ts'
 import { createInventoryRepo } from './modules/inventory/repo.ts'
 import { inventoryRoutes } from './modules/inventory/routes.ts'
-import { createInventoryService, type InventoryUnit } from './modules/inventory/service.ts'
+import { createInventoryService, createOrderStock, type InventoryUnit } from './modules/inventory/service.ts'
 import { createServicesRepo } from './modules/services/repo.ts'
 import { servicesRoutes } from './modules/services/routes.ts'
 import { createServicesService } from './modules/services/service.ts'
@@ -40,14 +40,15 @@ export type AppDeps = {
 type UsersService = ReturnType<typeof createUsersService>
 
 /**
- * Servicios de clientes, vehículos, órdenes y bitácora sobre una conexión (la
- * base o una transacción). Usuarios no participa en transacciones: solo se leen nombres.
+ * Servicios de clientes, vehículos, órdenes, almacén y bitácora sobre una
+ * conexión (la base o una transacción). Usuarios no participa en transacciones: solo se leen nombres.
  */
 function orderUnit(conn: DbConn, users: UsersService, priceLists: PriceListsLookup) {
   const customers = createCustomersService({ repo: createCustomersRepo(conn), priceLists })
   const vehicles = createVehiclesService({ repo: createVehiclesRepo(conn), customers })
   const audit = createAuditService({ repo: createAuditRepo(conn), users })
-  return { customers, vehicles, audit, repo: createOrdersRepo(conn) }
+  const stock = createOrderStock(createInventoryRepo(conn))
+  return { customers, vehicles, audit, stock, repo: createOrdersRepo(conn) }
 }
 
 type PriceListsLookup = Parameters<typeof createCustomersService>[0]['priceLists']
@@ -61,8 +62,8 @@ function inventoryUnit(conn: DbConn, users: UsersService): InventoryUnit {
 export function createApp({ db, auth, version, logRequests }: AppDeps) {
   const users = createUsersService({ auth, repo: createUsersRepo(db) })
   const workshops = createWorkshopsService({ repo: createWorkshopsRepo(db) })
-  // `vehicles` se crea después (depende de clientes, que usa las listas de precios):
-  // el inventario lo consulta solo al atender peticiones.
+  // `vehicles` y `orders` se crean después (dependen de clientes, que usa las
+  // listas de precios): el inventario los consulta solo al atender peticiones.
   const inventory = createInventoryService({
     ...inventoryUnit(db, users),
     users,
@@ -70,6 +71,10 @@ export function createApp({ db, auth, version, logRequests }: AppDeps) {
       vehicle: (actor, id) => vehicles.get(actor, id),
       models: (actor, ids) => vehicles.listModels(actor, { ids }),
       resolveModel: async (actor, make, model) => (await vehicles.resolveModel(actor, { make, model })).model,
+    },
+    orders: {
+      numbers: (actor, ids) => orders.numbers(actor, ids),
+      usageForModel: (actor, modelId) => orders.usageForModel(actor, modelId),
     },
     inTransaction: (fn) => db.transaction((tx) => fn(inventoryUnit(tx, users))),
   })

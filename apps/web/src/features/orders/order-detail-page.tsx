@@ -5,6 +5,7 @@ import {
   formatOrderNumber,
   formatPhone,
   isOrderEditable,
+  isQuoteEditable,
   ORDER_STATUS_LABELS,
   type OrderDetail,
   vehicleLabel,
@@ -138,7 +139,7 @@ export function OrderDetailPage({ order }: { order: OrderDetail }) {
         </CardContent>
       </Card>
 
-      <QuoteSection order={order} editable={editable} />
+      <QuoteSection order={order} editable={isQuoteEditable(order.status)} />
 
       <CollapsibleSection
         title="Gasolina, inventario y daños"

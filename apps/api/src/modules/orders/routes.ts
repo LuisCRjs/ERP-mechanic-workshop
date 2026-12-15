@@ -34,6 +34,9 @@ export function ordersRoutes(service: OrdersService) {
     .get('/:id/vehicle-parts', validate('param', idParam), async (c) =>
       c.json(await service.vehicleHistory(c.var.user, c.req.valid('param').id)),
     )
+    .get('/:id/stock', validate('param', idParam), async (c) =>
+      c.json(await service.stock(c.var.user, c.req.valid('param').id)),
+    )
     .get('/:id/history', validate('param', idParam), async (c) =>
       c.json(await service.history(c.var.user, c.req.valid('param').id)),
     )

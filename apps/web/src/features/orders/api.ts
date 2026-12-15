@@ -6,6 +6,7 @@ import {
   type OrderDiscountInput,
   type OrderItemInput,
   orderHistorySchema,
+  orderStockLineSchema,
   orderListSchema,
   orderSchema,
   type SearchOrdersInput,
@@ -14,12 +15,14 @@ import {
 } from '@erp/shared'
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+import { inventoryKeys } from '@/features/inventory/api'
 
 export const ordersKeys = {
   all: ['orders'] as const,
   filters: (params: SearchOrdersInput) => [...ordersKeys.all, 'filters', params] as const,
   detail: (id: string) => [...ordersKeys.all, 'detail', id] as const,
   history: (id: string) => [...ordersKeys.all, 'history', id] as const,
+  stock: (id: string) => [...ordersKeys.all, 'stock', id] as const,
 }
 
 export function ordersQueryOptions(params: SearchOrdersInput) {
@@ -61,7 +64,7 @@ export function useUpdateOrder() {
  * Mutaciones que devuelven la orden con su cotización: se guarda en caché la
  * respuesta (sin volver a pedirla) y se invalidan las listas y su historial.
  */
-function useOrderDetailMutation<V>(request: (vars: V) => Promise<{ data: unknown }>) {
+function useOrderDetailMutation<V>(request: (vars: V) => Promise<{ data: unknown }>, onSaved?: () => void) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (vars: V) => orderDetailSchema.parse((await request(vars)).data),
@@ -69,6 +72,8 @@ function useOrderDetailMutation<V>(request: (vars: V) => Promise<{ data: unknown
       qc.setQueryData(ordersKeys.detail(order.id), order)
       void qc.invalidateQueries({ queryKey: [...ordersKeys.all, 'filters'] })
       void qc.invalidateQueries({ queryKey: ordersKeys.history(order.id) })
+      void qc.invalidateQueries({ queryKey: ordersKeys.stock(order.id) })
+      onSaved?.()
     },
   })
 }
@@ -87,8 +92,21 @@ export function useSetOrderDiscount(orderId: string) {
   return useOrderDetailMutation((discount: OrderDiscountInput) => api.put(`/orders/${orderId}/discount`, discount))
 }
 
+/** Refacciones del catálogo en la orden: cuánto salió del almacén y la existencia actual. */
+export function orderStockQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: ordersKeys.stock(id),
+    queryFn: async () => orderStockLineSchema.array().parse((await api.get(`/orders/${id}/stock`)).data),
+  })
+}
+
+/** El cambio de estado puede sacar o reponer refacciones: se refrescan existencias. */
 export function useChangeOrderStatus(orderId: string) {
-  return useOrderDetailMutation((data: ChangeOrderStatusInput) => api.post(`/orders/${orderId}/status`, data))
+  const qc = useQueryClient()
+  return useOrderDetailMutation(
+    (data: ChangeOrderStatusInput) => api.post(`/orders/${orderId}/status`, data),
+    () => void qc.invalidateQueries({ queryKey: inventoryKeys.parts }),
+  )
 }
 
 /** URL del PDF de la cotización (mismo origen: la cookie de sesión viaja sola). */

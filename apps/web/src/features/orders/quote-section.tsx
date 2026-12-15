@@ -8,10 +8,12 @@ import {
   type OrderDiscountInput,
   type OrderItem,
   orderDiscountSchema,
+  STOCK_ISSUED_STATUSES,
   toHundredths,
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { FileText, Pencil, Plus, Trash2, Wrench, Package } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { FileText, Lock, Pencil, Plus, Trash2, Wrench, Package, PackageCheck } from 'lucide-react'
 import { Fragment, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -20,7 +22,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { readApiError } from '@/lib/api'
-import { quotePdfUrl, useDeleteOrderItem, useSetOrderDiscount } from './api'
+import { orderStockQueryOptions, quotePdfUrl, useDeleteOrderItem, useSetOrderDiscount } from './api'
 import { ItemForm } from './item-form'
 import { showServerErrors } from './server-errors'
 
@@ -32,6 +34,10 @@ const COLUMNS = 6
 export function QuoteSection({ order, editable }: { order: OrderDetail; editable: boolean }) {
   const [editing, setEditing] = useState<Editing>(null)
   const { items } = order.quote
+  // Terminada o entregada: las refacciones ya salieron. Cancelada: pudo quedar alguna fuera.
+  const issued = STOCK_ISSUED_STATUSES.includes(order.status)
+  const { data: stock } = useQuery({ ...orderStockQueryOptions(order.id), enabled: issued || order.status === 'cancelled' })
+  const issuedQty = new Map((stock ?? []).filter((l) => Number(l.issued) > 0).map((l) => [l.itemId, l.issued]))
 
   return (
     <Card>
@@ -56,6 +62,12 @@ export function QuoteSection({ order, editable }: { order: OrderDetail; editable
         </div>
       </CardHeader>
       <CardContent className="grid gap-6">
+        {issued ? (
+          <p className="flex items-center gap-2 rounded-md bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
+            <Lock className="size-4 shrink-0" aria-hidden />
+            Las refacciones ya salieron del almacén y la cotización está bloqueada. Para cambiarla, regresa la orden a En proceso.
+          </p>
+        ) : null}
         <Table>
           <TableHeader>
             <TableRow>
@@ -88,6 +100,7 @@ export function QuoteSection({ order, editable }: { order: OrderDetail; editable
                   <ItemRow
                     orderId={order.id}
                     item={item}
+                    issued={issuedQty.get(item.id) ?? null}
                     editable={editable && editing === null}
                     onEdit={() => setEditing({ mode: 'edit', itemId: item.id })}
                   />
@@ -124,11 +137,14 @@ function FormRow({ children }: { children: React.ReactNode }) {
 function ItemRow({
   orderId,
   item,
+  issued,
   editable,
   onEdit,
 }: {
   orderId: string
   item: OrderItem
+  /** Cantidad que salió del almacén por esta partida. */
+  issued: string | null
   editable: boolean
   onEdit: () => void
 }) {
@@ -152,7 +168,15 @@ function ItemRow({
       <TableCell className="whitespace-normal">
         <div className="flex items-start gap-2">
           <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-label={item.kind === 'part' ? 'Refacción' : 'Mano de obra'} />
-          <span>{item.description}</span>
+          <span>
+            {item.description}
+            {issued ? (
+              <span className="ml-2 inline-flex items-center gap-1 text-xs text-green-700">
+                <PackageCheck className="size-3.5" aria-hidden /> Salió del almacén
+                {formatQuantity(issued) !== formatQuantity(item.quantity) ? ` (${formatQuantity(issued)})` : ''}
+              </span>
+            ) : null}
+          </span>
         </div>
       </TableCell>
       <TableCell className="text-right tabular-nums">

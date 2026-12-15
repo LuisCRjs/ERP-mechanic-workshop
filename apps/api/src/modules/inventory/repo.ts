@@ -554,6 +554,8 @@ export function createInventoryRepo(db: DbConn) {
         quantity: string
         unitCost: string
         receiptId?: string | null
+        orderId?: string | null
+        orderItemId?: string | null
         reason?: AdjustmentReason | null
         note?: string | null
         createdById: string
@@ -575,6 +577,39 @@ export function createInventoryRepo(db: DbConn) {
         .from(stockBalances)
         .where(and(eq(stockBalances.workshopId, workshopId), eq(stockBalances.partId, partId)))
       return row!.n
+    },
+
+    /** Existencia de varias refacciones, con su código y unidad. */
+    stockOf(workshopId: string, partIds: string[]) {
+      if (partIds.length === 0) return Promise.resolve([])
+      return db
+        .select({ id: parts.id, code: parts.code, unit: parts.unit, lastCost: parts.lastCost, stock: stockExpr })
+        .from(parts)
+        .where(and(eq(parts.workshopId, workshopId), inArray(parts.id, partIds)))
+    },
+
+    /**
+     * Lo que ha salido del almacén por cada partida de la orden (salidas menos
+     * devoluciones) y su costo promedio de salida, para devolver al mismo costo.
+     */
+    issuedForOrder(workshopId: string, orderId: string) {
+      const out = sql`${stockMovements.type} = 'order_out'`
+      return db
+        .select({
+          orderItemId: sql<string>`${stockMovements.orderItemId}`,
+          partId: stockMovements.partId,
+          issued: sql<string>`(-sum(${stockMovements.quantity}))::numeric(12,3)`,
+          unitCost: sql<string>`coalesce(round(sum(${stockMovements.quantity} * ${stockMovements.unitCost}) filter (where ${out}) / nullif(sum(${stockMovements.quantity}) filter (where ${out}), 0), 4), 0)::numeric(12,4)`,
+        })
+        .from(stockMovements)
+        .where(
+          and(
+            eq(stockMovements.workshopId, workshopId),
+            eq(stockMovements.orderId, orderId),
+            inArray(stockMovements.type, ['order_out', 'order_return']),
+          ),
+        )
+        .groupBy(stockMovements.orderItemId, stockMovements.partId)
     },
 
     /** Movimientos del más reciente al más antiguo, con la existencia después de cada uno. */
