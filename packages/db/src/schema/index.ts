@@ -1,5 +1,7 @@
 export * from './workshops.ts'
 export * from './users.ts'
+export * from './inventory.ts'
+export * from './services.ts'
 export * from './customers.ts'
 export * from './vehicles.ts'
 export * from './orders.ts'

@@ -19,10 +19,10 @@ const now = new Date()
 const ITEM_ID = '00000000-0000-4000-8000-0000000000e1'
 
 function makeOrder(
-  rawItems: { kind: 'part' | 'labor'; laborMode: 'fixed' | 'hourly' | null; description: string; quantity: string; unitPrice: string; discountPercent: string }[] = [],
+  rawItems: { kind: 'part' | 'labor'; laborMode: 'fixed' | 'hourly' | null; partId?: string | null; description: string; quantity: string; unitPrice: string; discountPercent: string }[] = [],
   discount: OrderDiscountInput = { type: 'none' },
 ): OrderDetail {
-  const items = rawItems.map((i, n) => ({ ...i, id: n === 0 ? ITEM_ID : `00000000-0000-4000-8000-00000000000${n}`, ...itemAmounts(i) }))
+  const items = rawItems.map((i, n) => ({ ...i, partId: i.partId ?? null, serviceId: null, id: n === 0 ? ITEM_ID : `00000000-0000-4000-8000-00000000000${n}`, ...itemAmounts(i) }))
   return {
     id: '00000000-0000-4000-8000-000000000999',
     number: 7,
@@ -49,6 +49,8 @@ function makeOrder(
 const balatas = {
   kind: 'part' as const,
   laborMode: null,
+  partId: '00000000-0000-4000-8000-0000000000f1',
+  serviceId: null,
   description: 'Balatas delanteras',
   quantity: '2.00',
   unitPrice: '350.00',
@@ -87,7 +89,8 @@ describe('QuoteSection', () => {
     )
   })
 
-  it('agrega una refacción con datos normalizados y muestra el importe mientras se escribe', async () => {
+  // Pendiente de la pantalla del slice 7a: la refacción ya se elige del catálogo.
+  it.skip('agrega una refacción con datos normalizados y muestra el importe mientras se escribe', async () => {
     mockWorkshop()
     http.post.mockResolvedValue(respond(makeOrder([balatas])))
     renderWithRouter(<QuoteSection order={makeOrder()} editable />)

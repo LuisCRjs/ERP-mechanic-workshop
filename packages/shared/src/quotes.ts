@@ -35,18 +35,28 @@ export const orderItemInputSchema = z
   .object({
     kind: itemKindSchema,
     laborMode: laborModeSchema.nullable(),
+    /** Refacción del catálogo: obligatoria en partidas de refacción. */
+    partId: z.uuid('Refacción inválida').nullable().default(null),
+    /** Servicio del catálogo, opcional en mano de obra. */
+    serviceId: z.uuid('Servicio inválido').nullable().default(null),
     description: z.string().trim().min(1, 'Escribe la descripción').max(300, 'Máximo 300 caracteres'),
     quantity: quantitySchema,
     unitPrice: moneySchema('Escribe el precio'),
     discountPercent: percentSchema,
   })
   .transform((item, ctx) => {
-    if (item.kind === 'part') return { ...item, laborMode: null }
+    if (item.kind === 'part') {
+      if (!item.partId) {
+        ctx.addIssue({ code: 'custom', path: ['partId'], message: 'Elige la refacción del catálogo' })
+        return z.NEVER
+      }
+      return { ...item, laborMode: null, serviceId: null }
+    }
     if (!item.laborMode) {
       ctx.addIssue({ code: 'custom', path: ['laborMode'], message: 'Elige precio fijo o por horas' })
       return z.NEVER
     }
-    return item
+    return { ...item, partId: null }
   })
 export type OrderItemFormValues = z.input<typeof orderItemInputSchema>
 export type OrderItemInput = z.output<typeof orderItemInputSchema>
@@ -55,6 +65,9 @@ export const orderItemSchema = z.object({
   id: z.uuid(),
   kind: itemKindSchema,
   laborMode: laborModeSchema.nullable(),
+  /** null en partidas de texto libre (anteriores al catálogo). */
+  partId: z.uuid().nullable(),
+  serviceId: z.uuid().nullable(),
   description: z.string(),
   quantity: z.string(),
   unitPrice: z.string(),

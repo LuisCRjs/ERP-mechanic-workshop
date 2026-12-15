@@ -10,7 +10,7 @@ export const ADMIN = { email: 'admin@prueba.com', password: 'admin-secreto-1', n
 export async function createTestEnv() {
   const { db, client } = createDb(process.env.DATABASE_URL_TEST!, { max: 3 })
   const auth = createAuth({ db, secret: 'x'.repeat(32), baseURL: ORIGIN })
-  const { app, users } = createApp({ db, auth, version: 'test' })
+  const { app, users, inventory } = createApp({ db, auth, version: 'test' })
   await users.ensureInitialAdmin(DEFAULT_WORKSHOP_ID, ADMIN)
 
   async function request(path: string, init: { method?: string; body?: unknown; cookie?: string } = {}) {
@@ -37,5 +37,35 @@ export async function createTestEnv() {
       .join('; ')
   }
 
-  return { app, db, request, login, close: () => client.end() }
+  /** Da de alta una refacción mínima en el catálogo y devuelve su id. */
+  async function createPart(cookie: string, data: Record<string, unknown> = {}) {
+    const res = await request('/api/inventory/parts', { method: 'POST', cookie, body: partInput(data) })
+    const body = (await res.json()) as { id: string }
+    if (res.status !== 201) throw new Error(`createPart ${res.status}: ${JSON.stringify(body)}`)
+    return body.id
+  }
+
+  return { app, db, inventory, request, login, createPart, close: () => client.end() }
 }
+
+/** Datos de alta de una refacción; los campos se pueden reemplazar. */
+export const partInput = (data: Record<string, unknown> = {}) => ({
+  code: null,
+  name: 'Refacción de prueba',
+  brandId: null,
+  partNumber: null,
+  barcode: null,
+  origin: null,
+  categoryId: null,
+  unit: 'piece',
+  shelfLocation: null,
+  minStock: null,
+  satProductKey: null,
+  satUnitKey: null,
+  lastCost: '0',
+  notes: null,
+  references: [],
+  prices: [],
+  initialStock: null,
+  ...data,
+})

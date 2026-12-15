@@ -1,0 +1,595 @@
+import {
+  and,
+  asc,
+  brands,
+  count,
+  type DbConn,
+  desc,
+  eq,
+  inArray,
+  inventorySequences,
+  locations,
+  ne,
+  or,
+  partCategories,
+  partPrices,
+  partReferences,
+  parts,
+  priceLists,
+  spanishOrder,
+  sql,
+  stockBalances,
+  stockMovements,
+  stockReceiptLines,
+  stockReceipts,
+} from '@erp/db'
+import type {
+  AdjustmentReason,
+  BrandInput,
+  CategoryInput,
+  InventorySequenceKind,
+  PartInput,
+  PriceListInput,
+  ReceiptInput,
+  ReceiptLineInput,
+  StockMovementType,
+  StockReceiptStatus,
+} from '@erp/shared'
+
+/** Escapa los comodines de LIKE para buscar el texto tal cual. */
+const escapeLike = (s: string) => s.replace(/[\\%_]/g, '\\$&')
+
+/**
+ * Columna con su tabla ("parts"."id"). En subconsultas correlacionadas hace
+ * falta: en consultas de una sola tabla Drizzle escribe solo "id", y dentro de
+ * la subconsulta Postgres lo tomaría como columna de la tabla interna.
+ */
+const outer = (table: string, column: string) => sql.raw(`"${table}"."${column}"`)
+const partIdColumn = outer('parts', 'id')
+
+/** Minúsculas y sin acentos, igual que se guarda `search_text`. */
+const normalize = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+
+/** Existencia de la refacción: suma de sus saldos (por ahora, un solo almacén). */
+const stockExpr = sql<string>`coalesce((select sum(${stockBalances.quantity}) from ${stockBalances} where ${stockBalances.partId} = ${partIdColumn}), 0)::numeric(12,3)`
+
+/** Columnas del renglón de refacción en listados. */
+const summaryColumns = (priceListId: string) => ({
+  part: parts,
+  brandName: brands.name,
+  stock: stockExpr,
+  price: sql<string | null>`(select ${partPrices.price} from ${partPrices} where ${partPrices.partId} = ${partIdColumn} and ${partPrices.priceListId} = ${priceListId})`,
+})
+
+export type PartSummaryRow = {
+  part: typeof parts.$inferSelect
+  brandName: string | null
+  stock: string
+  price: string | null
+}
+
+type PartData = Omit<PartInput, 'references' | 'prices' | 'code'> & { code: string; partNumberKey: string | null }
+
+export function createInventoryRepo(db: DbConn) {
+  return {
+    // ── Folios ────────────────────────────────────────────────────────────────
+
+    /** Siguiente folio del tipo. El upsert bloquea la fila hasta el fin de la transacción. */
+    async nextNumber(workshopId: string, kind: InventorySequenceKind) {
+      const [seq] = await db
+        .insert(inventorySequences)
+        .values({ workshopId, kind, lastNumber: 1 })
+        .onConflictDoUpdate({
+          target: [inventorySequences.workshopId, inventorySequences.kind],
+          set: { lastNumber: sql`${inventorySequences.lastNumber} + 1` },
+        })
+        .returning({ n: inventorySequences.lastNumber })
+      return seq!.n
+    },
+
+    async defaultLocationId(workshopId: string) {
+      const [row] = await db
+        .select({ id: locations.id })
+        .from(locations)
+        .where(and(eq(locations.workshopId, workshopId), eq(locations.isDefault, true)))
+      if (!row) throw new Error('El taller no tiene almacén por defecto')
+      return row.id
+    },
+
+    // ── Marcas y categorías ───────────────────────────────────────────────────
+
+    listBrands(workshopId: string) {
+      return db
+        .select()
+        .from(brands)
+        .where(eq(brands.workshopId, workshopId))
+        .orderBy(asc(spanishOrder(brands.name)))
+    },
+
+    async createBrand(workshopId: string, data: BrandInput) {
+      const [row] = await db
+        .insert(brands)
+        .values({ ...data, workshopId })
+        .returning()
+      return row!
+    },
+
+    async updateBrand(workshopId: string, id: string, data: BrandInput) {
+      const [row] = await db
+        .update(brands)
+        .set(data)
+        .where(and(eq(brands.workshopId, workshopId), eq(brands.id, id)))
+        .returning()
+      return row ?? null
+    },
+
+    async getBrand(workshopId: string, id: string) {
+      const [row] = await db
+        .select()
+        .from(brands)
+        .where(and(eq(brands.workshopId, workshopId), eq(brands.id, id)))
+      return row ?? null
+    },
+
+    listCategories(workshopId: string) {
+      return db
+        .select()
+        .from(partCategories)
+        .where(eq(partCategories.workshopId, workshopId))
+        .orderBy(asc(spanishOrder(partCategories.name)))
+    },
+
+    async getCategory(workshopId: string, id: string) {
+      const [row] = await db
+        .select()
+        .from(partCategories)
+        .where(and(eq(partCategories.workshopId, workshopId), eq(partCategories.id, id)))
+      return row ?? null
+    },
+
+    async createCategory(workshopId: string, data: CategoryInput) {
+      const [row] = await db
+        .insert(partCategories)
+        .values({ ...data, workshopId })
+        .returning()
+      return row!
+    },
+
+    async updateCategory(workshopId: string, id: string, data: CategoryInput) {
+      const [row] = await db
+        .update(partCategories)
+        .set(data)
+        .where(and(eq(partCategories.workshopId, workshopId), eq(partCategories.id, id)))
+        .returning()
+      return row ?? null
+    },
+
+    // ── Listas de precios ─────────────────────────────────────────────────────
+
+    listPriceLists(workshopId: string) {
+      return db
+        .select()
+        .from(priceLists)
+        .where(eq(priceLists.workshopId, workshopId))
+        .orderBy(asc(priceLists.position), asc(spanishOrder(priceLists.name)))
+    },
+
+    async createPriceList(workshopId: string, data: PriceListInput) {
+      const [row] = await db
+        .insert(priceLists)
+        .values({ ...data, workshopId })
+        .returning()
+      return row!
+    },
+
+    async updatePriceList(workshopId: string, id: string, data: PriceListInput) {
+      const [row] = await db
+        .update(priceLists)
+        .set(data)
+        .where(and(eq(priceLists.workshopId, workshopId), eq(priceLists.id, id)))
+        .returning()
+      return row ?? null
+    },
+
+    /** Quita la marca de "por defecto" a las demás listas. */
+    async clearDefaultPriceList(workshopId: string, exceptId: string | null) {
+      await db
+        .update(priceLists)
+        .set({ isDefault: false })
+        .where(
+          and(eq(priceLists.workshopId, workshopId), eq(priceLists.isDefault, true), exceptId ? ne(priceLists.id, exceptId) : undefined),
+        )
+    },
+
+    /** Da a todas las refacciones un precio en la lista nueva, con su margen por defecto. */
+    async fillPricesForList(workshopId: string, priceListId: string, marginPercent: string) {
+      await db.execute(sql`
+        insert into ${partPrices} (workshop_id, part_id, price_list_id, margin_percent, price)
+        select ${parts.workshopId}, ${parts.id}, ${priceListId}, ${marginPercent}::numeric,
+               round(${parts.lastCost} * (100 + ${marginPercent}::numeric) / 100, 2)
+        from ${parts} where ${parts.workshopId} = ${workshopId}
+        on conflict do nothing`)
+    },
+
+    async partCodeExists(workshopId: string, code: string) {
+      const [row] = await db
+        .select({ id: parts.id })
+        .from(parts)
+        .where(and(eq(parts.workshopId, workshopId), eq(parts.code, code)))
+      return Boolean(row)
+    },
+
+    // ── Refacciones ───────────────────────────────────────────────────────────
+
+    async searchParts(
+      workshopId: string,
+      opts: {
+        q?: string
+        categoryId?: string
+        brandId?: string
+        belowMin?: boolean
+        active: boolean
+        priceListId: string
+        limit: number
+        offset: number
+      },
+    ) {
+      const terms = opts.q ? normalize(opts.q).split(/\s+/).filter(Boolean).slice(0, 6) : []
+      const filter = and(
+        eq(parts.workshopId, workshopId),
+        eq(parts.active, opts.active),
+        opts.categoryId ? eq(parts.categoryId, opts.categoryId) : undefined,
+        opts.brandId ? eq(parts.brandId, opts.brandId) : undefined,
+        opts.belowMin ? sql`${parts.minStock} is not null and ${stockExpr} < ${parts.minStock}` : undefined,
+        // Cada palabra debe aparecer; el índice trigram resuelve el LIKE con comodines.
+        // "15208-65f0e" también encuentra "15208 65F0E" por su llave sin separadores.
+        ...terms.map((t) => {
+          const key = t.replace(/[^0-9a-z]/g, '')
+          const like = (v: string) => sql`${parts.searchText} like ${`%${escapeLike(v)}%`}`
+          return key && key !== t ? or(like(t), like(key)) : like(t)
+        }),
+      )
+      const exact = opts.q?.trim().toUpperCase() ?? ''
+      const exactKey = exact.replace(/[^0-9A-Z]/g, '')
+      const [items, [total]] = await Promise.all([
+        db
+          .select(summaryColumns(opts.priceListId))
+          .from(parts)
+          .leftJoin(brands, eq(brands.id, parts.brandId))
+          .where(filter)
+          .orderBy(
+            // Coincidencia exacta de código o número de parte primero.
+            ...(exact ? [desc(sql`${parts.code} = ${exact} or ${parts.partNumberKey} = ${exactKey}`)] : []),
+            asc(spanishOrder(parts.name)),
+            asc(parts.code),
+          )
+          .limit(opts.limit)
+          .offset(opts.offset),
+        db.select({ n: count() }).from(parts).where(filter),
+      ])
+      return { items: items as PartSummaryRow[], total: total?.n ?? 0 }
+    },
+
+    async getPart(workshopId: string, id: string, opts: { lock?: boolean } = {}) {
+      const query = db
+        .select()
+        .from(parts)
+        .where(and(eq(parts.workshopId, workshopId), eq(parts.id, id)))
+      const [row] = opts.lock ? await query.for('update') : await query
+      return row ?? null
+    },
+
+    async getPartSummaries(workshopId: string, ids: string[], priceListId: string) {
+      if (ids.length === 0) return []
+      const rows = await db
+        .select(summaryColumns(priceListId))
+        .from(parts)
+        .leftJoin(brands, eq(brands.id, parts.brandId))
+        .where(and(eq(parts.workshopId, workshopId), inArray(parts.id, ids)))
+      return rows as PartSummaryRow[]
+    },
+
+    /**
+     * Equivalentes: refacciones que comparten algún número (de parte o de
+     * referencia) con esta. La marca de mayor prioridad sale primero.
+     */
+    async equivalents(workshopId: string, partId: string, priceListId: string) {
+      const keys = sql`(select pk.part_number_key from ${parts} pk where pk.id = ${partId} and pk.part_number_key is not null
+        union select rk.number_key from ${partReferences} rk where rk.part_id = ${partId})`
+      const rows = await db
+        .select(summaryColumns(priceListId))
+        .from(parts)
+        .leftJoin(brands, eq(brands.id, parts.brandId))
+        .where(
+          and(
+            eq(parts.workshopId, workshopId),
+            ne(parts.id, partId),
+            or(
+              sql`${parts.partNumberKey} in ${keys}`,
+              sql`exists (select 1 from ${partReferences} r where r.part_id = ${partIdColumn} and r.number_key in ${keys})`,
+            ),
+          ),
+        )
+        .orderBy(desc(sql`coalesce(${brands.priority}, 0)`), desc(parts.active), asc(spanishOrder(parts.name)))
+        .limit(100)
+      return rows as PartSummaryRow[]
+    },
+
+    async insertPart(workshopId: string, data: PartData) {
+      const [row] = await db
+        .insert(parts)
+        .values({ ...data, workshopId })
+        .returning()
+      return row!
+    },
+
+    async updatePart(workshopId: string, id: string, data: PartData) {
+      const [row] = await db
+        .update(parts)
+        .set(data)
+        .where(and(eq(parts.workshopId, workshopId), eq(parts.id, id)))
+        .returning()
+      return row ?? null
+    },
+
+    listReferences(workshopId: string, partId: string) {
+      return db
+        .select()
+        .from(partReferences)
+        .where(and(eq(partReferences.workshopId, workshopId), eq(partReferences.partId, partId)))
+        .orderBy(asc(partReferences.kind), asc(partReferences.number))
+    },
+
+    async replaceReferences(
+      workshopId: string,
+      partId: string,
+      refs: { kind: 'oe' | 'alt'; brandName: string | null; number: string; numberKey: string }[],
+    ) {
+      await db.delete(partReferences).where(and(eq(partReferences.workshopId, workshopId), eq(partReferences.partId, partId)))
+      if (refs.length > 0) {
+        await db.insert(partReferences).values(refs.map((r) => ({ ...r, workshopId, partId })))
+      }
+    },
+
+    listPrices(workshopId: string, partId: string) {
+      return db
+        .select({ price: partPrices, listName: priceLists.name, listPosition: priceLists.position })
+        .from(partPrices)
+        .innerJoin(priceLists, eq(priceLists.id, partPrices.priceListId))
+        .where(and(eq(partPrices.workshopId, workshopId), eq(partPrices.partId, partId)))
+        .orderBy(asc(priceLists.position), asc(priceLists.name))
+    },
+
+    async upsertPrices(
+      workshopId: string,
+      partId: string,
+      prices: { priceListId: string; marginPercent: string | null; price: string }[],
+    ) {
+      if (prices.length === 0) return
+      await db
+        .insert(partPrices)
+        .values(prices.map((p) => ({ ...p, workshopId, partId })))
+        .onConflictDoUpdate({
+          target: [partPrices.partId, partPrices.priceListId],
+          set: { marginPercent: sql`excluded.margin_percent`, price: sql`excluded.price` },
+        })
+    },
+
+    /**
+     * Cambia el último costo y recalcula los precios con margen:
+     * precio = costo × (1 + margen/100), redondeado al centavo.
+     */
+    async setLastCost(workshopId: string, partId: string, lastCost: string) {
+      await db
+        .update(parts)
+        .set({ lastCost })
+        .where(and(eq(parts.workshopId, workshopId), eq(parts.id, partId)))
+      await db
+        .update(partPrices)
+        .set({ price: sql`round(${lastCost}::numeric * (100 + ${partPrices.marginPercent}) / 100, 2)` })
+        .where(and(eq(partPrices.partId, partId), sql`${partPrices.marginPercent} is not null`))
+    },
+
+    /**
+     * Recalcula `search_text`: código, nombre, marca, categoría, números de parte
+     * y de referencia, en minúsculas y sin acentos.
+     */
+    async refreshSearchText(workshopId: string, where: { partId: string } | { brandId: string } | { categoryId: string }) {
+      const target =
+        'partId' in where
+          ? eq(parts.id, where.partId)
+          : 'brandId' in where
+            ? eq(parts.brandId, where.brandId)
+            : eq(parts.categoryId, where.categoryId)
+      await db
+        .update(parts)
+        .set({
+          searchText: sql`lower(unaccent(concat_ws(' ',
+            ${parts.code}, ${parts.name}, ${parts.partNumber}, ${parts.partNumberKey}, ${parts.barcode},
+            (select b.name from ${brands} b where b.id = ${outer('parts', 'brand_id')}),
+            (select c.name from ${partCategories} c where c.id = ${outer('parts', 'category_id')}),
+            (select string_agg(concat_ws(' ', r.brand_name, r.number, r.number_key), ' ') from ${partReferences} r where r.part_id = ${partIdColumn})
+          )))`,
+        })
+        .where(and(eq(parts.workshopId, workshopId), target))
+    },
+
+    // ── Existencias ───────────────────────────────────────────────────────────
+
+    /**
+     * Registra un movimiento en el libro y actualiza el saldo en la misma
+     * operación. El upsert suma de forma atómica: dos movimientos simultáneos
+     * no se pisan.
+     */
+    async recordMovement(
+      workshopId: string,
+      m: {
+        partId: string
+        locationId: string
+        type: StockMovementType
+        quantity: string
+        unitCost: string
+        receiptId?: string | null
+        reason?: AdjustmentReason | null
+        note?: string | null
+        createdById: string
+      },
+    ) {
+      await db.insert(stockMovements).values({ ...m, workshopId })
+      await db
+        .insert(stockBalances)
+        .values({ workshopId, partId: m.partId, locationId: m.locationId, quantity: m.quantity })
+        .onConflictDoUpdate({
+          target: [stockBalances.partId, stockBalances.locationId],
+          set: { quantity: sql`${stockBalances.quantity} + excluded.quantity`, updatedAt: sql`now()` },
+        })
+    },
+
+    async getStock(workshopId: string, partId: string) {
+      const [row] = await db
+        .select({ n: sql<string>`coalesce(sum(${stockBalances.quantity}), 0)::numeric(12,3)` })
+        .from(stockBalances)
+        .where(and(eq(stockBalances.workshopId, workshopId), eq(stockBalances.partId, partId)))
+      return row!.n
+    },
+
+    /** Movimientos del más reciente al más antiguo, con la existencia después de cada uno. */
+    async listMovements(workshopId: string, partId: string, { limit, offset }: { limit: number; offset: number }) {
+      const filter = and(eq(stockMovements.workshopId, workshopId), eq(stockMovements.partId, partId))
+      const [items, [total]] = await Promise.all([
+        db
+          .select({
+            movement: stockMovements,
+            // La ventana se calcula sobre todos los movimientos de la refacción, antes del LIMIT.
+            balance: sql<string>`(sum(${stockMovements.quantity}) over (order by ${stockMovements.createdAt}, ${stockMovements.id}))::numeric(12,3)`,
+            receiptNumber: stockReceipts.number,
+          })
+          .from(stockMovements)
+          .leftJoin(stockReceipts, eq(stockReceipts.id, stockMovements.receiptId))
+          .where(filter)
+          .orderBy(desc(stockMovements.createdAt), desc(stockMovements.id))
+          .limit(limit)
+          .offset(offset),
+        db.select({ n: count() }).from(stockMovements).where(filter),
+      ])
+      return { items, total: total?.n ?? 0 }
+    },
+
+    /** Suma del libro por refacción (para verificar que `stock_balances` cuadra). */
+    async ledgerTotals(workshopId: string) {
+      return db
+        .select({ partId: stockMovements.partId, total: sql<string>`sum(${stockMovements.quantity})::numeric(12,3)` })
+        .from(stockMovements)
+        .where(eq(stockMovements.workshopId, workshopId))
+        .groupBy(stockMovements.partId)
+    },
+
+    // ── Entradas ──────────────────────────────────────────────────────────────
+
+    async searchReceipts(
+      workshopId: string,
+      opts: { q?: string; number: number | null; status?: StockReceiptStatus; limit: number; offset: number },
+    ) {
+      const pattern = opts.q ? `%${escapeLike(opts.q)}%` : null
+      const filter = and(
+        eq(stockReceipts.workshopId, workshopId),
+        opts.status ? eq(stockReceipts.status, opts.status) : undefined,
+        pattern
+          ? or(
+              opts.number !== null ? eq(stockReceipts.number, opts.number) : undefined,
+              sql`unaccent(${stockReceipts.supplierName}) ilike unaccent(${pattern})`,
+              sql`${stockReceipts.supplierInvoice} ilike ${pattern}`,
+            )
+          : undefined,
+      )
+      const [items, [total]] = await Promise.all([
+        db
+          .select({ receipt: stockReceipts, ...receiptTotals })
+          .from(stockReceipts)
+          .where(filter)
+          .orderBy(desc(stockReceipts.number))
+          .limit(opts.limit)
+          .offset(opts.offset),
+        db.select({ n: count() }).from(stockReceipts).where(filter),
+      ])
+      return { items, total: total?.n ?? 0 }
+    },
+
+    async getReceipt(workshopId: string, id: string, opts: { lock?: boolean } = {}) {
+      const query = db
+        .select({ receipt: stockReceipts, ...receiptTotals })
+        .from(stockReceipts)
+        .where(and(eq(stockReceipts.workshopId, workshopId), eq(stockReceipts.id, id)))
+      const [row] = opts.lock ? await query.for('update', { of: stockReceipts }) : await query
+      return row ?? null
+    },
+
+    listReceiptLines(workshopId: string, receiptId: string) {
+      return db
+        .select({ line: stockReceiptLines, part: parts, brandName: brands.name })
+        .from(stockReceiptLines)
+        .innerJoin(parts, eq(parts.id, stockReceiptLines.partId))
+        .leftJoin(brands, eq(brands.id, parts.brandId))
+        .where(and(eq(stockReceiptLines.workshopId, workshopId), eq(stockReceiptLines.receiptId, receiptId)))
+        .orderBy(asc(stockReceiptLines.position))
+    },
+
+    async insertReceipt(
+      workshopId: string,
+      data: Omit<ReceiptInput, 'lines'> & { number: number; locationId: string; createdById: string },
+    ) {
+      const [row] = await db
+        .insert(stockReceipts)
+        .values({ ...data, workshopId, status: 'draft' })
+        .returning()
+      return row!
+    },
+
+    async updateReceiptHeader(workshopId: string, id: string, data: Omit<ReceiptInput, 'lines'>) {
+      await db
+        .update(stockReceipts)
+        .set(data)
+        .where(and(eq(stockReceipts.workshopId, workshopId), eq(stockReceipts.id, id)))
+    },
+
+    async replaceReceiptLines(workshopId: string, receiptId: string, lines: ReceiptLineInput[]) {
+      await db
+        .delete(stockReceiptLines)
+        .where(and(eq(stockReceiptLines.workshopId, workshopId), eq(stockReceiptLines.receiptId, receiptId)))
+      if (lines.length > 0) {
+        await db
+          .insert(stockReceiptLines)
+          .values(lines.map((l, i) => ({ ...l, workshopId, receiptId, position: i + 1 })))
+      }
+    },
+
+    async deleteReceipt(workshopId: string, id: string) {
+      await db.delete(stockReceipts).where(and(eq(stockReceipts.workshopId, workshopId), eq(stockReceipts.id, id)))
+    },
+
+    async setReceiptStatus(
+      workshopId: string,
+      id: string,
+      data:
+        | { status: 'applied'; appliedById: string; appliedAt: Date }
+        | { status: 'cancelled'; cancelledById: string; cancelledAt: Date; cancelReason: string },
+    ) {
+      await db
+        .update(stockReceipts)
+        .set(data)
+        .where(and(eq(stockReceipts.workshopId, workshopId), eq(stockReceipts.id, id)))
+    },
+  }
+}
+
+/** Número de renglones y total (sin IVA) de la entrada. */
+const receiptTotals = {
+  lineCount: sql<number>`(select count(*)::int from ${stockReceiptLines} l where l.receipt_id = ${outer('stock_receipts', 'id')})`,
+  total: sql<string>`(select coalesce(sum(round(l.quantity * l.unit_cost, 2)), 0)::numeric(14,2) from ${stockReceiptLines} l where l.receipt_id = ${outer('stock_receipts', 'id')})`,
+}
+
+export type InventoryRepo = ReturnType<typeof createInventoryRepo>

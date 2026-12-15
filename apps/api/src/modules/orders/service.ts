@@ -52,9 +52,16 @@ export type OrderUnit = {
   audit: AuditService
 }
 
+/** Catálogos de otros módulos, para validar las partidas. */
+export type OrderCatalog = {
+  parts: (actor: SessionUser, ids: string[]) => Promise<{ id: string; active: boolean }[]>
+  services: (actor: SessionUser, ids: string[]) => Promise<{ id: string; active: boolean }[]>
+}
+
 type Deps = OrderUnit & {
   users: UsersService
   workshops: WorkshopsService
+  catalog: OrderCatalog
   /** Corre `fn` con servicios ligados a una transacción: o se guarda todo o nada. */
   inTransaction: <T>(fn: (unit: OrderUnit) => Promise<T>) => Promise<T>
 }
@@ -96,6 +103,8 @@ function toItem(r: OrderItemRow): OrderItem {
     id: r.id,
     kind: r.kind,
     laborMode: r.laborMode,
+    partId: r.partId,
+    serviceId: r.serviceId,
     description: r.description,
     quantity: r.quantity,
     unitPrice: r.unitPrice,
@@ -141,7 +150,24 @@ async function resolveVehicle(actor: SessionUser, choice: VehicleChoice, { custo
  * Las órdenes guardan ids de cliente, vehículo y usuario; los datos para mostrarlos
  * se piden a los servicios de esos módulos (este módulo no lee sus tablas).
  */
-export function createOrdersService({ repo, customers, vehicles, audit, users, workshops, inTransaction }: Deps) {
+export function createOrdersService({ repo, customers, vehicles, audit, users, workshops, catalog, inTransaction }: Deps) {
+  /**
+   * La refacción o el servicio de la partida deben existir. Si se eligió uno
+   * nuevo (no el que ya tenía la partida), además debe estar activo.
+   */
+  async function checkCatalog(actor: SessionUser, data: OrderItemInput, before: OrderItemRow | null) {
+    const checks = [
+      { id: data.partId, previous: before?.partId, field: 'partId', find: catalog.parts, missing: 'Refacción no encontrada', inactive: 'La refacción está inactiva' },
+      { id: data.serviceId, previous: before?.serviceId, field: 'serviceId', find: catalog.services, missing: 'Servicio no encontrado', inactive: 'El servicio está inactivo' },
+    ]
+    for (const c of checks) {
+      if (!c.id) continue
+      const [found] = await c.find(actor, [c.id])
+      const message = !found ? c.missing : !found.active && c.id !== c.previous ? c.inactive : null
+      if (message) throw new BusinessError(400, message, { [c.field]: [message] })
+    }
+  }
+
   async function toOrders(actor: SessionUser, rows: ServiceOrderRow[]): Promise<Order[]> {
     if (rows.length === 0) return []
     const [cs, vs, us] = await Promise.all([
@@ -277,6 +303,7 @@ export function createOrdersService({ repo, customers, vehicles, audit, users, w
 
     async addItem(actor: SessionUser, id: string, data: OrderItemInput) {
       return mutate(actor, id, async (unit, row) => {
+        await checkCatalog(actor, data, null)
         const item = await unit.repo.addItem(actor.workshopId, id, data)
         await logEvent(unit, actor, id, { action: 'item_added', data: { item: itemSnapshot(item) } })
         return row
@@ -286,6 +313,7 @@ export function createOrdersService({ repo, customers, vehicles, audit, users, w
     async updateItem(actor: SessionUser, id: string, itemId: string, data: OrderItemInput) {
       return mutate(actor, id, async (unit, row) => {
         const before = await unit.repo.getItem(actor.workshopId, id, itemId)
+        if (before) await checkCatalog(actor, data, before)
         const after = before && (await unit.repo.updateItem(actor.workshopId, id, itemId, data))
         if (!before || !after) throw notFound('Partida')
         const changes = diffFields(itemSnapshot(before), itemSnapshot(after), ITEM_FIELDS)

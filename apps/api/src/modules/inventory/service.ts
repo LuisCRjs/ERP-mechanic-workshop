@@ -1,0 +1,668 @@
+import type { PartRow, PriceListRow } from '@erp/db'
+import {
+  type AdjustmentInput,
+  type Brand,
+  type BrandInput,
+  canManageInventory,
+  canSeePrices,
+  type Category,
+  type CategoryInput,
+  costAmount,
+  type CreatePartInput,
+  diffFields,
+  formatPartCode,
+  formatReceiptNumber,
+  MOVEMENTS_PER_PAGE,
+  PART_UNIT_SAT_KEYS,
+  type Part,
+  type PartInput,
+  partNumberKey,
+  PARTS_PER_PAGE,
+  type PartSummary,
+  parseReceiptNumber,
+  priceFromCost,
+  type PriceList,
+  type PriceListInput,
+  type Receipt,
+  type ReceiptInput,
+  type ReceiptSummary,
+  RECEIPTS_PER_PAGE,
+  type SearchPartsInput,
+  type SearchReceiptsInput,
+  type StockMovement,
+} from '@erp/shared'
+import { BusinessError, notFound, uniqueViolation } from '../../lib/errors.ts'
+import type { SessionUser } from '../../middleware/auth.ts'
+import type { AuditService } from '../audit/service.ts'
+import type { UsersService } from '../users/service.ts'
+import type { InventoryRepo, PartSummaryRow } from './repo.ts'
+
+/** Tipos de entidad con que el inventario se registra en la bitácora. */
+export const PART_AUDIT_ENTITY = 'part'
+export const RECEIPT_AUDIT_ENTITY = 'stock_receipt'
+
+/** Servicios ligados a una misma conexión: el cambio y su bitácora se guardan juntos. */
+export type InventoryUnit = { repo: InventoryRepo; audit: AuditService }
+
+type Deps = InventoryUnit & {
+  users: Pick<UsersService, 'getNames'>
+  inTransaction: <T>(fn: (unit: InventoryUnit) => Promise<T>) => Promise<T>
+}
+
+const PART_FIELDS = [
+  'code',
+  'name',
+  'brandId',
+  'partNumber',
+  'barcode',
+  'origin',
+  'categoryId',
+  'unit',
+  'shelfLocation',
+  'minStock',
+  'satProductKey',
+  'satUnitKey',
+  'lastCost',
+  'active',
+  'notes',
+] as const
+
+const fieldError = (field: string, message: string, status: 400 | 409 = 400) =>
+  new BusinessError(status, message, { [field]: [message] })
+
+/** Traduce los índices únicos a errores por campo. */
+function translateDuplicate(err: unknown): never {
+  const constraint = uniqueViolation(err)
+  const messages: Record<string, [string, string]> = {
+    parts_workshop_id_code_unique: ['code', 'Ya existe una refacción con ese código'],
+    parts_workshop_id_brand_part_number_unique: ['partNumber', 'Ya existe una refacción de esa marca con ese número de parte'],
+    parts_workshop_id_barcode_unique: ['barcode', 'Ya existe una refacción con ese código de barras'],
+    brands_workshop_id_name_unique: ['name', 'Ya existe esa marca'],
+    part_categories_workshop_id_name_unique: ['name', 'Ya existe esa categoría'],
+    price_lists_workshop_id_name_unique: ['name', 'Ya existe una lista con ese nombre'],
+  }
+  const hit = constraint ? messages[constraint] : undefined
+  if (hit) throw fieldError(hit[0], hit[1], 409)
+  throw err
+}
+
+const toBrand = (b: { id: string; name: string; priority: number }): Brand => ({ id: b.id, name: b.name, priority: b.priority })
+const toCategory = (c: { id: string; name: string; satProductKey: string | null }): Category => ({
+  id: c.id,
+  name: c.name,
+  satProductKey: c.satProductKey,
+})
+const toPriceList = (l: PriceListRow): PriceList => ({
+  id: l.id,
+  name: l.name,
+  defaultMarginPercent: l.defaultMarginPercent,
+  isDefault: l.isDefault,
+  position: l.position,
+  active: l.active,
+})
+
+function toSummary(row: PartSummaryRow, showPrices: boolean): PartSummary {
+  const p = row.part
+  return {
+    id: p.id,
+    code: p.code,
+    name: p.name,
+    brand: p.brandId ? { id: p.brandId, name: row.brandName ?? '' } : null,
+    partNumber: p.partNumber,
+    origin: p.origin,
+    unit: p.unit,
+    shelfLocation: p.shelfLocation,
+    active: p.active,
+    stock: row.stock,
+    minStock: p.minStock,
+    lastCost: showPrices ? p.lastCost : null,
+    price: showPrices ? row.price : null,
+  }
+}
+
+/** Referencias normalizadas y sin repetir (la misma llave cuenta una vez). */
+function normalizeReferences(refs: PartInput['references']) {
+  const seen = new Set<string>()
+  return refs
+    .map((r) => ({ ...r, numberKey: partNumberKey(r.number) }))
+    .filter((r) => (seen.has(r.numberKey) ? false : (seen.add(r.numberKey), true)))
+}
+
+export function createInventoryService({ repo, audit, users, inTransaction }: Deps) {
+  async function defaultPriceList(workshopId: string) {
+    const lists = await repo.listPriceLists(workshopId)
+    return lists.find((l) => l.isDefault) ?? lists[0]!
+  }
+
+  async function getPartRow(actor: SessionUser, id: string, unit: InventoryUnit = { repo, audit }) {
+    const row = await unit.repo.getPart(actor.workshopId, id)
+    if (!row) throw notFound('Refacción')
+    return row
+  }
+
+  async function toPart(actor: SessionUser, row: PartRow, unit: InventoryUnit = { repo, audit }): Promise<Part> {
+    const show = canSeePrices(actor.role)
+    const list = await defaultPriceList(actor.workshopId)
+    const [[summary], refs, prices, category] = await Promise.all([
+      unit.repo.getPartSummaries(actor.workshopId, [row.id], list.id),
+      unit.repo.listReferences(actor.workshopId, row.id),
+      show ? unit.repo.listPrices(actor.workshopId, row.id) : Promise.resolve([]),
+      row.categoryId ? unit.repo.getCategory(actor.workshopId, row.categoryId) : Promise.resolve(null),
+    ])
+    return {
+      ...toSummary(summary!, show),
+      barcode: row.barcode,
+      category: category ? { id: category.id, name: category.name } : null,
+      satProductKey: row.satProductKey,
+      satUnitKey: row.satUnitKey,
+      notes: row.notes,
+      references: refs.map((r) => ({ id: r.id, kind: r.kind, brandName: r.brandName, number: r.number })),
+      prices: prices.map(({ price, listName }) => ({
+        priceListId: price.priceListId,
+        priceListName: listName,
+        marginPercent: price.marginPercent,
+        price: price.price,
+      })),
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }
+  }
+
+  /**
+   * Valida marca, categoría y listas, y arma los datos a guardar. Toda
+   * refacción lleva precio en todas las listas: las que no vienen toman el
+   * margen por defecto de la lista.
+   */
+  async function preparePart(actor: SessionUser, unit: InventoryUnit, input: PartInput, current: PartRow | null) {
+    const w = actor.workshopId
+    if (input.brandId && !(await unit.repo.getBrand(w, input.brandId))) throw fieldError('brandId', 'Marca no encontrada')
+    const category = input.categoryId ? await unit.repo.getCategory(w, input.categoryId) : null
+    if (input.categoryId && !category) throw fieldError('categoryId', 'Categoría no encontrada')
+
+    const lists = await unit.repo.listPriceLists(w)
+    const given = new Map(input.prices.map((p) => [p.priceListId, p]))
+    for (const id of given.keys()) {
+      if (!lists.some((l) => l.id === id)) throw fieldError('prices', 'Lista de precios no encontrada')
+    }
+    const existing = current ? new Map((await unit.repo.listPrices(w, current.id)).map((p) => [p.price.priceListId, p.price])) : new Map()
+    const prices = lists.map((l) => {
+      const p = given.get(l.id) ?? existing.get(l.id) ?? { marginPercent: l.defaultMarginPercent, price: null }
+      const margin = p.marginPercent
+      return {
+        priceListId: l.id,
+        marginPercent: margin,
+        price: margin !== null ? priceFromCost(input.lastCost, margin) : p.price!,
+      }
+    })
+
+    let code = input.code ?? current?.code ?? null
+    while (!code) {
+      const candidate = formatPartCode(await unit.repo.nextNumber(w, 'part'))
+      if (!(await unit.repo.partCodeExists(w, candidate))) code = candidate
+    }
+
+    const { references, prices: _prices, ...fields } = input
+    return {
+      data: {
+        ...fields,
+        code,
+        partNumberKey: input.partNumber ? partNumberKey(input.partNumber) || null : null,
+        satUnitKey: input.satUnitKey ?? PART_UNIT_SAT_KEYS[input.unit],
+        satProductKey: input.satProductKey ?? category?.satProductKey ?? null,
+      },
+      references: normalizeReferences(references),
+      prices,
+    }
+  }
+
+  async function getPart(actor: SessionUser, id: string) {
+    return toPart(actor, await getPartRow(actor, id))
+  }
+
+  async function namesOf(actor: SessionUser, ids: (string | null)[]) {
+    const list = await users.getNames(actor, ids.filter((x): x is string => Boolean(x)))
+    return new Map(list.map((u) => [u.id, u.name]))
+  }
+
+  async function toReceipt(actor: SessionUser, id: string, unit: InventoryUnit = { repo, audit }): Promise<Receipt> {
+    const row = await unit.repo.getReceipt(actor.workshopId, id)
+    if (!row) throw notFound('Entrada')
+    const r = row.receipt
+    const [lines, names] = await Promise.all([
+      unit.repo.listReceiptLines(actor.workshopId, id),
+      namesOf(actor, [r.createdById, r.appliedById, r.cancelledById]),
+    ])
+    const who = (userId: string | null) => (userId ? { id: userId, name: names.get(userId) ?? 'Usuario eliminado' } : null)
+    return {
+      ...toReceiptSummary(row),
+      notes: r.notes,
+      lines: lines.map(({ line, part, brandName }) => ({
+        id: line.id,
+        part: {
+          id: part.id,
+          code: part.code,
+          name: part.name,
+          brandName,
+          partNumber: part.partNumber,
+          unit: part.unit,
+        },
+        quantity: line.quantity,
+        unitCost: line.unitCost,
+        amount: costAmount(line.quantity, line.unitCost),
+      })),
+      createdBy: who(r.createdById)!,
+      appliedBy: who(r.appliedById),
+      appliedAt: r.appliedAt,
+      cancelledBy: who(r.cancelledById),
+      cancelledAt: r.cancelledAt,
+      cancelReason: r.cancelReason,
+      updatedAt: r.updatedAt,
+    }
+  }
+
+  /** Las refacciones de la entrada deben existir y estar activas. */
+  async function validateLines(actor: SessionUser, unit: InventoryUnit, input: ReceiptInput) {
+    const ids = [...new Set(input.lines.map((l) => l.partId))]
+    const found = new Map(
+      (await unit.repo.getPartSummaries(actor.workshopId, ids, (await defaultPriceList(actor.workshopId)).id)).map((r) => [
+        r.part.id,
+        r.part,
+      ]),
+    )
+    input.lines.forEach((l, i) => {
+      const part = found.get(l.partId)
+      if (!part) throw fieldError(`lines.${i}.partId`, 'Refacción no encontrada')
+      if (!part.active) throw fieldError(`lines.${i}.partId`, `${part.name} está inactiva`)
+    })
+  }
+
+  /** Bloquea la entrada y verifica que esté en el estado esperado. */
+  async function lockReceipt(actor: SessionUser, unit: InventoryUnit, id: string, status: 'draft' | 'applied') {
+    const row = await unit.repo.getReceipt(actor.workshopId, id, { lock: true })
+    if (!row) throw notFound('Entrada')
+    if (row.receipt.status !== status) {
+      throw new BusinessError(
+        409,
+        status === 'draft'
+          ? `La entrada ${formatReceiptNumber(row.receipt.number)} ya fue aplicada o cancelada`
+          : `Solo se puede cancelar una entrada aplicada`,
+      )
+    }
+    return row.receipt
+  }
+
+  /** Cambia el último costo (y los precios con margen) y lo registra en la bitácora. */
+  async function changeCost(actor: SessionUser, unit: InventoryUnit, partId: string, to: string, receiptId: string) {
+    const part = (await unit.repo.getPart(actor.workshopId, partId, { lock: true }))!
+    if (part.lastCost === to) return
+    await unit.repo.setLastCost(actor.workshopId, partId, to)
+    await unit.audit.record(actor, {
+      entityType: PART_AUDIT_ENTITY,
+      entityId: partId,
+      action: 'cost_changed',
+      data: { from: part.lastCost, to, receiptId },
+    })
+  }
+
+  return {
+    // ── Catálogos auxiliares ──────────────────────────────────────────────────
+
+    async listBrands(actor: SessionUser) {
+      return (await repo.listBrands(actor.workshopId)).map(toBrand)
+    },
+
+    /** Recepción y Caja dan de alta marcas; la prioridad solo la pone el Administrador. */
+    async createBrand(actor: SessionUser, data: BrandInput) {
+      const priority = canManageInventory(actor.role) ? data.priority : 0
+      return toBrand(await repo.createBrand(actor.workshopId, { ...data, priority }).catch(translateDuplicate))
+    },
+
+    async updateBrand(actor: SessionUser, id: string, data: BrandInput) {
+      return inTransaction(async (unit) => {
+        const row = await unit.repo.updateBrand(actor.workshopId, id, data).catch(translateDuplicate)
+        if (!row) throw notFound('Marca')
+        await unit.repo.refreshSearchText(actor.workshopId, { brandId: id })
+        return toBrand(row)
+      })
+    },
+
+    async listCategories(actor: SessionUser) {
+      return (await repo.listCategories(actor.workshopId)).map(toCategory)
+    },
+
+    async createCategory(actor: SessionUser, data: CategoryInput) {
+      return toCategory(await repo.createCategory(actor.workshopId, data).catch(translateDuplicate))
+    },
+
+    async updateCategory(actor: SessionUser, id: string, data: CategoryInput) {
+      return inTransaction(async (unit) => {
+        const row = await unit.repo.updateCategory(actor.workshopId, id, data).catch(translateDuplicate)
+        if (!row) throw notFound('Categoría')
+        await unit.repo.refreshSearchText(actor.workshopId, { categoryId: id })
+        return toCategory(row)
+      })
+    },
+
+    async listPriceLists(actor: SessionUser) {
+      return (await repo.listPriceLists(actor.workshopId)).map(toPriceList)
+    },
+
+    /** Lista nueva: todas las refacciones reciben precio con el margen por defecto. */
+    async createPriceList(actor: SessionUser, data: PriceListInput) {
+      return inTransaction(async (unit) => {
+        if (data.isDefault) await unit.repo.clearDefaultPriceList(actor.workshopId, null)
+        const row = await unit.repo.createPriceList(actor.workshopId, data).catch(translateDuplicate)
+        await unit.repo.fillPricesForList(actor.workshopId, row.id, row.defaultMarginPercent)
+        return toPriceList(row)
+      })
+    },
+
+    /** Cambiar el margen por defecto no toca los precios de las refacciones existentes. */
+    async updatePriceList(actor: SessionUser, id: string, data: PriceListInput) {
+      return inTransaction(async (unit) => {
+        const current = (await unit.repo.listPriceLists(actor.workshopId)).find((l) => l.id === id)
+        if (!current) throw notFound('Lista de precios')
+        if (current.isDefault && !data.isDefault) {
+          throw fieldError('isDefault', 'Siempre debe haber una lista por defecto: marca otra como predeterminada')
+        }
+        if (data.isDefault && !data.active) throw fieldError('active', 'La lista por defecto no se puede desactivar')
+        if (data.isDefault) await unit.repo.clearDefaultPriceList(actor.workshopId, id)
+        const row = await unit.repo.updatePriceList(actor.workshopId, id, data).catch(translateDuplicate)
+        return toPriceList(row!)
+      })
+    },
+
+    // ── Refacciones ───────────────────────────────────────────────────────────
+
+    async searchParts(actor: SessionUser, input: SearchPartsInput) {
+      const { q, page = 1, categoryId, brandId, belowMin, active = true } = input
+      const priceListId = input.priceListId ?? (await defaultPriceList(actor.workshopId)).id
+      const perPage = PARTS_PER_PAGE
+      const { items, total } = await repo.searchParts(actor.workshopId, {
+        q: q || undefined,
+        categoryId,
+        brandId,
+        belowMin,
+        active,
+        priceListId,
+        limit: perPage,
+        offset: (page - 1) * perPage,
+      })
+      const show = canSeePrices(actor.role)
+      return { items: items.map((r) => toSummary(r, show)), total, page, perPage }
+    },
+
+    getPart,
+
+    /**
+     * Resumen de varias refacciones con el precio de la lista indicada (o la del
+     * taller). Lo usa el módulo de órdenes para validar partidas. Ignora las que no existen.
+     */
+    async getPartSummaries(actor: SessionUser, ids: string[], priceListId?: string | null) {
+      const listId = priceListId ?? (await defaultPriceList(actor.workshopId)).id
+      const rows = await repo.getPartSummaries(actor.workshopId, [...new Set(ids)], listId)
+      return rows.map((r) => toSummary(r, canSeePrices(actor.role)))
+    },
+
+    /** Refacciones que comparten algún número con esta, la marca preferida primero. */
+    async equivalents(actor: SessionUser, id: string, priceListId?: string) {
+      await getPartRow(actor, id)
+      const listId = priceListId ?? (await defaultPriceList(actor.workshopId)).id
+      const rows = await repo.equivalents(actor.workshopId, id, listId)
+      return rows.map((r) => toSummary(r, canSeePrices(actor.role)))
+    },
+
+    async createPart(actor: SessionUser, { initialStock, ...input }: CreatePartInput) {
+      const id = await inTransaction(async (unit) => {
+        const w = actor.workshopId
+        const { data, references, prices } = await preparePart(actor, unit, input, null)
+        const row = await unit.repo.insertPart(w, data).catch(translateDuplicate)
+        await unit.repo.replaceReferences(w, row.id, references)
+        await unit.repo.upsertPrices(w, row.id, prices)
+        await unit.repo.refreshSearchText(w, { partId: row.id })
+        if (initialStock) {
+          await unit.repo.recordMovement(w, {
+            partId: row.id,
+            locationId: await unit.repo.defaultLocationId(w),
+            type: 'initial',
+            quantity: initialStock,
+            unitCost: row.lastCost,
+            createdById: actor.id,
+          })
+        }
+        await unit.audit.record(actor, { entityType: PART_AUDIT_ENTITY, entityId: row.id, action: 'created', data: {} })
+        return row.id
+      })
+      return getPart(actor, id)
+    },
+
+    /** Edita la refacción. Cambiar el último costo recalcula los precios con margen. */
+    async updatePart(actor: SessionUser, id: string, input: PartInput) {
+      await inTransaction(async (unit) => {
+        const w = actor.workshopId
+        const before = await unit.repo.getPart(w, id, { lock: true })
+        if (!before) throw notFound('Refacción')
+        const [refsBefore, pricesBefore] = await Promise.all([unit.repo.listReferences(w, id), unit.repo.listPrices(w, id)])
+        const { data, references, prices } = await preparePart(actor, unit, input, before)
+        const after = (await unit.repo.updatePart(w, id, data).catch(translateDuplicate))!
+        await unit.repo.replaceReferences(w, id, references)
+        await unit.repo.upsertPrices(w, id, prices)
+        await unit.repo.refreshSearchText(w, { partId: id })
+
+        const changes: Record<string, { from: unknown; to: unknown }> = diffFields(before, after, PART_FIELDS)
+        const refText = (rs: { kind: string; brandName: string | null; number: string }[]) =>
+          rs.map((r) => `${r.kind}:${r.brandName ?? ''}:${r.number}`).sort()
+        if (JSON.stringify(refText(refsBefore)) !== JSON.stringify(refText(references))) {
+          changes.references = { from: refText(refsBefore), to: refText(references) }
+        }
+        const priceText = (ps: { priceListId: string; marginPercent: string | null; price: string }[]) =>
+          ps.map((p) => `${p.priceListId}:${p.marginPercent ?? ''}:${p.price}`).sort()
+        const [pb, pa] = [priceText(pricesBefore.map((p) => p.price)), priceText(prices)]
+        if (JSON.stringify(pb) !== JSON.stringify(pa)) changes.prices = { from: pb, to: pa }
+        if (Object.keys(changes).length > 0) {
+          await unit.audit.record(actor, { entityType: PART_AUDIT_ENTITY, entityId: id, action: 'updated', data: { changes } })
+        }
+      })
+      return getPart(actor, id)
+    },
+
+    /** Ajuste de existencia (solo Administrador). Puede dejarla negativa. */
+    async adjust(actor: SessionUser, id: string, { direction, quantity, reason, note }: AdjustmentInput) {
+      await inTransaction(async (unit) => {
+        const part = await getPartRow(actor, id, unit)
+        await unit.repo.recordMovement(actor.workshopId, {
+          partId: id,
+          locationId: await unit.repo.defaultLocationId(actor.workshopId),
+          type: 'adjustment',
+          quantity: direction === 'out' ? `-${quantity}` : quantity,
+          unitCost: part.lastCost,
+          reason,
+          note,
+          createdById: actor.id,
+        })
+      })
+      return getPart(actor, id)
+    },
+
+    async movements(actor: SessionUser, id: string, page = 1) {
+      await getPartRow(actor, id)
+      const perPage = MOVEMENTS_PER_PAGE
+      const { items, total } = await repo.listMovements(actor.workshopId, id, { limit: perPage, offset: (page - 1) * perPage })
+      const names = await namesOf(actor, items.map((i) => i.movement.createdById))
+      const result: StockMovement[] = items.map(({ movement: m, balance, receiptNumber }) => ({
+        id: m.id,
+        type: m.type,
+        quantity: m.quantity,
+        balance,
+        unitCost: m.unitCost,
+        receipt: m.receiptId && receiptNumber !== null ? { id: m.receiptId, number: receiptNumber } : null,
+        reason: m.reason,
+        note: m.note,
+        createdBy: { id: m.createdById, name: names.get(m.createdById) ?? 'Usuario eliminado' },
+        createdAt: m.createdAt,
+      }))
+      return { items: result, total, page, perPage }
+    },
+
+    // ── Entradas ──────────────────────────────────────────────────────────────
+
+    async searchReceipts(actor: SessionUser, { q, status, page = 1 }: SearchReceiptsInput) {
+      const perPage = RECEIPTS_PER_PAGE
+      const { items, total } = await repo.searchReceipts(actor.workshopId, {
+        q: q || undefined,
+        number: q ? parseReceiptNumber(q) : null,
+        status,
+        limit: perPage,
+        offset: (page - 1) * perPage,
+      })
+      return { items: items.map(toReceiptSummary), total, page, perPage }
+    },
+
+    async getReceipt(actor: SessionUser, id: string) {
+      return toReceipt(actor, id)
+    },
+
+    /** Crea la entrada en borrador: todavía no afecta existencias. */
+    async createReceipt(actor: SessionUser, input: ReceiptInput) {
+      const id = await inTransaction(async (unit) => {
+        await validateLines(actor, unit, input)
+        const w = actor.workshopId
+        const { lines, ...header } = input
+        const row = await unit.repo.insertReceipt(w, {
+          ...header,
+          number: await unit.repo.nextNumber(w, 'receipt'),
+          locationId: await unit.repo.defaultLocationId(w),
+          createdById: actor.id,
+        })
+        await unit.repo.replaceReceiptLines(w, row.id, lines)
+        return row.id
+      })
+      return toReceipt(actor, id)
+    },
+
+    async updateReceipt(actor: SessionUser, id: string, input: ReceiptInput) {
+      await inTransaction(async (unit) => {
+        await lockReceipt(actor, unit, id, 'draft')
+        await validateLines(actor, unit, input)
+        const { lines, ...header } = input
+        await unit.repo.updateReceiptHeader(actor.workshopId, id, header)
+        await unit.repo.replaceReceiptLines(actor.workshopId, id, lines)
+      })
+      return toReceipt(actor, id)
+    },
+
+    /** Un borrador se puede borrar: nunca tocó el inventario. */
+    async deleteReceipt(actor: SessionUser, id: string) {
+      await inTransaction(async (unit) => {
+        await lockReceipt(actor, unit, id, 'draft')
+        await unit.repo.deleteReceipt(actor.workshopId, id)
+      })
+    },
+
+    /**
+     * Aplica la entrada: suma existencias y actualiza el último costo de cada
+     * refacción (si aparece varias veces, cuenta el último renglón).
+     */
+    async applyReceipt(actor: SessionUser, id: string) {
+      await inTransaction(async (unit) => {
+        const receipt = await lockReceipt(actor, unit, id, 'draft')
+        const lines = await unit.repo.listReceiptLines(actor.workshopId, id)
+        if (lines.length === 0) throw new BusinessError(409, 'La entrada no tiene renglones')
+        for (const { line, part } of lines) {
+          if (!part.active) throw new BusinessError(409, `${part.name} está inactiva: quítala de la entrada`)
+          await unit.repo.recordMovement(actor.workshopId, {
+            partId: line.partId,
+            locationId: receipt.locationId,
+            type: 'receipt',
+            quantity: line.quantity,
+            unitCost: line.unitCost,
+            receiptId: id,
+            createdById: actor.id,
+          })
+        }
+        const lastCostByPart = new Map(lines.map(({ line }) => [line.partId, line.unitCost]))
+        for (const [partId, cost] of lastCostByPart) await changeCost(actor, unit, partId, cost, id)
+        await unit.repo.setReceiptStatus(actor.workshopId, id, { status: 'applied', appliedById: actor.id, appliedAt: new Date() })
+        await unit.audit.record(actor, { entityType: RECEIPT_AUDIT_ENTITY, entityId: id, action: 'applied', data: {} })
+      })
+      return toReceipt(actor, id)
+    },
+
+    /**
+     * Cancela una entrada aplicada (solo Administrador): movimientos inversos
+     * con el mismo costo. Las refacciones cuyo último costo sigue siendo el de
+     * esta entrada regresan al costo que tenían antes de aplicarla.
+     */
+    async cancelReceipt(actor: SessionUser, id: string, reason: string) {
+      await inTransaction(async (unit) => {
+        const receipt = await lockReceipt(actor, unit, id, 'applied')
+        const lines = await unit.repo.listReceiptLines(actor.workshopId, id)
+        for (const { line } of lines) {
+          await unit.repo.recordMovement(actor.workshopId, {
+            partId: line.partId,
+            locationId: receipt.locationId,
+            type: 'receipt_cancel',
+            quantity: `-${line.quantity}`,
+            unitCost: line.unitCost,
+            receiptId: id,
+            createdById: actor.id,
+          })
+        }
+        await unit.repo.setReceiptStatus(actor.workshopId, id, {
+          status: 'cancelled',
+          cancelledById: actor.id,
+          cancelledAt: new Date(),
+          cancelReason: reason,
+        })
+        // Si el último costo de la refacción sigue siendo el que puso esta entrada,
+        // regresa al que tenía antes (según la bitácora).
+        for (const partId of new Set(lines.map(({ line }) => line.partId))) {
+          const events = await unit.audit.list(actor, PART_AUDIT_ENTITY, partId)
+          const set = events.findLast(
+            (e) => e.action === 'cost_changed' && (e.data as { receiptId?: string }).receiptId === id,
+          )?.data as { from: string; to: string } | undefined
+          const current = (await unit.repo.getPart(actor.workshopId, partId, { lock: true }))!
+          if (set && current.lastCost === set.to) await changeCost(actor, unit, partId, set.from, id)
+        }
+        await unit.audit.record(actor, { entityType: RECEIPT_AUDIT_ENTITY, entityId: id, action: 'cancelled', data: { reason } })
+      })
+      return toReceipt(actor, id)
+    },
+
+    /** Refacciones cuyo saldo no cuadra con la suma del libro (pruebas y mantenimiento). */
+    async unbalancedParts(actor: Pick<SessionUser, 'workshopId'>) {
+      const ledger = await repo.ledgerTotals(actor.workshopId)
+      const stocks = await Promise.all(ledger.map((l) => repo.getStock(actor.workshopId, l.partId)))
+      return ledger.filter((l, i) => stocks[i] !== l.total).map((l) => l.partId)
+    },
+  }
+}
+
+function toReceiptSummary(row: {
+  receipt: {
+    id: string
+    number: number
+    status: ReceiptSummary['status']
+    supplierName: string | null
+    supplierInvoice: string | null
+    receivedOn: string
+    createdAt: Date
+  }
+  lineCount: number
+  total: string
+}): ReceiptSummary {
+  const r = row.receipt
+  return {
+    id: r.id,
+    number: r.number,
+    status: r.status,
+    supplierName: r.supplierName,
+    supplierInvoice: r.supplierInvoice,
+    receivedOn: r.receivedOn,
+    lineCount: row.lineCount,
+    total: row.total,
+    createdAt: r.createdAt,
+  }
+}
+
+export type InventoryService = ReturnType<typeof createInventoryService>

@@ -3,6 +3,8 @@ import { sql } from 'drizzle-orm'
 import { index, integer, numeric, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { timestamps } from './_columns.ts'
 import { customers } from './customers.ts'
+import { parts } from './inventory.ts'
+import { services } from './services.ts'
 import { users } from './users.ts'
 import { vehicles } from './vehicles.ts'
 import { workshops } from './workshops.ts'
@@ -78,6 +80,10 @@ export const orderItems = pgTable(
     /** Orden de aparición en la cotización. */
     position: integer().notNull(),
     kind: text({ enum: ITEM_KINDS }).notNull(),
+    /** Refacción del catálogo. Obligatoria en partidas `part` nuevas; las anteriores al slice 7 son texto libre. */
+    partId: uuid().references(() => parts.id),
+    /** Servicio del catálogo, si la mano de obra se tomó de ahí. */
+    serviceId: uuid().references(() => services.id),
     /** Solo mano de obra: precio fijo o por horas. */
     laborMode: text({ enum: LABOR_MODES }),
     description: text().notNull(),
@@ -88,7 +94,7 @@ export const orderItems = pgTable(
     discountPercent: numeric({ precision: 5, scale: 2 }).notNull().default('0'),
     ...timestamps,
   },
-  (t) => [index().on(t.workshopId, t.orderId, t.position)],
+  (t) => [index().on(t.workshopId, t.orderId, t.position), index().on(t.partId), index().on(t.serviceId)],
 )
 
 export type OrderItemRow = typeof orderItems.$inferSelect

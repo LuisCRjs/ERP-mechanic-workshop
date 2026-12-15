@@ -36,17 +36,31 @@ describe('dinero', () => {
 })
 
 describe('orderItemInputSchema', () => {
-  const base = { kind: 'part', laborMode: null, description: ' Balatas ', quantity: '2', unitPrice: '350', discountPercent: '' }
+  const PART_ID = '11111111-1111-4111-8111-111111111111'
+  const base = { kind: 'part', laborMode: null, partId: PART_ID, description: ' Balatas ', quantity: '2', unitPrice: '350', discountPercent: '' }
 
   it('refacción: normaliza y no lleva modo de mano de obra', () => {
-    expect(orderItemInputSchema.parse({ ...base, laborMode: 'hourly' })).toEqual({
+    expect(orderItemInputSchema.parse({ ...base, laborMode: 'hourly', serviceId: PART_ID })).toEqual({
       kind: 'part',
       laborMode: null,
+      partId: PART_ID,
+      serviceId: null,
       description: 'Balatas',
       quantity: '2.00',
       unitPrice: '350.00',
       discountPercent: '0.00',
     })
+  })
+
+  it('refacción exige elegirla del catálogo', () => {
+    const r = orderItemInputSchema.safeParse({ ...base, partId: null })
+    expect(r.error?.issues.map((i) => [i.path.join('.'), i.message])).toEqual([
+      ['partId', 'Elige la refacción del catálogo'],
+    ])
+  })
+
+  it('mano de obra no lleva refacción', () => {
+    expect(orderItemInputSchema.parse({ ...base, kind: 'labor', laborMode: 'fixed' }).partId).toBeNull()
   })
 
   it('mano de obra exige precio fijo o por horas', () => {
