@@ -1,0 +1,210 @@
+import { z } from 'zod'
+import { customerInputSchema } from './customers.ts'
+import { optionalText } from './fields.ts'
+import { vehicleInputSchema } from './vehicles.ts'
+
+/** Máquina de estados de la orden de servicio. Este slice solo crea órdenes en `reception`. */
+export const ORDER_STATUSES = [
+  'reception',
+  'diagnosis',
+  'quote',
+  'approved',
+  'in_progress',
+  'finished',
+  'delivered',
+  'cancelled',
+] as const
+export const orderStatusSchema = z.enum(ORDER_STATUSES)
+export type OrderStatus = z.infer<typeof orderStatusSchema>
+
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  reception: 'Recepción',
+  diagnosis: 'Diagnóstico',
+  quote: 'Cotización',
+  approved: 'Aprobada',
+  in_progress: 'En proceso',
+  finished: 'Terminada',
+  delivered: 'Entregada',
+  cancelled: 'Cancelada',
+}
+
+/**
+ * Estados en los que la orden ya no se edita. Cuando existan nota de venta y
+ * factura (cobros/CFDI), la regla dependerá de que la orden tenga una de ellas.
+ */
+export const CLOSED_ORDER_STATUSES: readonly OrderStatus[] = ['delivered', 'cancelled']
+export const isOrderEditable = (status: OrderStatus) => !CLOSED_ORDER_STATUSES.includes(status)
+/** Orden abierta: todavía no se entrega ni se cancela. */
+export const isOrderOpen = isOrderEditable
+
+export const FUEL_LEVELS = ['empty', 'quarter', 'half', 'three_quarters', 'full'] as const
+export const fuelLevelSchema = z.enum(FUEL_LEVELS, { error: 'Nivel de gasolina inválido' })
+export type FuelLevel = z.infer<typeof fuelLevelSchema>
+
+export const FUEL_LEVEL_LABELS: Record<FuelLevel, string> = {
+  empty: 'Reserva',
+  quarter: '1/4',
+  half: '1/2',
+  three_quarters: '3/4',
+  full: 'Lleno',
+}
+
+/** Objetos que se revisan al recibir el vehículo. */
+export const BELONGINGS = [
+  'spare_tire',
+  'jack',
+  'tools',
+  'stereo',
+  'floor_mats',
+  'fuel_cap',
+  'antenna',
+  'warning_triangles',
+  'registration_card',
+  'emissions_sticker',
+] as const
+export const belongingSchema = z.enum(BELONGINGS)
+export type Belonging = z.infer<typeof belongingSchema>
+
+export const BELONGING_LABELS: Record<Belonging, string> = {
+  spare_tire: 'Llanta de refacción',
+  jack: 'Gato',
+  tools: 'Herramienta',
+  stereo: 'Estéreo',
+  floor_mats: 'Tapetes',
+  fuel_cap: 'Tapón de gasolina',
+  antenna: 'Antena',
+  warning_triangles: 'Triángulos',
+  registration_card: 'Tarjeta de circulación',
+  emissions_sticker: 'Verificación',
+}
+
+export const MAX_MILEAGE = 2_000_000
+
+/**
+ * Kilometraje obligatorio. Acepta texto (formulario, con comas o espacios: "85,300")
+ * o número (lo que manda el front ya validado), para que el esquema sea idempotente.
+ */
+export const mileageSchema = z
+  .union([z.string(), z.number()])
+  .transform((v) => {
+    if (typeof v === 'number') return v
+    const digits = v.replace(/[\s,]/g, '')
+    return digits === '' ? undefined : Number(digits)
+  })
+  .pipe(
+    z
+      .number({ error: (i) => (i.input === undefined ? 'El kilometraje es obligatorio' : 'Kilometraje inválido') })
+      .int('Kilometraje inválido')
+      .min(0, 'Kilometraje inválido')
+      .max(MAX_MILEAGE, 'Kilometraje inválido'),
+  )
+
+/** Datos de recepción que se pueden corregir mientras la orden no esté cerrada. */
+export const orderReceptionSchema = z.object({
+  mileage: mileageSchema,
+  /** Opcional: va en la sección de detalles, que puede quedar contraída. */
+  fuelLevel: fuelLevelSchema.nullable(),
+  /** Motivo de la visita: lo que pide o reporta el cliente ("Servicio de 60,000 km", "Ruido al frenar"). Opcional. */
+  reason: optionalText(2000),
+  /** Objetos presentes en el vehículo, del checklist. Sin duplicados y en el orden del checklist. */
+  belongings: belongingSchema
+    .array()
+    .transform((list) => BELONGINGS.filter((b) => list.includes(b))),
+  /** Otros objetos que deja el cliente (silla de bebé, lentes…). */
+  otherBelongings: optionalText(500),
+  /** Golpes, rayones y detalles visibles al recibirlo. */
+  damageNotes: optionalText(2000),
+})
+export type OrderReceptionInput = z.output<typeof orderReceptionSchema>
+
+/** Dueño del vehículo nuevo: un cliente registrado o uno que se da de alta al recibirlo. */
+export const ownerChoiceSchema = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('existing'), id: z.uuid('Elige un cliente') }),
+  z.object({ mode: z.literal('new'), data: customerInputSchema }),
+])
+
+/** Vehículo de la orden: uno registrado o uno que se da de alta al recibirlo. */
+export const vehicleChoiceSchema = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('existing'), id: z.uuid('Elige un vehículo') }),
+  z.object({
+    mode: z.literal('new'),
+    data: vehicleInputSchema.omit({ customerId: true }).extend({ owner: ownerChoiceSchema }),
+  }),
+])
+export type VehicleChoice = z.output<typeof vehicleChoiceSchema>
+
+/**
+ * Recepción. Si el vehículo (y su dueño) son nuevos, la API los da de alta junto
+ * con la orden, en una sola transacción.
+ */
+export const createOrderSchema = orderReceptionSchema.extend({ vehicle: vehicleChoiceSchema })
+/** Lo que llena el formulario. */
+export type OrderFormValues = z.input<typeof createOrderSchema>
+/** Lo que recibe la API ya validado y normalizado. */
+export type CreateOrderInput = z.output<typeof createOrderSchema>
+
+/** Formulario de edición de la recepción (sin vehículo). */
+export type OrderReceptionFormValues = z.input<typeof orderReceptionSchema>
+
+export const updateOrderSchema = orderReceptionSchema
+export type UpdateOrderInput = OrderReceptionInput
+
+export const ORDERS_PER_PAGE = 20
+
+export const searchOrdersSchema = z.object({
+  /** Folio ("123", "OS-000123"), placas, vehículo o cliente. */
+  q: z.string().trim().max(100).optional().catch(undefined),
+  status: orderStatusSchema.optional().catch(undefined),
+  page: z.coerce.number().int().min(1).optional().catch(undefined),
+  /** Solo las órdenes de este vehículo. */
+  vehicleId: z.uuid().optional().catch(undefined),
+  /** Solo las órdenes de este cliente. */
+  customerId: z.uuid().optional().catch(undefined),
+})
+export type SearchOrdersInput = z.infer<typeof searchOrdersSchema>
+
+export const orderSchema = z.object({
+  id: z.uuid(),
+  /** Consecutivo por taller. En pantalla: `formatOrderNumber`. */
+  number: z.number().int(),
+  status: orderStatusSchema,
+  /** Cliente al momento de recibir el vehículo (aunque después cambie de dueño). */
+  customerId: z.uuid(),
+  customer: z.object({ id: z.uuid(), name: z.string(), phone: z.string() }),
+  vehicleId: z.uuid(),
+  vehicle: z.object({
+    id: z.uuid(),
+    make: z.string(),
+    model: z.string(),
+    year: z.number().int().nullable(),
+    plates: z.string().nullable(),
+  }),
+  mileage: z.number().int(),
+  fuelLevel: fuelLevelSchema.nullable(),
+  reason: z.string().nullable(),
+  belongings: belongingSchema.array(),
+  otherBelongings: z.string().nullable(),
+  damageNotes: z.string().nullable(),
+  /** Quién recibió el vehículo. */
+  receivedBy: z.object({ id: z.uuid(), name: z.string() }),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+})
+export type Order = z.infer<typeof orderSchema>
+
+export const orderListSchema = z.object({
+  items: orderSchema.array(),
+  total: z.number().int(),
+  page: z.number().int(),
+  perPage: z.number().int(),
+})
+export type OrderList = z.infer<typeof orderListSchema>
+
+/** 123 → "OS-000123" */
+export const formatOrderNumber = (n: number) => `OS-${String(n).padStart(6, '0')}`
+
+/** "OS-000123", "os123", "#123" o "123" → 123. Si no parece folio, null. */
+export function parseOrderNumber(text: string): number | null {
+  const m = /^(?:#|os-?)?0*(\d{1,9})$/i.exec(text.trim())
+  return m ? Number(m[1]) : null
+}

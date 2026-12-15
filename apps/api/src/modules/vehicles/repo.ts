@@ -1,4 +1,4 @@
-import { and, asc, count, type Db, eq, like, or, sql, vehicles } from '@erp/db'
+import { and, asc, count, type DbConn, eq, inArray, like, or, sql, vehicles } from '@erp/db'
 import type { VehicleInput } from '@erp/shared'
 
 /** Escapa los comodines de LIKE para buscar el texto tal cual. */
@@ -27,7 +27,7 @@ function searchFilter(q: string) {
   )
 }
 
-export function createVehiclesRepo(db: Db) {
+export function createVehiclesRepo(db: DbConn) {
   return {
     async search(
       workshopId: string,
@@ -57,6 +57,23 @@ export function createVehiclesRepo(db: Db) {
         .from(vehicles)
         .where(and(eq(vehicles.workshopId, workshopId), eq(vehicles.id, id)))
       return row ?? null
+    },
+
+    async getMany(workshopId: string, ids: string[]) {
+      if (ids.length === 0) return []
+      return db
+        .select()
+        .from(vehicles)
+        .where(and(eq(vehicles.workshopId, workshopId), inArray(vehicles.id, ids)))
+    },
+
+    async searchIds(workshopId: string, q: string, limit: number) {
+      const rows = await db
+        .select({ id: vehicles.id })
+        .from(vehicles)
+        .where(and(eq(vehicles.workshopId, workshopId), searchFilter(q)))
+        .limit(limit)
+      return rows.map((r) => r.id)
     },
 
     async create(workshopId: string, data: VehicleInput) {

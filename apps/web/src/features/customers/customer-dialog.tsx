@@ -1,9 +1,8 @@
 import { type Customer, type CustomerFormValues, type CustomerInput, customerInputSchema } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect } from 'react'
-import { type FieldPath, useForm } from 'react-hook-form'
+import { type FieldPath, FormProvider, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
-import { Field } from '@/components/field'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -13,10 +12,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { readApiError } from '@/lib/api'
 import { useSaveCustomer } from './api'
+import { CustomerFields } from './customer-fields'
 
 const empty: CustomerFormValues = { name: '', phone: '', email: '', rfc: '', address: '', notes: '' }
 
@@ -44,16 +42,16 @@ export function CustomerDialog({
   const save = useSaveCustomer()
   const editing = !!customer
 
-  const {
-    register,
-    handleSubmit,
-    reset,
-    setError,
-    formState: { errors, isSubmitting },
-  } = useForm<CustomerFormValues, unknown, CustomerInput>({
+  const form = useForm<CustomerFormValues, unknown, CustomerInput>({
     resolver: zodResolver(customerInputSchema),
     defaultValues: empty,
   })
+  const {
+    handleSubmit,
+    reset,
+    setError,
+    formState: { isSubmitting },
+  } = form
 
   useEffect(() => {
     if (open) reset(customer ? toFormValues(customer) : empty)
@@ -85,38 +83,11 @@ export function CustomerDialog({
             {editing ? customer.name : 'Solo el nombre y el teléfono son obligatorios.'}
           </DialogDescription>
         </DialogHeader>
-        <form id="customer-form" onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2" noValidate>
-          <div className="sm:col-span-2">
-            <Field id="name" label="Nombre o razón social" error={errors.name?.message}>
-              <Input id="name" autoFocus autoComplete="off" aria-invalid={!!errors.name} {...register('name')} />
-            </Field>
-          </div>
-          <Field id="phone" label="Teléfono" error={errors.phone?.message}>
-            <Input
-              id="phone"
-              type="tel"
-              inputMode="tel"
-              autoComplete="off"
-              placeholder="55 1234 5678"
-              aria-invalid={!!errors.phone}
-              {...register('phone')}
-            />
-          </Field>
-          <Field id="email" label="Correo (opcional)" error={errors.email?.message}>
-            <Input id="email" type="email" autoComplete="off" aria-invalid={!!errors.email} {...register('email')} />
-          </Field>
-          <Field id="rfc" label="RFC (opcional)" error={errors.rfc?.message}>
-            <Input id="rfc" autoComplete="off" className="uppercase" aria-invalid={!!errors.rfc} {...register('rfc')} />
-          </Field>
-          <Field id="address" label="Dirección (opcional)" error={errors.address?.message}>
-            <Input id="address" autoComplete="off" aria-invalid={!!errors.address} {...register('address')} />
-          </Field>
-          <div className="sm:col-span-2">
-            <Field id="notes" label="Notas (opcional)" error={errors.notes?.message}>
-              <Textarea id="notes" rows={3} aria-invalid={!!errors.notes} {...register('notes')} />
-            </Field>
-          </div>
-        </form>
+        <FormProvider {...form}>
+          <form id="customer-form" onSubmit={onSubmit} noValidate>
+            <CustomerFields autoFocus />
+          </form>
+        </FormProvider>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} type="button">
             Cancelar

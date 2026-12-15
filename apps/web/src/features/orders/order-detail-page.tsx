@@ -1,0 +1,155 @@
+import {
+  BELONGING_LABELS,
+  BELONGINGS,
+  FUEL_LEVEL_LABELS,
+  formatOrderNumber,
+  formatPhone,
+  isOrderEditable,
+  type Order,
+  vehicleLabel,
+} from '@erp/shared'
+import { Link } from '@tanstack/react-router'
+import { useState } from 'react'
+import { ArrowLeft, Check, Pencil, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { formatDateTime, formatMileage } from './format'
+import { CollapsibleSection, receptionSummary } from './reception-details'
+import { OrderStatusBadge } from './status-badge'
+
+const dash = <span className="text-muted-foreground">—</span>
+
+function Details({ rows }: { rows: [string, React.ReactNode][] }) {
+  return (
+    <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-[auto_1fr]">
+      {rows.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="whitespace-pre-line">{value || dash}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/** Detalle de la orden de servicio: cliente, vehículo y lo que se registró al recibirlo. */
+export function OrderDetailPage({ order }: { order: Order }) {
+  const editable = isOrderEditable(order.status)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+
+  return (
+    <div className="grid gap-6">
+      <div>
+        <Link to="/orders" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+          <ArrowLeft className="size-4" aria-hidden /> Órdenes
+        </Link>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-3">
+            <h1 className="font-mono text-2xl font-semibold tracking-tight">{formatOrderNumber(order.number)}</h1>
+            <OrderStatusBadge status={order.status} />
+          </div>
+          <p className="text-muted-foreground">
+            Recibido por {order.receivedBy.name} el {formatDateTime(order.createdAt)}
+          </p>
+        </div>
+        {editable ? (
+          <Button variant="outline" asChild>
+            <Link to="/orders/$orderId/edit" params={{ orderId: order.id }}>
+              <Pencil aria-hidden /> Editar recepción
+            </Link>
+          </Button>
+        ) : null}
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Cliente</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Details
+              rows={[
+                [
+                  'Nombre',
+                  <Link to="/customers/$customerId" params={{ customerId: order.customer.id }} className="hover:underline">
+                    {order.customer.name}
+                  </Link>,
+                ],
+                [
+                  'Teléfono',
+                  <a href={`tel:${order.customer.phone}`} className="tabular-nums hover:underline">
+                    {formatPhone(order.customer.phone)}
+                  </a>,
+                ],
+              ]}
+            />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Vehículo</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Details
+              rows={[
+                ['Vehículo', vehicleLabel(order.vehicle)],
+                ['Placas', order.vehicle.plates && <span className="font-mono">{order.vehicle.plates}</span>],
+                ['Kilometraje', <span className="tabular-nums">{formatMileage(order.mileage)}</span>],
+              ]}
+            />
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm font-medium text-muted-foreground">Motivo</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {order.reason ? (
+            <p className="text-lg whitespace-pre-line">{order.reason}</p>
+          ) : (
+            <p className="text-muted-foreground">Sin motivo anotado.</p>
+          )}
+        </CardContent>
+      </Card>
+
+      <CollapsibleSection
+        title="Gasolina, inventario y daños"
+        summary={receptionSummary(order)}
+        open={detailsOpen}
+        onOpenChange={setDetailsOpen}
+      >
+        <div className="grid gap-6">
+          <Details
+            rows={[
+              ['Gasolina', order.fuelLevel && FUEL_LEVEL_LABELS[order.fuelLevel]],
+              ['Golpes y daños', order.damageNotes],
+              ['Otros objetos', order.otherBelongings],
+            ]}
+          />
+          <div>
+            <h3 className="mb-2 text-sm font-medium">Objetos en el vehículo</h3>
+            <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-3" aria-label="Objetos en el vehículo">
+              {BELONGINGS.map((b) => {
+                const present = order.belongings.includes(b)
+                return (
+                  <li key={b} className={`flex items-center gap-2 ${present ? '' : 'text-muted-foreground'}`}>
+                    {present ? (
+                      <Check className="size-4 text-green-600" aria-label="Sí" />
+                    ) : (
+                      <X className="size-4" aria-label="No" />
+                    )}
+                    {BELONGING_LABELS[b]}
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        </div>
+      </CollapsibleSection>
+    </div>
+  )
+}

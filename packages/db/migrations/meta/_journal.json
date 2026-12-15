@@ -36,6 +36,13 @@
       "when": 1797434685114,
       "tag": "0004_vehicles",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797434686114,
+      "tag": "0005_service_orders",
+      "breakpoints": true
     }
   ]
 }

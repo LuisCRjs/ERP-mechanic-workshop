@@ -1,4 +1,4 @@
-import { and, asc, count, type Db, eq, users } from '@erp/db'
+import { and, asc, count, type Db, eq, inArray, users } from '@erp/db'
 
 const columns = {
   id: users.id,
@@ -21,6 +21,15 @@ export function createUsersRepo(db: Db) {
         .from(users)
         .where(and(eq(users.workshopId, workshopId), eq(users.id, id)))
       return row ?? null
+    },
+
+    /** Nombres de varios usuarios (para mostrar quién hizo algo en otros módulos). */
+    async getNames(workshopId: string, ids: string[]) {
+      if (ids.length === 0) return []
+      return db
+        .select({ id: users.id, name: users.name })
+        .from(users)
+        .where(and(eq(users.workshopId, workshopId), inArray(users.id, ids)))
     },
 
     async countActiveAdmins(workshopId: string) {

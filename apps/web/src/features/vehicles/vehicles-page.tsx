@@ -1,16 +1,21 @@
 import type { SearchVehiclesInput, Vehicle } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react'
+import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useCurrentUser } from '@/features/auth/session'
+import { canUseOrders } from '@/features/orders/permissions'
 import { vehiclesQueryOptions } from './api'
 import { canEditVehicles } from './permissions'
 import { VehicleDialog } from './vehicle-dialog'
 import { VehiclesTable } from './vehicles-table'
 
-type DialogState = { kind: 'create' } | { kind: 'edit'; vehicle: Vehicle } | null
+type DialogState =
+  | { kind: 'create' }
+  | { kind: 'edit'; vehicle: Vehicle }
+  | null
 
 export function VehiclesPage({
   filters,
@@ -21,6 +26,7 @@ export function VehiclesPage({
 }) {
   const me = useCurrentUser()
   const canEdit = canEditVehicles(me.role)
+  const navigate = useNavigate()
   const { data, status, isPlaceholderData } = useQuery(vehiclesQueryOptions(filters))
   const [dialog, setDialog] = useState<DialogState>(null)
 
@@ -70,6 +76,7 @@ export function VehiclesPage({
         showOwner
         emptyMessage={filters.q ? `Ningún vehículo coincide con “${filters.q}”.` : 'Todavía no hay vehículos.'}
         onEdit={canEdit ? (vehicle) => setDialog({ kind: 'edit', vehicle }) : undefined}
+        onReceive={canUseOrders(me.role) ? (vehicle) => navigate({ to: '/orders/new', search: { vehicleId: vehicle.id } }) : undefined}
       />
 
       {data && data.total > 0 ? (

@@ -45,6 +45,11 @@ export function createUsersService({ auth, repo }: { auth: Auth; repo: UsersRepo
       return (await repo.list(actor.workshopId)).map(toUser)
     },
 
+    /** Id y nombre de varios usuarios, para otros módulos. Ignora los que no existen. */
+    async getNames(actor: Pick<SessionUser, 'workshopId'>, ids: string[]) {
+      return repo.getNames(actor.workshopId, [...new Set(ids)])
+    },
+
     async create(actor: SessionUser, input: CreateUserInput, headers: Headers) {
       const { user } = await auth.api
         .createUser({

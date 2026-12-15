@@ -117,7 +117,10 @@ Monorepo pnpm, Docker Compose local (Postgres), Hono con `/health`, Vite + React
 
 ## Siguiente paso
 
-**Slice 4**: recepción, crear orden de servicio para un vehículo (estado `reception`). Slices 0, 1 (login y usuarios), 2 (clientes) y 3 (vehículos) cerrados en local.
+**Slice 5**: partidas y cotización (refacción / mano de obra, totales) + PDF. Slices 0, 1 (login y usuarios), 2 (clientes), 3 (vehículos) y 4 (recepción) cerrados en local.
+
+> **Decisiones del slice 4 (2026-12-15):** folio consecutivo por taller (`OS-000123`, tabla `order_sequences`); un vehículo puede tener varias órdenes abiertas; la recepción captura **motivo** (`reason`, opcional) y kilometraje (obligatorio) a la vista; gasolina, checklist fijo + otros objetos y daños van en una sección que se contrae y son opcionales. Órdenes solo para Administrador, Recepción y Caja: el **Mecánico no tiene acceso** (tendrá su propia vista más adelante). La recepción se puede editar mientras la orden no esté cerrada; por ahora "cerrada" = `delivered`/`cancelled`, y cuando existan nota de venta o factura, esas también la cerrarán.
+> Recepción en **página completa** (`/orders/new`, `/orders/:id/edit`), no en ventana. Si el vehículo no está registrado se da de alta ahí mismo, y si el dueño tampoco, con el formulario completo de cliente: cliente, vehículo y orden se guardan en **una transacción** (los servicios de cada módulo corren sobre la misma conexión; ver `receptionUnit` en `apps/api/src/app.ts`).
 
 > **Decisión (2026-12-15):** el deploy a AWS se hace **al final**. Mientras tanto, cada slice se da por terminado cuando funciona en el navegador **en local** (`pnpm dev`, y el stack de producción con `docker-compose.prod.yml` en local). El Slice 0 quedó cerrado en local; el deploy de Lightsail, GHCR y respaldos a S3 queda pendiente para el final.
 

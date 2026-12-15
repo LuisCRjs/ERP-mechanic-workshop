@@ -1,6 +1,6 @@
 import type { Vehicle } from '@erp/shared'
 import { Link } from '@tanstack/react-router'
-import { Pencil } from 'lucide-react'
+import { ClipboardPlus, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
@@ -14,6 +14,7 @@ export function VehiclesTable({
   showOwner,
   dimmed,
   onEdit,
+  onReceive,
 }: {
   items: Vehicle[] | undefined
   status: 'pending' | 'error' | 'success'
@@ -23,8 +24,11 @@ export function VehiclesTable({
   dimmed?: boolean
   /** Si viene, se muestra el botón de editar. */
   onEdit?: (v: Vehicle) => void
+  /** Si viene, se muestra el botón para recibir el vehículo (crear orden). */
+  onReceive?: (v: Vehicle) => void
 }) {
-  const columns = 4 + (showOwner ? 1 : 0) + (onEdit ? 1 : 0)
+  const actions = onEdit || onReceive
+  const columns = 4 + (showOwner ? 1 : 0) + (actions ? 1 : 0)
   return (
     <div className="rounded-lg border bg-background">
       <Table className={dimmed ? 'opacity-60 transition-opacity' : undefined}>
@@ -35,8 +39,8 @@ export function VehiclesTable({
             <TableHead>Color</TableHead>
             <TableHead>VIN</TableHead>
             {showOwner ? <TableHead>Dueño</TableHead> : null}
-            {onEdit ? (
-              <TableHead className="w-12">
+            {actions ? (
+              <TableHead className="w-24">
                 <span className="sr-only">Acciones</span>
               </TableHead>
             ) : null}
@@ -72,16 +76,30 @@ export function VehiclesTable({
                     </Link>
                   </TableCell>
                 ) : null}
-                {onEdit ? (
-                  <TableCell>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Editar ${v.make} ${v.model}`}
-                      onClick={() => onEdit(v)}
-                    >
-                      <Pencil aria-hidden />
-                    </Button>
+                {actions ? (
+                  <TableCell className="text-right whitespace-nowrap">
+                    {onReceive ? (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="Recibir vehículo"
+                        aria-label={`Recibir ${v.make} ${v.model}`}
+                        onClick={() => onReceive(v)}
+                      >
+                        <ClipboardPlus aria-hidden />
+                      </Button>
+                    ) : null}
+                    {onEdit ? (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="Editar"
+                        aria-label={`Editar ${v.make} ${v.model}`}
+                        onClick={() => onEdit(v)}
+                      >
+                        <Pencil aria-hidden />
+                      </Button>
+                    ) : null}
                   </TableCell>
                 ) : null}
               </TableRow>

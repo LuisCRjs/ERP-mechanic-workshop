@@ -1,11 +1,14 @@
 import { type Customer, formatPhone, type Vehicle } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { useCurrentUser } from '@/features/auth/session'
+import { ordersQueryOptions } from '@/features/orders/api'
+import { OrdersTable } from '@/features/orders/orders-table'
+import { canUseOrders } from '@/features/orders/permissions'
 import { vehiclesQueryOptions } from '@/features/vehicles/api'
 import { canEditVehicles } from '@/features/vehicles/permissions'
 import { VehicleDialog } from '@/features/vehicles/vehicle-dialog'
@@ -13,12 +16,18 @@ import { VehiclesTable } from '@/features/vehicles/vehicles-table'
 import { CustomerDialog } from './customer-dialog'
 import { canEditCustomers } from './permissions'
 
-type DialogState = { kind: 'customer' } | { kind: 'vehicle'; vehicle?: Vehicle } | null
+type DialogState =
+  | { kind: 'customer' }
+  | { kind: 'vehicle'; vehicle?: Vehicle }
+  | null
 
-/** Ficha del cliente: sus datos y sus vehículos. */
+/** Ficha del cliente: sus datos, sus vehículos y sus órdenes. */
 export function CustomerDetailPage({ customer }: { customer: Customer }) {
   const me = useCurrentUser()
+  const navigate = useNavigate()
   const vehicles = useQuery(vehiclesQueryOptions({ customerId: customer.id }))
+  const showOrders = canUseOrders(me.role)
+  const orders = useQuery({ ...ordersQueryOptions({ customerId: customer.id }), enabled: showOrders })
   const [dialog, setDialog] = useState<DialogState>(null)
   const editVehicles = canEditVehicles(me.role)
 
@@ -72,7 +81,20 @@ export function CustomerDetailPage({ customer }: { customer: Customer }) {
         status={vehicles.status}
         emptyMessage="Este cliente todavía no tiene vehículos."
         onEdit={editVehicles ? (vehicle) => setDialog({ kind: 'vehicle', vehicle }) : undefined}
+        onReceive={showOrders ? (vehicle) => navigate({ to: '/orders/new', search: { vehicleId: vehicle.id } }) : undefined}
       />
+
+      {showOrders ? (
+        <>
+          <h2 className="text-lg font-semibold">Órdenes</h2>
+          <OrdersTable
+            items={orders.data?.items}
+            status={orders.status}
+            showCustomer={false}
+            emptyMessage="Este cliente todavía no tiene órdenes."
+          />
+        </>
+      ) : null}
 
       <CustomerDialog open={dialog?.kind === 'customer'} customer={customer} onClose={() => setDialog(null)} />
       <VehicleDialog

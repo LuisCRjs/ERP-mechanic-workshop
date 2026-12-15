@@ -12,7 +12,7 @@ function Inicio() {
     <div className="grid gap-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Hola, {user.name}</h1>
-        <p className="text-muted-foreground">Aquí vivirán vehículos y órdenes.</p>
+        <p className="text-muted-foreground">Usa el menú para ir a órdenes, clientes y vehículos.</p>
       </div>
       <HealthCard />
     </div>

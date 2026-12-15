@@ -1,4 +1,4 @@
-import { type Db, sql } from '@erp/db'
+import { type Db, type DbConn, sql } from '@erp/db'
 import { Hono } from 'hono'
 import { logger } from 'hono/logger'
 import { secureHeaders } from 'hono/secure-headers'
@@ -10,6 +10,9 @@ import { createCustomersService } from './modules/customers/service.ts'
 import { createVehiclesRepo } from './modules/vehicles/repo.ts'
 import { vehiclesRoutes } from './modules/vehicles/routes.ts'
 import { createVehiclesService } from './modules/vehicles/service.ts'
+import { createOrdersRepo } from './modules/orders/repo.ts'
+import { ordersRoutes } from './modules/orders/routes.ts'
+import { createOrdersService } from './modules/orders/service.ts'
 import { healthRoutes } from './modules/health/routes.ts'
 import type { Auth } from './modules/users/auth.ts'
 import { createUsersRepo } from './modules/users/repo.ts'
@@ -23,11 +26,24 @@ export type AppDeps = {
   logRequests?: boolean
 }
 
+/** Servicios de clientes, vehículos y órdenes sobre una conexión (la base o una transacción). */
+function receptionUnit(conn: DbConn) {
+  const customers = createCustomersService({ repo: createCustomersRepo(conn) })
+  const vehicles = createVehiclesService({ repo: createVehiclesRepo(conn), customers })
+  return { customers, vehicles, repo: createOrdersRepo(conn) }
+}
+
 /** Construye la app a partir de sus dependencias (BD y auth), para poder testearla. */
 export function createApp({ db, auth, version, logRequests }: AppDeps) {
   const users = createUsersService({ auth, repo: createUsersRepo(db) })
-  const customers = createCustomersService({ repo: createCustomersRepo(db) })
-  const vehicles = createVehiclesService({ repo: createVehiclesRepo(db), customers })
+  const { customers, vehicles, repo: ordersRepo } = receptionUnit(db)
+  const orders = createOrdersService({
+    repo: ordersRepo,
+    customers,
+    vehicles,
+    users,
+    inTransaction: (fn) => db.transaction((tx) => fn(receptionUnit(tx))),
+  })
 
   const app = new Hono<AppEnv>().basePath('/api')
 
@@ -53,6 +69,7 @@ export function createApp({ db, auth, version, logRequests }: AppDeps) {
   app.route('/users', usersRoutes(users))
   app.route('/customers', customersRoutes(customers))
   app.route('/vehicles', vehiclesRoutes(vehicles))
+  app.route('/orders', ordersRoutes(orders))
 
   app.notFound((c) => c.json({ error: 'No encontrado' }, 404))
   app.onError((err, c) => {
