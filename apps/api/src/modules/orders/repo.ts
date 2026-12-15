@@ -1,5 +1,5 @@
-import { and, count, type DbConn, desc, eq, inArray, orderSequences, or, serviceOrders, sql } from '@erp/db'
-import type { OrderReceptionInput, OrderStatus, UpdateOrderInput } from '@erp/shared'
+import { and, asc, count, type DbConn, desc, eq, inArray, orderItems, orderSequences, or, serviceOrders, sql } from '@erp/db'
+import type { OrderDiscountInput, OrderItemInput, OrderReceptionInput, OrderStatus, UpdateOrderInput } from '@erp/shared'
 
 export type OrderFilters = {
   status?: OrderStatus
@@ -85,6 +85,61 @@ export function createOrdersRepo(db: DbConn) {
         .set(data)
         .where(and(eq(serviceOrders.workshopId, workshopId), eq(serviceOrders.id, id)))
         .returning()
+      return row ?? null
+    },
+
+    async setDiscount(workshopId: string, id: string, discount: OrderDiscountInput) {
+      const [row] = await db
+        .update(serviceOrders)
+        .set(
+          discount.type === 'none'
+            ? { discountType: null, discountValue: '0' }
+            : { discountType: discount.type, discountValue: discount.value },
+        )
+        .where(and(eq(serviceOrders.workshopId, workshopId), eq(serviceOrders.id, id)))
+        .returning()
+      return row ?? null
+    },
+
+    listItems(workshopId: string, orderId: string) {
+      return db
+        .select()
+        .from(orderItems)
+        .where(and(eq(orderItems.workshopId, workshopId), eq(orderItems.orderId, orderId)))
+        .orderBy(asc(orderItems.position), asc(orderItems.createdAt))
+    },
+
+    /** Agrega la partida al final de la cotización. */
+    async addItem(workshopId: string, orderId: string, data: OrderItemInput) {
+      const next = db
+        .select({ n: sql<number>`coalesce(max(${orderItems.position}), 0) + 1` })
+        .from(orderItems)
+        .where(and(eq(orderItems.workshopId, workshopId), eq(orderItems.orderId, orderId)))
+      const [row] = await db
+        .insert(orderItems)
+        .values({ ...data, workshopId, orderId, position: sql`(${next})` })
+        .returning()
+      return row!
+    },
+
+    async updateItem(workshopId: string, orderId: string, itemId: string, data: OrderItemInput) {
+      const [row] = await db
+        .update(orderItems)
+        .set(data)
+        .where(
+          and(eq(orderItems.workshopId, workshopId), eq(orderItems.orderId, orderId), eq(orderItems.id, itemId)),
+        )
+        .returning()
+      return row ?? null
+    },
+
+    async deleteItem(workshopId: string, orderId: string, itemId: string) {
+      const [row] = await db
+        .delete(orderItems)
+        .where(
+          and(eq(orderItems.workshopId, workshopId), eq(orderItems.orderId, orderId), eq(orderItems.id, itemId)),
+        )
+        .returning({ id: orderItems.id })
       return row ?? null
     },
   }

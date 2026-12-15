@@ -5,7 +5,7 @@ import {
   formatOrderNumber,
   formatPhone,
   isOrderEditable,
-  type Order,
+  type OrderDetail,
   vehicleLabel,
 } from '@erp/shared'
 import { Link } from '@tanstack/react-router'
@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatDateTime, formatMileage } from './format'
 import { CollapsibleSection, receptionSummary } from './reception-details'
+import { QuoteSection } from './quote-section'
 import { OrderStatusBadge } from './status-badge'
 
 const dash = <span className="text-muted-foreground">—</span>
@@ -33,7 +34,7 @@ function Details({ rows }: { rows: [string, React.ReactNode][] }) {
 }
 
 /** Detalle de la orden de servicio: cliente, vehículo y lo que se registró al recibirlo. */
-export function OrderDetailPage({ order }: { order: Order }) {
+export function OrderDetailPage({ order }: { order: OrderDetail }) {
   const editable = isOrderEditable(order.status)
   const [detailsOpen, setDetailsOpen] = useState(false)
 
@@ -115,6 +116,8 @@ export function OrderDetailPage({ order }: { order: Order }) {
           )}
         </CardContent>
       </Card>
+
+      <QuoteSection order={order} editable={editable} />
 
       <CollapsibleSection
         title="Gasolina, inventario y daños"

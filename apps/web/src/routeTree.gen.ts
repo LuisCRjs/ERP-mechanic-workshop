@@ -14,6 +14,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppUsersRouteImport } from './routes/_app/users'
 import { Route as AppVehiclesRouteImport } from './routes/_app/vehicles'
+import { Route as AppWorkshopRouteImport } from './routes/_app/workshop'
 import { Route as AppCustomersIndexRouteImport } from './routes/_app/customers/index'
 import { Route as AppCustomersCustomerIdRouteImport } from './routes/_app/customers/$customerId'
 import { Route as AppOrdersIndexRouteImport } from './routes/_app/orders/index'
@@ -43,6 +44,11 @@ const AppUsersRoute = AppUsersRouteImport.update({
 const AppVehiclesRoute = AppVehiclesRouteImport.update({
   id: '/vehicles',
   path: '/vehicles',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppWorkshopRoute = AppWorkshopRouteImport.update({
+  id: '/workshop',
+  path: '/workshop',
   getParentRoute: () => AppRoute,
 } as any)
 const AppCustomersIndexRoute = AppCustomersIndexRouteImport.update({
@@ -81,6 +87,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/users': typeof AppUsersRoute
   '/vehicles': typeof AppVehiclesRoute
+  '/workshop': typeof AppWorkshopRoute
   '/customers/$customerId': typeof AppCustomersCustomerIdRoute
   '/orders/new': typeof AppOrdersNewRoute
   '/customers/': typeof AppCustomersIndexRoute
@@ -92,6 +99,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/users': typeof AppUsersRoute
   '/vehicles': typeof AppVehiclesRoute
+  '/workshop': typeof AppWorkshopRoute
   '/': typeof AppIndexRoute
   '/customers/$customerId': typeof AppCustomersCustomerIdRoute
   '/orders/new': typeof AppOrdersNewRoute
@@ -106,6 +114,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/_app/users': typeof AppUsersRoute
   '/_app/vehicles': typeof AppVehiclesRoute
+  '/_app/workshop': typeof AppWorkshopRoute
   '/_app/': typeof AppIndexRoute
   '/_app/customers/$customerId': typeof AppCustomersCustomerIdRoute
   '/_app/orders/new': typeof AppOrdersNewRoute
@@ -121,6 +130,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/users'
     | '/vehicles'
+    | '/workshop'
     | '/customers/$customerId'
     | '/orders/new'
     | '/customers/'
@@ -132,6 +142,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/users'
     | '/vehicles'
+    | '/workshop'
     | '/'
     | '/customers/$customerId'
     | '/orders/new'
@@ -145,6 +156,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/_app/users'
     | '/_app/vehicles'
+    | '/_app/workshop'
     | '/_app/'
     | '/_app/customers/$customerId'
     | '/_app/orders/new'
@@ -196,6 +208,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppVehiclesRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/workshop': {
+      id: '/_app/workshop'
+      path: '/workshop'
+      fullPath: '/workshop'
+      preLoaderRoute: typeof AppWorkshopRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/customers/': {
       id: '/_app/customers/'
       path: '/customers'
@@ -244,6 +263,7 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppUsersRoute: typeof AppUsersRoute
   AppVehiclesRoute: typeof AppVehiclesRoute
+  AppWorkshopRoute: typeof AppWorkshopRoute
   AppIndexRoute: typeof AppIndexRoute
   AppCustomersCustomerIdRoute: typeof AppCustomersCustomerIdRoute
   AppOrdersNewRoute: typeof AppOrdersNewRoute
@@ -256,6 +276,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppUsersRoute: AppUsersRoute,
   AppVehiclesRoute: AppVehiclesRoute,
+  AppWorkshopRoute: AppWorkshopRoute,
   AppIndexRoute: AppIndexRoute,
   AppCustomersCustomerIdRoute: AppCustomersCustomerIdRoute,
   AppOrdersNewRoute: AppOrdersNewRoute,

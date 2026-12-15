@@ -1,16 +1,28 @@
-import { pgTable, text, uuid } from 'drizzle-orm/pg-core'
+import { customType, integer, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { timestamps } from './_columns.ts'
 
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' })
+
 /**
- * Tenant raíz. Todas las tablas de negocio llevan `taller_id` con FK a esta tabla.
- * Ejemplo para tablas futuras:
- *   tallerId: uuid().notNull().references(() => talleres.id)
+ * Tenant raíz. Todas las tablas de negocio llevan `workshop_id` con FK a esta tabla.
+ * Pertenece al módulo `workshops`: datos que salen en la cotización y valores por defecto.
  */
 export const workshops = pgTable('workshops', {
   id: uuid().primaryKey().defaultRandom(),
   name: text().notNull(),
+  address: text(),
+  phone: text(),
+  rfc: text(),
+  /** Tarifa por hora de mano de obra, sin IVA. */
+  laborRate: numeric({ precision: 12, scale: 2 }).notNull().default('0'),
+  quoteValidityDays: integer().notNull().default(15),
+  quoteTerms: text(),
+  /** Logo (PNG o JPEG, máx. 1 MB). En la base para que entre en los respaldos; pasará a S3 si crece. */
+  logo: bytea(),
+  logoMimeType: text(),
+  logoUpdatedAt: timestamp({ withTimezone: true }),
   ...timestamps,
 })
 
-export type Workshop = typeof workshops.$inferSelect
+export type WorkshopRow = typeof workshops.$inferSelect
 export type NewWorkshop = typeof workshops.$inferInsert

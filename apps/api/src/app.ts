@@ -13,6 +13,9 @@ import { createVehiclesService } from './modules/vehicles/service.ts'
 import { createOrdersRepo } from './modules/orders/repo.ts'
 import { ordersRoutes } from './modules/orders/routes.ts'
 import { createOrdersService } from './modules/orders/service.ts'
+import { createWorkshopsRepo } from './modules/workshops/repo.ts'
+import { workshopRoutes } from './modules/workshops/routes.ts'
+import { createWorkshopsService } from './modules/workshops/service.ts'
 import { healthRoutes } from './modules/health/routes.ts'
 import type { Auth } from './modules/users/auth.ts'
 import { createUsersRepo } from './modules/users/repo.ts'
@@ -36,12 +39,14 @@ function receptionUnit(conn: DbConn) {
 /** Construye la app a partir de sus dependencias (BD y auth), para poder testearla. */
 export function createApp({ db, auth, version, logRequests }: AppDeps) {
   const users = createUsersService({ auth, repo: createUsersRepo(db) })
+  const workshops = createWorkshopsService({ repo: createWorkshopsRepo(db) })
   const { customers, vehicles, repo: ordersRepo } = receptionUnit(db)
   const orders = createOrdersService({
     repo: ordersRepo,
     customers,
     vehicles,
     users,
+    workshops,
     inTransaction: (fn) => db.transaction((tx) => fn(receptionUnit(tx))),
   })
 
@@ -70,6 +75,7 @@ export function createApp({ db, auth, version, logRequests }: AppDeps) {
   app.route('/customers', customersRoutes(customers))
   app.route('/vehicles', vehiclesRoutes(vehicles))
   app.route('/orders', ordersRoutes(orders))
+  app.route('/workshop', workshopRoutes(workshops))
 
   app.notFound((c) => c.json({ error: 'No encontrado' }, 404))
   app.onError((err, c) => {

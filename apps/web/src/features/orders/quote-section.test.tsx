@@ -1,0 +1,153 @@
+import { computeTotals, itemAmounts, type OrderDetail, type OrderDiscountInput } from '@erp/shared'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderWithRouter } from '@/test/render-with-router'
+import { QuoteSection } from './quote-section'
+
+const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }))
+vi.mock('@/lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
+  api: http,
+}))
+
+afterEach(() => {
+  cleanup()
+  for (const fn of Object.values(http)) fn.mockReset()
+})
+
+const now = new Date()
+const ITEM_ID = '00000000-0000-4000-8000-0000000000e1'
+
+function makeOrder(
+  rawItems: { kind: 'part' | 'labor'; laborMode: 'fixed' | 'hourly' | null; description: string; quantity: string; unitPrice: string; discountPercent: string }[] = [],
+  discount: OrderDiscountInput = { type: 'none' },
+): OrderDetail {
+  const items = rawItems.map((i, n) => ({ ...i, id: n === 0 ? ITEM_ID : `00000000-0000-4000-8000-00000000000${n}`, ...itemAmounts(i) }))
+  return {
+    id: '00000000-0000-4000-8000-000000000999',
+    number: 7,
+    status: 'reception',
+    customerId: '00000000-0000-4000-8000-0000000000a1',
+    customer: { id: '00000000-0000-4000-8000-0000000000a1', name: 'Ana', phone: '5511110000' },
+    vehicleId: '00000000-0000-4000-8000-000000000123',
+    vehicle: { id: '00000000-0000-4000-8000-000000000123', make: 'Nissan', model: 'Versa', year: 2019, plates: null },
+    mileage: 1000,
+    fuelLevel: null,
+    reason: null,
+    belongings: [],
+    otherBelongings: null,
+    damageNotes: null,
+    receivedBy: { id: '00000000-0000-4000-8000-0000000000c3', name: 'Recepción' },
+    createdAt: now,
+    updatedAt: now,
+    quote: { items, discount, totals: computeTotals(items, discount) },
+  }
+}
+
+const balatas = {
+  kind: 'part' as const,
+  laborMode: null,
+  description: 'Balatas delanteras',
+  quantity: '2.00',
+  unitPrice: '350.00',
+  discountPercent: '10.00',
+}
+
+/** La API devuelve la orden completa; se serializa como JSON (fechas en texto). */
+const respond = (order: OrderDetail) => ({ data: JSON.parse(JSON.stringify(order)) })
+
+function mockWorkshop(laborRate = '400.00') {
+  http.get.mockImplementation(async (url: string) => {
+    if (url === '/workshop') {
+      return {
+        data: { id: '00000000-0000-4000-8000-000000000001', name: 'Taller', address: null, phone: null, rfc: null, laborRate, quoteValidityDays: 15, quoteTerms: null, logoUpdatedAt: null },
+      }
+    }
+    throw new Error(`GET inesperado: ${url}`)
+  })
+}
+
+const typeInto = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } })
+
+describe('QuoteSection', () => {
+  it('muestra partidas, totales con IVA y el enlace al PDF', async () => {
+    renderWithRouter(<QuoteSection order={makeOrder([balatas])} editable />)
+    expect(await screen.findByText('Balatas delanteras')).toBeTruthy()
+    const totals = screen.getByLabelText('Totales')
+    // 700 − 10% = 630; IVA 100.80; total 730.80
+    expect(within(totals).getByText('$700.00')).toBeTruthy()
+    expect(within(totals).getByText('-$70.00')).toBeTruthy()
+    expect(within(totals).getByText('$100.80')).toBeTruthy()
+    expect(within(totals).getByText('$730.80')).toBeTruthy()
+    expect(screen.getByRole('link', { name: /PDF/ }).getAttribute('href')).toBe(
+      '/api/orders/00000000-0000-4000-8000-000000000999/quote.pdf',
+    )
+  })
+
+  it('agrega una refacción con datos normalizados y muestra el importe mientras se escribe', async () => {
+    mockWorkshop()
+    http.post.mockResolvedValue(respond(makeOrder([balatas])))
+    renderWithRouter(<QuoteSection order={makeOrder()} editable />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Refacción' }))
+    typeInto('Descripción', ' Balatas delanteras ')
+    typeInto('Cantidad', '2')
+    typeInto('Precio unitario (sin IVA)', '$350')
+    typeInto('Descuento % (opcional)', '10')
+    expect(await screen.findByText('$630.00')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar partida' }))
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'Nueva partida' })).toBeNull())
+    expect(http.post).toHaveBeenCalledWith('/orders/00000000-0000-4000-8000-000000000999/items', {
+      kind: 'part',
+      laborMode: null,
+      description: 'Balatas delanteras',
+      quantity: '2.00',
+      unitPrice: '350.00',
+      discountPercent: '10.00',
+    })
+  })
+
+  it('mano de obra por horas propone la tarifa del taller', async () => {
+    mockWorkshop('450.00')
+    renderWithRouter(<QuoteSection order={makeOrder()} editable />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Mano de obra' }))
+    // La tarifa llega con los datos del taller (en la app, la ruta los precarga).
+    await waitFor(() => {
+      fireEvent.click(screen.getByRole('radio', { name: 'Por horas' }))
+      expect((screen.getByLabelText('Tarifa por hora (sin IVA)') as HTMLInputElement).value).toBe('450.00')
+    })
+    expect(screen.getByLabelText('Horas')).toBeTruthy()
+  })
+
+  it('borrar pide confirmación', async () => {
+    http.delete.mockResolvedValue(respond(makeOrder()))
+    renderWithRouter(<QuoteSection order={makeOrder([balatas])} editable />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Borrar Balatas delanteras' }))
+    expect(http.delete).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Borrar' }))
+    await waitFor(() => expect(http.delete).toHaveBeenCalledWith(`/orders/00000000-0000-4000-8000-000000000999/items/${ITEM_ID}`))
+  })
+
+  it('aplica un descuento global', async () => {
+    http.put.mockResolvedValue(respond(makeOrder([balatas], { type: 'amount', value: '100.00' })))
+    renderWithRouter(<QuoteSection order={makeOrder([balatas])} editable />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Agregar' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Monto' }))
+    typeInto('Monto de descuento', '$100')
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+    await waitFor(() =>
+      expect(http.put).toHaveBeenCalledWith('/orders/00000000-0000-4000-8000-000000000999/discount', {
+        type: 'amount',
+        value: '100.00',
+      }),
+    )
+  })
+
+  it('una orden cerrada solo se consulta', async () => {
+    renderWithRouter(<QuoteSection order={makeOrder([balatas])} editable={false} />)
+    expect(await screen.findByText('Balatas delanteras')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Refacción' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Borrar/ })).toBeNull()
+    expect(screen.getByRole('link', { name: /PDF/ })).toBeTruthy()
+  })
+})
