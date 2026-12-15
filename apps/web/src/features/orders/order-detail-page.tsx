@@ -5,18 +5,22 @@ import {
   formatOrderNumber,
   formatPhone,
   isOrderEditable,
+  ORDER_STATUS_LABELS,
   type OrderDetail,
   vehicleLabel,
 } from '@erp/shared'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { ArrowLeft, Check, Pencil, X } from 'lucide-react'
+import { ArrowLeft, Ban, Check, Pencil, X } from 'lucide-react'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatDateTime, formatMileage } from './format'
 import { CollapsibleSection, receptionSummary } from './reception-details'
+import { OrderHistory } from './order-history'
 import { QuoteSection } from './quote-section'
 import { OrderStatusBadge } from './status-badge'
+import { StatusBar } from './status-bar'
 
 const dash = <span className="text-muted-foreground">—</span>
 
@@ -33,7 +37,7 @@ function Details({ rows }: { rows: [string, React.ReactNode][] }) {
   )
 }
 
-/** Detalle de la orden de servicio: cliente, vehículo y lo que se registró al recibirlo. */
+/** Detalle de la orden de servicio: estado, cliente, vehículo, recepción, cotización e historial. */
 export function OrderDetailPage({ order }: { order: OrderDetail }) {
   const editable = isOrderEditable(order.status)
   const [detailsOpen, setDetailsOpen] = useState(false)
@@ -63,6 +67,23 @@ export function OrderDetailPage({ order }: { order: OrderDetail }) {
           </Button>
         ) : null}
       </div>
+
+      <Card>
+        <CardContent>
+          <StatusBar order={order} />
+        </CardContent>
+      </Card>
+
+      {order.status === 'cancelled' ? (
+        <Alert variant="destructive">
+          <Ban aria-hidden />
+          <AlertTitle>
+            Orden cancelada
+            {order.statusBeforeCancel ? ` en ${ORDER_STATUS_LABELS[order.statusBeforeCancel]}` : null}
+          </AlertTitle>
+          {order.cancelReason ? <AlertDescription className="whitespace-pre-line">{order.cancelReason}</AlertDescription> : null}
+        </Alert>
+      ) : null}
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card>
@@ -153,6 +174,8 @@ export function OrderDetailPage({ order }: { order: OrderDetail }) {
           </div>
         </div>
       </CollapsibleSection>
+
+      <OrderHistory orderId={order.id} />
     </div>
   )
 }

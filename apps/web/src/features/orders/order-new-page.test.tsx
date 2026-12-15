@@ -38,6 +38,8 @@ const order = (extra: object = {}) => ({
   id: '00000000-0000-4000-8000-000000000999',
   number: 7,
   status: 'reception',
+  statusBeforeCancel: null,
+  cancelReason: null,
   customerId: ana.id,
   customer: ana,
   vehicleId: versa.id,

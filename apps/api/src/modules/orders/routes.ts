@@ -1,4 +1,5 @@
 import {
+  changeOrderStatusSchema,
   createOrderSchema,
   formatOrderNumber,
   orderDiscountSchema,
@@ -29,6 +30,12 @@ export function ordersRoutes(service: OrdersService) {
     )
     .get('/:id', validate('param', idParam), async (c) =>
       c.json(await service.get(c.var.user, c.req.valid('param').id)),
+    )
+    .get('/:id/history', validate('param', idParam), async (c) =>
+      c.json(await service.history(c.var.user, c.req.valid('param').id)),
+    )
+    .post('/:id/status', validate('param', idParam), validate('json', changeOrderStatusSchema), async (c) =>
+      c.json(await service.changeStatus(c.var.user, c.req.valid('param').id, c.req.valid('json'))),
     )
     .post('/', validate('json', createOrderSchema), async (c) =>
       c.json(await service.create(c.var.user, c.req.valid('json')), 201),

@@ -1,9 +1,11 @@
 import {
+  type ChangeOrderStatusInput,
   type CreateOrderInput,
   orderDetailSchema,
   type OrderDetail,
   type OrderDiscountInput,
   type OrderItemInput,
+  orderHistorySchema,
   orderListSchema,
   orderSchema,
   type SearchOrdersInput,
@@ -16,6 +18,7 @@ export const ordersKeys = {
   all: ['orders'] as const,
   filters: (params: SearchOrdersInput) => [...ordersKeys.all, 'filters', params] as const,
   detail: (id: string) => [...ordersKeys.all, 'detail', id] as const,
+  history: (id: string) => [...ordersKeys.all, 'history', id] as const,
 }
 
 export function ordersQueryOptions(params: SearchOrdersInput) {
@@ -33,6 +36,14 @@ export function orderQueryOptions(id: string) {
   })
 }
 
+/** Historial (bitácora) de la orden. */
+export function orderHistoryQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: ordersKeys.history(id),
+    queryFn: async () => orderHistorySchema.parse((await api.get(`/orders/${id}/history`)).data),
+  })
+}
+
 export function useCreateOrder() {
   const qc = useQueryClient()
   return useMutation({
@@ -47,7 +58,7 @@ export function useUpdateOrder() {
 
 /**
  * Mutaciones que devuelven la orden con su cotización: se guarda en caché la
- * respuesta (sin volver a pedirla) y se invalidan las listas.
+ * respuesta (sin volver a pedirla) y se invalidan las listas y su historial.
  */
 function useOrderDetailMutation<V>(request: (vars: V) => Promise<{ data: unknown }>) {
   const qc = useQueryClient()
@@ -56,6 +67,7 @@ function useOrderDetailMutation<V>(request: (vars: V) => Promise<{ data: unknown
     onSuccess: (order: OrderDetail) => {
       qc.setQueryData(ordersKeys.detail(order.id), order)
       void qc.invalidateQueries({ queryKey: [...ordersKeys.all, 'filters'] })
+      void qc.invalidateQueries({ queryKey: ordersKeys.history(order.id) })
     },
   })
 }
@@ -72,6 +84,10 @@ export function useDeleteOrderItem(orderId: string) {
 
 export function useSetOrderDiscount(orderId: string) {
   return useOrderDetailMutation((discount: OrderDiscountInput) => api.put(`/orders/${orderId}/discount`, discount))
+}
+
+export function useChangeOrderStatus(orderId: string) {
+  return useOrderDetailMutation((data: ChangeOrderStatusInput) => api.post(`/orders/${orderId}/status`, data))
 }
 
 /** URL del PDF de la cotización (mismo origen: la cookie de sesión viaja sola). */

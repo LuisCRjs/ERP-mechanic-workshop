@@ -29,6 +29,9 @@ export const serviceOrders = pgTable(
     /** Folio consecutivo por taller. */
     number: integer().notNull(),
     status: text({ enum: ORDER_STATUSES }).notNull().default('reception'),
+    /** Solo en canceladas: estado que tenía al cancelarse, para poder reabrirla. */
+    statusBeforeCancel: text({ enum: ORDER_STATUSES }),
+    cancelReason: text(),
     /** Cliente al momento de la recepción: si el vehículo cambia de dueño, la orden conserva este. */
     customerId: uuid()
       .notNull()

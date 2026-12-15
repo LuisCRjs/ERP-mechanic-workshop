@@ -1,0 +1,105 @@
+import { z } from 'zod'
+import { FUEL_LEVEL_LABELS, BELONGING_LABELS, type Belonging, type FuelLevel, orderStatusSchema } from './orders.ts'
+import { discountTypeSchema, itemKindSchema, laborModeSchema } from './quotes.ts'
+
+/*
+ * Historial de la orden: lo que la bitácora de auditoría (`audit_log`) guarda de
+ * ella. Cada evento lleva quién lo hizo, cuándo y un `data` según la acción.
+ */
+
+/** Tipo de entidad con que las órdenes se registran en la bitácora. */
+export const ORDER_AUDIT_ENTITY = 'service_order'
+
+/** Valor antes y después de un campo modificado. */
+const fieldChangeSchema = z.object({ from: z.unknown(), to: z.unknown() })
+const changesSchema = z.record(z.string(), fieldChangeSchema)
+export type FieldChanges = z.infer<typeof changesSchema>
+
+/** Datos de una partida al momento del evento. */
+export const itemSnapshotSchema = z.object({
+  kind: itemKindSchema,
+  laborMode: laborModeSchema.nullable(),
+  description: z.string(),
+  quantity: z.string(),
+  unitPrice: z.string(),
+  discountPercent: z.string(),
+})
+export type ItemSnapshot = z.infer<typeof itemSnapshotSchema>
+
+/** Descuento global como se guarda (sin transformar). */
+export const discountSnapshotSchema = z.object({ type: z.union([z.literal('none'), discountTypeSchema]), value: z.string().optional() })
+export type DiscountSnapshot = z.infer<typeof discountSnapshotSchema>
+
+/** Acción y datos de un evento, sin quién ni cuándo: lo que el módulo de órdenes registra. */
+export const orderEventDataSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('created'), data: z.object({}) }),
+  z.object({ action: z.literal('reception_updated'), data: z.object({ changes: changesSchema }) }),
+  z.object({
+    action: z.literal('status_changed'),
+    data: z.object({ from: orderStatusSchema, to: orderStatusSchema, reason: z.string().nullable() }),
+  }),
+  z.object({ action: z.literal('item_added'), data: z.object({ item: itemSnapshotSchema }) }),
+  z.object({ action: z.literal('item_updated'), data: z.object({ item: itemSnapshotSchema, changes: changesSchema }) }),
+  z.object({ action: z.literal('item_removed'), data: z.object({ item: itemSnapshotSchema }) }),
+  z.object({
+    action: z.literal('discount_changed'),
+    data: z.object({ from: discountSnapshotSchema, to: discountSnapshotSchema }),
+  }),
+])
+export type OrderEventData = z.infer<typeof orderEventDataSchema>
+export type OrderEventAction = OrderEventData['action']
+
+const eventMetaSchema = z.object({
+  id: z.uuid(),
+  at: z.coerce.date(),
+  actor: z.object({ id: z.uuid(), name: z.string() }),
+})
+
+/** Evento del historial tal como lo devuelve `GET /api/orders/:id/history`. */
+export const orderEventSchema = z.intersection(eventMetaSchema, orderEventDataSchema)
+export type OrderEvent = z.infer<typeof orderEventSchema>
+
+export const orderHistorySchema = orderEventSchema.array()
+
+/** Nombre en pantalla de los campos de recepción. */
+export const RECEPTION_FIELD_LABELS: Record<string, string> = {
+  mileage: 'Kilometraje',
+  fuelLevel: 'Gasolina',
+  reason: 'Motivo',
+  belongings: 'Objetos en el vehículo',
+  otherBelongings: 'Otros objetos',
+  damageNotes: 'Golpes y daños',
+}
+
+/** Nombre en pantalla de los campos de una partida. */
+export const ITEM_FIELD_LABELS: Record<string, string> = {
+  kind: 'Tipo',
+  laborMode: 'Cobro',
+  description: 'Descripción',
+  quantity: 'Cantidad',
+  unitPrice: 'Precio unitario',
+  discountPercent: 'Descuento',
+}
+
+/** Valor de un campo de recepción en texto para el historial. */
+export function receptionValueText(field: string, value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—'
+  if (field === 'mileage' && typeof value === 'number') return `${value.toLocaleString('es-MX')} km`
+  if (field === 'fuelLevel') return FUEL_LEVEL_LABELS[value as FuelLevel] ?? String(value)
+  if (field === 'belongings' && Array.isArray(value)) {
+    return value.length ? value.map((b) => BELONGING_LABELS[b as Belonging] ?? String(b)).join(', ') : 'Ninguno'
+  }
+  return String(value)
+}
+
+/**
+ * Campos que cambiaron entre `before` y `after` (solo las claves de `fields`).
+ * Compara por valor (los arreglos también).
+ */
+export function diffFields<T extends Record<string, unknown>>(before: T, after: T, fields: readonly (keyof T & string)[]) {
+  const changes: FieldChanges = {}
+  for (const f of fields) {
+    if (JSON.stringify(before[f]) !== JSON.stringify(after[f])) changes[f] = { from: before[f], to: after[f] }
+  }
+  return changes
+}

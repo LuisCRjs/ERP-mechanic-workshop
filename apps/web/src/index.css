@@ -79,3 +79,54 @@
     @apply bg-background text-foreground antialiased;
   }
 }
+
+/* Carrito de la barra de estados de la orden (features/orders/status-bar.tsx). */
+@keyframes car-wheel-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes car-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1.5px);
+  }
+}
+@keyframes car-reverse-light {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.car-wheel {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+[data-moving="forward"] .car-wheel {
+  animation: car-wheel-spin 0.45s linear infinite;
+}
+[data-moving="back"] .car-wheel {
+  animation: car-wheel-spin 0.45s linear infinite reverse;
+}
+[data-moving] .car-body {
+  animation: car-bob 0.3s ease-in-out infinite;
+}
+.car-reverse-light {
+  opacity: 0;
+}
+[data-moving="back"] .car-reverse-light {
+  animation: car-reverse-light 0.5s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .car-wheel,
+  .car-body,
+  .car-reverse-light {
+    animation: none !important;
+  }
+}

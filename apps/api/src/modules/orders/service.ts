@@ -1,6 +1,16 @@
 import type { OrderItemRow, ServiceOrderRow } from '@erp/db'
 import {
+  type ChangeOrderStatusInput,
   computeTotals,
+  diffFields,
+  type DiscountSnapshot,
+  type ItemSnapshot,
+  ORDER_AUDIT_ENTITY,
+  ORDER_STATUS_LABELS,
+  type OrderEvent,
+  type OrderEventData,
+  orderHistorySchema,
+  statusChanges,
   type CreateOrderInput,
   itemAmounts,
   type OrderDetail,
@@ -18,6 +28,7 @@ import {
 } from '@erp/shared'
 import { BusinessError, notFound } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
+import type { AuditService } from '../audit/service.ts'
 import type { CustomersService } from '../customers/service.ts'
 import type { UsersService } from '../users/service.ts'
 import type { VehiclesService } from '../vehicles/service.ts'
@@ -30,15 +41,43 @@ const HISTORY_LIMIT = 200
 /** Máximo de vehículos/clientes que una búsqueda de texto considera. */
 const MATCH_LIMIT = 500
 
-/** Servicios que participan en una recepción, ligados a una misma conexión. */
-export type ReceptionUnit = { repo: OrdersRepo; customers: CustomersService; vehicles: VehiclesService }
+/**
+ * Servicios que participan en un cambio a la orden, ligados a una misma conexión:
+ * la recepción (cliente y vehículo nuevos) y la bitácora se guardan con la orden.
+ */
+export type OrderUnit = {
+  repo: OrdersRepo
+  customers: CustomersService
+  vehicles: VehiclesService
+  audit: AuditService
+}
 
-type Deps = ReceptionUnit & {
+type Deps = OrderUnit & {
   users: UsersService
   workshops: WorkshopsService
   /** Corre `fn` con servicios ligados a una transacción: o se guarda todo o nada. */
-  inTransaction: <T>(fn: (unit: ReceptionUnit) => Promise<T>) => Promise<T>
+  inTransaction: <T>(fn: (unit: OrderUnit) => Promise<T>) => Promise<T>
 }
+
+/** Campos de recepción que se comparan para la bitácora. */
+const RECEPTION_FIELDS = ['mileage', 'fuelLevel', 'reason', 'belongings', 'otherBelongings', 'damageNotes'] as const
+const ITEM_FIELDS = ['kind', 'laborMode', 'description', 'quantity', 'unitPrice', 'discountPercent'] as const
+
+const itemSnapshot = (r: OrderItemRow): ItemSnapshot => ({
+  kind: r.kind,
+  laborMode: r.laborMode,
+  description: r.description,
+  quantity: r.quantity,
+  unitPrice: r.unitPrice,
+  discountPercent: r.discountPercent,
+})
+
+const discountSnapshot = (r: ServiceOrderRow): DiscountSnapshot =>
+  r.discountType ? { type: r.discountType, value: r.discountValue } : { type: 'none' }
+
+/** Registra un evento de la orden en la bitácora (con la conexión de la unidad: misma transacción). */
+const logEvent = (unit: OrderUnit, actor: SessionUser, orderId: string, event: OrderEventData) =>
+  unit.audit.record(actor, { entityType: ORDER_AUDIT_ENTITY, entityId: orderId, ...event })
 
 /** Reubica los errores por campo de otro módulo bajo la ruta del formulario de recepción. */
 function moveFields(err: unknown, rename: (field: string) => string): never {
@@ -73,7 +112,7 @@ function toQuote(order: ServiceOrderRow, items: OrderItemRow[]): Quote {
 }
 
 /** Da de alta (si hace falta) el dueño y el vehículo; devuelve el vehículo de la orden. */
-async function resolveVehicle(actor: SessionUser, choice: VehicleChoice, { customers, vehicles }: ReceptionUnit) {
+async function resolveVehicle(actor: SessionUser, choice: VehicleChoice, { customers, vehicles }: OrderUnit) {
   if (choice.mode === 'existing') {
     return vehicles.get(actor, choice.id).catch((err: unknown) => {
       if (err instanceof BusinessError && err.status === 404) {
@@ -102,7 +141,7 @@ async function resolveVehicle(actor: SessionUser, choice: VehicleChoice, { custo
  * Las órdenes guardan ids de cliente, vehículo y usuario; los datos para mostrarlos
  * se piden a los servicios de esos módulos (este módulo no lee sus tablas).
  */
-export function createOrdersService({ repo, customers, vehicles, users, workshops, inTransaction }: Deps) {
+export function createOrdersService({ repo, customers, vehicles, audit, users, workshops, inTransaction }: Deps) {
   async function toOrders(actor: SessionUser, rows: ServiceOrderRow[]): Promise<Order[]> {
     if (rows.length === 0) return []
     const [cs, vs, us] = await Promise.all([
@@ -121,6 +160,8 @@ export function createOrdersService({ repo, customers, vehicles, users, workshop
         id: r.id,
         number: r.number,
         status: r.status,
+        statusBeforeCancel: r.statusBeforeCancel,
+        cancelReason: r.cancelReason,
         customerId: r.customerId,
         customer: { id: c.id, name: c.name, phone: c.phone },
         vehicleId: r.vehicleId,
@@ -150,11 +191,24 @@ export function createOrdersService({ repo, customers, vehicles, users, workshop
     return { ...order!, quote: toQuote(row, items) }
   }
 
-  /** La orden para modificarla: debe existir y no estar cerrada. */
-  async function editableRow(actor: SessionUser, id: string) {
-    const row = await getRow(actor, id)
-    if (!isOrderEditable(row.status)) throw new BusinessError(409, 'La orden ya está cerrada y no se puede editar')
-    return row
+  /**
+   * Modifica una orden abierta dentro de una transacción: bloquea la fila, corre
+   * `fn` (que hace el cambio y lo registra en la bitácora) y devuelve el detalle.
+   */
+  async function mutate(
+    actor: SessionUser,
+    id: string,
+    fn: (unit: OrderUnit, row: ServiceOrderRow) => Promise<ServiceOrderRow>,
+  ) {
+    const row = await inTransaction(async (unit) => {
+      const current = await unit.repo.get(actor.workshopId, id, { lock: true })
+      if (!current) throw notFound('Orden')
+      if (!isOrderEditable(current.status)) {
+        throw new BusinessError(409, 'La orden ya está cerrada y no se puede editar')
+      }
+      return fn(unit, current)
+    })
+    return toDetail(actor, row)
   }
 
   return {
@@ -183,6 +237,12 @@ export function createOrdersService({ repo, customers, vehicles, users, workshop
       return toDetail(actor, await getRow(actor, id))
     },
 
+    /** Historial de la orden (bitácora), del más antiguo al más reciente. */
+    async history(actor: SessionUser, id: string): Promise<OrderEvent[]> {
+      await getRow(actor, id)
+      return orderHistorySchema.parse(await audit.list(actor, ORDER_AUDIT_ENTITY, id))
+    },
+
     /**
      * Recibe el vehículo: la orden nace en `reception` y a nombre del dueño actual
      * del vehículo. Si el vehículo o su dueño son nuevos, se dan de alta en la misma transacción.
@@ -190,12 +250,14 @@ export function createOrdersService({ repo, customers, vehicles, users, workshop
     async create(actor: SessionUser, { vehicle: choice, ...data }: CreateOrderInput) {
       const row = await inTransaction(async (unit) => {
         const vehicle = await resolveVehicle(actor, choice, unit)
-        return unit.repo.create(actor.workshopId, {
+        const created = await unit.repo.create(actor.workshopId, {
           ...data,
           vehicleId: vehicle.id,
           customerId: vehicle.customerId,
           receivedById: actor.id,
         })
+        await logEvent(unit, actor, created.id, { action: 'created', data: {} })
+        return created
       })
       const [order] = await toOrders(actor, [row])
       return order!
@@ -203,34 +265,92 @@ export function createOrdersService({ repo, customers, vehicles, users, workshop
 
     /** Corrige los datos de recepción. No se permite si la orden ya está cerrada. */
     async update(actor: SessionUser, id: string, data: UpdateOrderInput) {
-      await editableRow(actor, id)
-      const row = await repo.update(actor.workshopId, id, data)
-      if (!row) throw notFound('Orden')
-      return toDetail(actor, row)
+      return mutate(actor, id, async (unit, before) => {
+        const after = (await unit.repo.update(actor.workshopId, id, data))!
+        const changes = diffFields(before, after, RECEPTION_FIELDS)
+        if (Object.keys(changes).length > 0) {
+          await logEvent(unit, actor, id, { action: 'reception_updated', data: { changes } })
+        }
+        return after
+      })
     },
 
     async addItem(actor: SessionUser, id: string, data: OrderItemInput) {
-      const row = await editableRow(actor, id)
-      await repo.addItem(actor.workshopId, id, data)
-      return toDetail(actor, row)
+      return mutate(actor, id, async (unit, row) => {
+        const item = await unit.repo.addItem(actor.workshopId, id, data)
+        await logEvent(unit, actor, id, { action: 'item_added', data: { item: itemSnapshot(item) } })
+        return row
+      })
     },
 
     async updateItem(actor: SessionUser, id: string, itemId: string, data: OrderItemInput) {
-      const row = await editableRow(actor, id)
-      if (!(await repo.updateItem(actor.workshopId, id, itemId, data))) throw notFound('Partida')
-      return toDetail(actor, row)
+      return mutate(actor, id, async (unit, row) => {
+        const before = await unit.repo.getItem(actor.workshopId, id, itemId)
+        const after = before && (await unit.repo.updateItem(actor.workshopId, id, itemId, data))
+        if (!before || !after) throw notFound('Partida')
+        const changes = diffFields(itemSnapshot(before), itemSnapshot(after), ITEM_FIELDS)
+        if (Object.keys(changes).length > 0) {
+          await logEvent(unit, actor, id, { action: 'item_updated', data: { item: itemSnapshot(after), changes } })
+        }
+        return row
+      })
     },
 
     async deleteItem(actor: SessionUser, id: string, itemId: string) {
-      const row = await editableRow(actor, id)
-      if (!(await repo.deleteItem(actor.workshopId, id, itemId))) throw notFound('Partida')
-      return toDetail(actor, row)
+      return mutate(actor, id, async (unit, row) => {
+        const item = await unit.repo.deleteItem(actor.workshopId, id, itemId)
+        if (!item) throw notFound('Partida')
+        await logEvent(unit, actor, id, { action: 'item_removed', data: { item: itemSnapshot(item) } })
+        return row
+      })
     },
 
     async setDiscount(actor: SessionUser, id: string, discount: OrderDiscountInput) {
-      await editableRow(actor, id)
-      const row = await repo.setDiscount(actor.workshopId, id, discount)
-      if (!row) throw notFound('Orden')
+      return mutate(actor, id, async (unit, before) => {
+        const after = (await unit.repo.setDiscount(actor.workshopId, id, discount))!
+        const [from, to] = [discountSnapshot(before), discountSnapshot(after)]
+        if (JSON.stringify(from) !== JSON.stringify(to)) {
+          await logEvent(unit, actor, id, { action: 'discount_changed', data: { from, to } })
+        }
+        return after
+      })
+    },
+
+    /**
+     * Mueve la orden de estado según `statusChanges`. Si la orden ya no está en
+     * `from` (otra persona la movió), no se aplica. Cancelar guarda el estado
+     * anterior y el motivo; reabrir los limpia.
+     */
+    async changeStatus(actor: SessionUser, id: string, { from, to, reason }: ChangeOrderStatusInput) {
+      const row = await inTransaction(async (unit) => {
+        const current = await unit.repo.get(actor.workshopId, id, { lock: true })
+        if (!current) throw notFound('Orden')
+        if (current.status !== from) {
+          throw new BusinessError(
+            409,
+            `La orden ya está en ${ORDER_STATUS_LABELS[current.status]}: alguien más la cambió. Revisa su estado actual.`,
+          )
+        }
+        const change = statusChanges(current, actor.role).find((c) => c.to === to)
+        if (!change) {
+          const adminOnly = statusChanges(current, 'admin').some((c) => c.to === to)
+          throw adminOnly
+            ? new BusinessError(403, 'Solo el Administrador puede reabrir una orden')
+            : new BusinessError(
+                409,
+                `No se puede pasar de ${ORDER_STATUS_LABELS[from]} a ${ORDER_STATUS_LABELS[to]}`,
+              )
+        }
+        const updated = await unit.repo.setStatus(
+          actor.workshopId,
+          id,
+          change.kind === 'cancel'
+            ? { status: to, statusBeforeCancel: from, cancelReason: reason }
+            : { status: to, statusBeforeCancel: null, cancelReason: null },
+        )
+        await logEvent(unit, actor, id, { action: 'status_changed', data: { from, to, reason } })
+        return updated!
+      })
       return toDetail(actor, row)
     },
 
