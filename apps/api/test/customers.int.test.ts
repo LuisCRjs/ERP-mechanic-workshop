@@ -116,6 +116,19 @@ describe('/api/customers', () => {
       expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'es')))
     })
 
+    it('ordena como en español: acentos, Ñ y minúsculas en su lugar', async () => {
+      for (const name of ['zacarías Colación', 'Óscar Colación', 'Ñoño Colación', 'Nadia Colación', 'Ángel Colación']) {
+        await create({ name })
+      }
+      expect((await search('colacion')).items.map((c) => c.name)).toEqual([
+        'Ángel Colación',
+        'Nadia Colación',
+        'Ñoño Colación',
+        'Óscar Colación',
+        'zacarías Colación',
+      ])
+    })
+
     it('pagina de 20 en 20', async () => {
       for (let i = 0; i < 21; i++) {
         await create({ name: `Paginado ${String(i).padStart(2, '0')}`, phone: `44400000${String(i).padStart(2, '0')}` })

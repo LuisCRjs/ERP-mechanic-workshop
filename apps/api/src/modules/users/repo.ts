@@ -1,4 +1,4 @@
-import { and, asc, count, type Db, eq, inArray, users } from '@erp/db'
+import { and, asc, count, type Db, eq, inArray, spanishOrder, users } from '@erp/db'
 
 const columns = {
   id: users.id,
@@ -12,7 +12,7 @@ const columns = {
 export function createUsersRepo(db: Db) {
   return {
     list(workshopId: string) {
-      return db.select(columns).from(users).where(eq(users.workshopId, workshopId)).orderBy(asc(users.name))
+      return db.select(columns).from(users).where(eq(users.workshopId, workshopId)).orderBy(asc(spanishOrder(users.name)))
     },
 
     async findById(workshopId: string, id: string) {

@@ -1,4 +1,4 @@
-import { and, asc, customers, count, type DbConn, eq, ilike, inArray, like, or, sql } from '@erp/db'
+import { and, asc, customers, spanishOrder, count, type DbConn, eq, ilike, inArray, like, or, sql } from '@erp/db'
 import type { CustomerInput } from '@erp/shared'
 
 /** Escapa los comodines de LIKE para buscar el texto tal cual. */
@@ -38,7 +38,7 @@ export function createCustomersRepo(db: DbConn) {
     async search(workshopId: string, { q, limit, offset }: { q?: string; limit: number; offset: number }) {
       const filter = and(eq(customers.workshopId, workshopId), q ? searchFilter(q) : undefined)
       const [items, [total]] = await Promise.all([
-        db.select().from(customers).where(filter).orderBy(asc(customers.name), asc(customers.id)).limit(limit).offset(offset),
+        db.select().from(customers).where(filter).orderBy(asc(spanishOrder(customers.name)), asc(customers.id)).limit(limit).offset(offset),
         db.select({ n: count() }).from(customers).where(filter),
       ])
       return { items, total: total?.n ?? 0 }

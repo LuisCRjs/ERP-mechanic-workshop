@@ -1,4 +1,4 @@
-import { and, asc, count, type DbConn, eq, inArray, like, or, sql, vehicles } from '@erp/db'
+import { and, asc, count, type DbConn, eq, inArray, like, or, spanishOrder, sql, vehicles } from '@erp/db'
 import type { VehicleInput } from '@erp/shared'
 
 /** Escapa los comodines de LIKE para buscar el texto tal cual. */
@@ -43,7 +43,7 @@ export function createVehiclesRepo(db: DbConn) {
           .select()
           .from(vehicles)
           .where(filter)
-          .orderBy(asc(vehicles.make), asc(vehicles.model), asc(vehicles.plates), asc(vehicles.id))
+          .orderBy(asc(spanishOrder(vehicles.make)), asc(spanishOrder(vehicles.model)), asc(vehicles.plates), asc(vehicles.id))
           .limit(limit)
           .offset(offset),
         db.select({ n: count() }).from(vehicles).where(filter),
