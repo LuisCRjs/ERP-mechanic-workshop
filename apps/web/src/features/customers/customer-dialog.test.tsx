@@ -24,6 +24,7 @@ const saved = {
   rfc: 'PEPJ800101AB1',
   address: null,
   notes: null,
+  priceListId: null,
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
 }
@@ -67,6 +68,7 @@ describe('CustomerDialog', () => {
       rfc: 'PEPJ800101AB1',
       address: null,
       notes: null,
+      priceListId: null,
     })
   })
 

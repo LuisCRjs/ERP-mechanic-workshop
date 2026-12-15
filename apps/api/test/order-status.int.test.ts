@@ -8,6 +8,7 @@ let receptionCookie: string
 let cashierCookie: string
 let mechanicCookie: string
 let vehicleId: string
+let partId: string
 
 async function json<T>(res: Response, status: number, schema: { parse: (v: unknown) => T }) {
   const body = await res.json()
@@ -51,6 +52,7 @@ const history = async (id: string, cookie = adminCookie) =>
 beforeAll(async () => {
   env = await createTestEnv()
   adminCookie = await env.login(ADMIN.email, ADMIN.password)
+  partId = await env.createPart(adminCookie, { name: 'Filtro' })
   receptionCookie = await createUser('reception', 'rec-status@x.com')
   cashierCookie = await createUser('cashier', 'caja-status@x.com')
   mechanicCookie = await createUser('mechanic', 'mec-status@x.com')
@@ -137,7 +139,7 @@ describe('flujo de estados', () => {
     expect(cancelled).toMatchObject({ status: 'cancelled', statusBeforeCancel: 'quote', cancelReason: 'El cliente no aceptó' })
 
     // Cerrada: ni partidas ni otro cambio de estado.
-    const item = { kind: 'part', laborMode: null, description: 'Filtro', quantity: '1', unitPrice: '100', discountPercent: '0' }
+    const item = { kind: 'part', laborMode: null, partId, description: 'Filtro', quantity: '1', unitPrice: '100', discountPercent: '0' }
     expect((await call('POST', `/api/orders/${id}/items`, item)).status).toBe(409)
     expect((await move(id, 'cancelled', 'approved', 'x', adminCookie)).status).toBe(409)
 
@@ -156,7 +158,7 @@ describe('bitácora', () => {
       200,
       orderDetailSchema,
     )
-    const part = { kind: 'part', laborMode: null, description: 'Balatas', quantity: '2', unitPrice: '350', discountPercent: '0' }
+    const part = { kind: 'part', laborMode: null, partId, description: 'Balatas', quantity: '2', unitPrice: '350', discountPercent: '0' }
     const withItem = await json(await call('POST', `/api/orders/${id}/items`, part), 201, orderDetailSchema)
     const itemId = withItem.quote.items[0]!.id
     await json(await call('PUT', `/api/orders/${id}/items/${itemId}`, { ...part, unitPrice: '400' }), 200, orderDetailSchema)

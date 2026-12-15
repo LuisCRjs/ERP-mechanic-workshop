@@ -1,0 +1,111 @@
+import {
+  adjustmentInputSchema,
+  brandInputSchema,
+  cancelReceiptSchema,
+  categoryInputSchema,
+  createPartSchema,
+  pageSchema,
+  partInputSchema,
+  priceListInputSchema,
+  receiptInputSchema,
+  searchPartsSchema,
+  searchReceiptsSchema,
+} from '@erp/shared'
+import { Hono } from 'hono'
+import { z } from 'zod'
+import { validate } from '../../lib/validate.ts'
+import { type AuthedEnv, requireRole, requireSession } from '../../middleware/auth.ts'
+import type { InventoryService } from './service.ts'
+
+const idParam = z.object({ id: z.uuid('Id inválido') })
+const priceListQuery = z.object({ priceListId: z.uuid().optional().catch(undefined) })
+
+/**
+ * Todos consultan refacciones y existencias (el mecánico, sin costos ni
+ * precios). Mostrador (admin, recepción, caja) edita el catálogo y captura
+ * entradas. Ajustes, cancelar entradas, listas de precios y prioridad de
+ * marcas: solo Administrador.
+ */
+const counter = requireRole('admin', 'reception', 'cashier')
+const admin = requireRole('admin')
+
+export function inventoryRoutes(service: InventoryService) {
+  const brands = new Hono<AuthedEnv>()
+    .get('/', async (c) => c.json(await service.listBrands(c.var.user)))
+    .post('/', counter, validate('json', brandInputSchema), async (c) =>
+      c.json(await service.createBrand(c.var.user, c.req.valid('json')), 201),
+    )
+    .put('/:id', admin, validate('param', idParam), validate('json', brandInputSchema), async (c) =>
+      c.json(await service.updateBrand(c.var.user, c.req.valid('param').id, c.req.valid('json'))),
+    )
+
+  const categories = new Hono<AuthedEnv>()
+    .get('/', async (c) => c.json(await service.listCategories(c.var.user)))
+    .post('/', counter, validate('json', categoryInputSchema), async (c) =>
+      c.json(await service.createCategory(c.var.user, c.req.valid('json')), 201),
+    )
+    .put('/:id', counter, validate('param', idParam), validate('json', categoryInputSchema), async (c) =>
+      c.json(await service.updateCategory(c.var.user, c.req.valid('param').id, c.req.valid('json'))),
+    )
+
+  const priceLists = new Hono<AuthedEnv>()
+    .get('/', async (c) => c.json(await service.listPriceLists(c.var.user)))
+    .post('/', admin, validate('json', priceListInputSchema), async (c) =>
+      c.json(await service.createPriceList(c.var.user, c.req.valid('json')), 201),
+    )
+    .put('/:id', admin, validate('param', idParam), validate('json', priceListInputSchema), async (c) =>
+      c.json(await service.updatePriceList(c.var.user, c.req.valid('param').id, c.req.valid('json'))),
+    )
+
+  const parts = new Hono<AuthedEnv>()
+    .get('/', validate('query', searchPartsSchema), async (c) =>
+      c.json(await service.searchParts(c.var.user, c.req.valid('query'))),
+    )
+    .get('/:id', validate('param', idParam), async (c) => c.json(await service.getPart(c.var.user, c.req.valid('param').id)))
+    .get('/:id/equivalents', validate('param', idParam), validate('query', priceListQuery), async (c) =>
+      c.json(await service.equivalents(c.var.user, c.req.valid('param').id, c.req.valid('query').priceListId)),
+    )
+    .get('/:id/movements', counter, validate('param', idParam), validate('query', pageSchema), async (c) =>
+      c.json(await service.movements(c.var.user, c.req.valid('param').id, c.req.valid('query').page)),
+    )
+    .post('/', counter, validate('json', createPartSchema), async (c) =>
+      c.json(await service.createPart(c.var.user, c.req.valid('json')), 201),
+    )
+    .put('/:id', counter, validate('param', idParam), validate('json', partInputSchema), async (c) =>
+      c.json(await service.updatePart(c.var.user, c.req.valid('param').id, c.req.valid('json'))),
+    )
+    .post('/:id/adjustments', admin, validate('param', idParam), validate('json', adjustmentInputSchema), async (c) =>
+      c.json(await service.adjust(c.var.user, c.req.valid('param').id, c.req.valid('json')), 201),
+    )
+
+  const receipts = new Hono<AuthedEnv>()
+    .use(counter)
+    .get('/', validate('query', searchReceiptsSchema), async (c) =>
+      c.json(await service.searchReceipts(c.var.user, c.req.valid('query'))),
+    )
+    .get('/:id', validate('param', idParam), async (c) => c.json(await service.getReceipt(c.var.user, c.req.valid('param').id)))
+    .post('/', validate('json', receiptInputSchema), async (c) =>
+      c.json(await service.createReceipt(c.var.user, c.req.valid('json')), 201),
+    )
+    .put('/:id', validate('param', idParam), validate('json', receiptInputSchema), async (c) =>
+      c.json(await service.updateReceipt(c.var.user, c.req.valid('param').id, c.req.valid('json'))),
+    )
+    .delete('/:id', validate('param', idParam), async (c) => {
+      await service.deleteReceipt(c.var.user, c.req.valid('param').id)
+      return c.body(null, 204)
+    })
+    .post('/:id/apply', validate('param', idParam), async (c) =>
+      c.json(await service.applyReceipt(c.var.user, c.req.valid('param').id)),
+    )
+    .post('/:id/cancel', admin, validate('param', idParam), validate('json', cancelReceiptSchema), async (c) =>
+      c.json(await service.cancelReceipt(c.var.user, c.req.valid('param').id, c.req.valid('json').reason)),
+    )
+
+  return new Hono<AuthedEnv>()
+    .use(requireSession)
+    .route('/brands', brands)
+    .route('/categories', categories)
+    .route('/price-lists', priceLists)
+    .route('/parts', parts)
+    .route('/receipts', receipts)
+}

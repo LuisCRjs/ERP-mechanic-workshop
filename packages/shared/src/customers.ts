@@ -31,6 +31,8 @@ export const customerInputSchema = z.object({
   rfc: rfcSchema,
   address: optionalText(300),
   notes: optionalText(1000),
+  /** Lista de precios del cliente; null = la del taller. Si no viene, no se cambia. */
+  priceListId: z.uuid('Lista inválida').nullable().optional(),
 })
 /** Lo que llena el formulario (todo texto). */
 export type CustomerFormValues = z.input<typeof customerInputSchema>
@@ -53,6 +55,7 @@ export const customerSchema = z.object({
   rfc: z.string().nullable(),
   address: z.string().nullable(),
   notes: z.string().nullable(),
+  priceListId: z.uuid().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 })

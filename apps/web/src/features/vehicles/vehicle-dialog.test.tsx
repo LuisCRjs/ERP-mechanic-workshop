@@ -95,7 +95,7 @@ describe('VehicleDialog', () => {
 
   it('al editar se puede reasignar a otro cliente', async () => {
     http.get.mockResolvedValue({ data: {
-        items: [{ ...beto, email: null, rfc: null, address: null, notes: null, createdAt: saved.createdAt, updatedAt: saved.updatedAt }],
+        items: [{ ...beto, email: null, rfc: null, address: null, notes: null, priceListId: null, createdAt: saved.createdAt, updatedAt: saved.updatedAt }],
         total: 1,
         page: 1,
         perPage: 20,

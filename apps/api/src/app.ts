@@ -9,6 +9,12 @@ import { createAuditService } from './modules/audit/service.ts'
 import { customersRoutes } from './modules/customers/routes.ts'
 import { createCustomersRepo } from './modules/customers/repo.ts'
 import { createCustomersService } from './modules/customers/service.ts'
+import { createInventoryRepo } from './modules/inventory/repo.ts'
+import { inventoryRoutes } from './modules/inventory/routes.ts'
+import { createInventoryService, type InventoryUnit } from './modules/inventory/service.ts'
+import { createServicesRepo } from './modules/services/repo.ts'
+import { servicesRoutes } from './modules/services/routes.ts'
+import { createServicesService } from './modules/services/service.ts'
 import { createVehiclesRepo } from './modules/vehicles/repo.ts'
 import { vehiclesRoutes } from './modules/vehicles/routes.ts'
 import { createVehiclesService } from './modules/vehicles/service.ts'
@@ -37,24 +43,45 @@ type UsersService = ReturnType<typeof createUsersService>
  * Servicios de clientes, vehículos, órdenes y bitácora sobre una conexión (la
  * base o una transacción). Usuarios no participa en transacciones: solo se leen nombres.
  */
-function orderUnit(conn: DbConn, users: UsersService) {
-  const customers = createCustomersService({ repo: createCustomersRepo(conn) })
+function orderUnit(conn: DbConn, users: UsersService, priceLists: PriceListsLookup) {
+  const customers = createCustomersService({ repo: createCustomersRepo(conn), priceLists })
   const vehicles = createVehiclesService({ repo: createVehiclesRepo(conn), customers })
   const audit = createAuditService({ repo: createAuditRepo(conn), users })
   return { customers, vehicles, audit, repo: createOrdersRepo(conn) }
+}
+
+type PriceListsLookup = Parameters<typeof createCustomersService>[0]['priceLists']
+
+/** Refacciones e inventario sobre una conexión: el cambio y su bitácora en la misma transacción. */
+function inventoryUnit(conn: DbConn, users: UsersService): InventoryUnit {
+  return { repo: createInventoryRepo(conn), audit: createAuditService({ repo: createAuditRepo(conn), users }) }
 }
 
 /** Construye la app a partir de sus dependencias (BD y auth), para poder testearla. */
 export function createApp({ db, auth, version, logRequests }: AppDeps) {
   const users = createUsersService({ auth, repo: createUsersRepo(db) })
   const workshops = createWorkshopsService({ repo: createWorkshopsRepo(db) })
-  const unit = orderUnit(db, users)
+  const inventory = createInventoryService({
+    ...inventoryUnit(db, users),
+    users,
+    inTransaction: (fn) => db.transaction((tx) => fn(inventoryUnit(tx, users))),
+  })
+  const services = createServicesService({
+    repo: createServicesRepo(db),
+    inTransaction: (fn) => db.transaction((tx) => fn(createServicesRepo(tx))),
+  })
+  const priceLists: PriceListsLookup = (actor) => inventory.listPriceLists(actor)
+  const unit = orderUnit(db, users, priceLists)
   const { customers, vehicles } = unit
   const orders = createOrdersService({
     ...unit,
     users,
     workshops,
-    inTransaction: (fn) => db.transaction((tx) => fn(orderUnit(tx, users))),
+    catalog: {
+      parts: (actor, ids) => inventory.getPartSummaries(actor, ids),
+      services: (actor, ids) => services.getMany(actor, ids),
+    },
+    inTransaction: (fn) => db.transaction((tx) => fn(orderUnit(tx, users, priceLists))),
   })
 
   const app = new Hono<AppEnv>().basePath('/api')
@@ -83,6 +110,8 @@ export function createApp({ db, auth, version, logRequests }: AppDeps) {
   app.route('/vehicles', vehiclesRoutes(vehicles))
   app.route('/orders', ordersRoutes(orders))
   app.route('/workshop', workshopRoutes(workshops))
+  app.route('/inventory', inventoryRoutes(inventory))
+  app.route('/services', servicesRoutes(services))
 
   app.notFound((c) => c.json({ error: 'No encontrado' }, 404))
   app.onError((err, c) => {
@@ -93,5 +122,5 @@ export function createApp({ db, auth, version, logRequests }: AppDeps) {
     return c.json({ error: 'Error interno' }, 500)
   })
 
-  return { app, users }
+  return { app, users, inventory }
 }

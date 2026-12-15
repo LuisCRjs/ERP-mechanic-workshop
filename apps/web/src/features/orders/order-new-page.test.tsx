@@ -18,7 +18,7 @@ afterEach(() => {
 
 const now = new Date().toISOString()
 const ana = { id: '00000000-0000-4000-8000-0000000000a1', name: 'Ana López', phone: '5511110000' }
-const anaFull = { ...ana, email: null, rfc: null, address: null, notes: null, createdAt: now, updatedAt: now }
+const anaFull = { ...ana, email: null, rfc: null, address: null, notes: null, priceListId: null, createdAt: now, updatedAt: now }
 const versa = {
   id: '00000000-0000-4000-8000-000000000123',
   customerId: ana.id,

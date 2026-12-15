@@ -23,8 +23,11 @@ async function json<T>(res: Response, status: number, schema: { parse: (v: unkno
 const call = (method: string, path: string, body?: unknown, cookie = adminCookie) =>
   env.request(path, { method, cookie, body })
 
+let partId: string
+
 const part = (extra: object = {}) => ({
   kind: 'part',
+  partId,
   laborMode: null,
   description: 'Balatas delanteras',
   quantity: '2',
@@ -50,6 +53,7 @@ async function createUser(role: string, email: string) {
 beforeAll(async () => {
   env = await createTestEnv()
   adminCookie = await env.login(ADMIN.email, ADMIN.password)
+  partId = await env.createPart(adminCookie, { name: 'Balatas delanteras' })
   receptionCookie = await createUser('reception', 'rec-quotes@x.com')
   mechanicCookie = await createUser('mechanic', 'mec-quotes@x.com')
   const customer = await json(

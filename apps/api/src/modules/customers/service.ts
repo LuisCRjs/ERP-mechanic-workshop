@@ -1,6 +1,6 @@
 import type { CustomerRow } from '@erp/db'
 import { type SearchCustomersInput, type Customer, CUSTOMERS_PER_PAGE, type CustomerInput } from '@erp/shared'
-import { notFound } from '../../lib/errors.ts'
+import { BusinessError, notFound } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
 import type { CustomersRepo } from './repo.ts'
 
@@ -13,12 +13,25 @@ function toCustomer(f: CustomerRow): Customer {
     rfc: f.rfc,
     address: f.address,
     notes: f.notes,
+    priceListId: f.priceListId,
     createdAt: f.createdAt,
     updatedAt: f.updatedAt,
   }
 }
 
-export function createCustomersService({ repo }: { repo: CustomersRepo }) {
+type Deps = {
+  repo: CustomersRepo
+  /** Listas de precios del taller (módulo de inventario), para validar la del cliente. */
+  priceLists: (actor: SessionUser) => Promise<{ id: string }[]>
+}
+
+export function createCustomersService({ repo, priceLists }: Deps) {
+  async function checkPriceList(actor: SessionUser, data: CustomerInput) {
+    if (data.priceListId && !(await priceLists(actor)).some((l) => l.id === data.priceListId)) {
+      throw new BusinessError(400, 'Lista de precios no encontrada', { priceListId: ['Lista de precios no encontrada'] })
+    }
+  }
+
   return {
     async search(actor: SessionUser, { q, page = 1 }: SearchCustomersInput) {
       const perPage = CUSTOMERS_PER_PAGE
@@ -49,10 +62,12 @@ export function createCustomersService({ repo }: { repo: CustomersRepo }) {
     },
 
     async create(actor: SessionUser, data: CustomerInput) {
+      await checkPriceList(actor, data)
       return toCustomer(await repo.create(actor.workshopId, data))
     },
 
     async update(actor: SessionUser, id: string, data: CustomerInput) {
+      await checkPriceList(actor, data)
       const row = await repo.update(actor.workshopId, id, data)
       if (!row) throw notFound('Cliente')
       return toCustomer(row)

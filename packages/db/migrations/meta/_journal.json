@@ -57,6 +57,13 @@
       "when": 1797434688114,
       "tag": "0007_order_status_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797434689114,
+      "tag": "0008_parts_inventory",
+      "breakpoints": true
     }
   ]
 }
