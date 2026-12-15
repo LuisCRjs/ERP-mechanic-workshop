@@ -52,16 +52,16 @@ Los paquetes del workspace exportan TypeScript directamente (sin paso de build);
 ## Autenticación y roles
 
 - **Better Auth** con correo y contraseña, montado en `/api/auth/*`. No hay registro público: un administrador crea las cuentas en **Usuarios**.
-- Roles: `admin`, `recepcion`, `mecanico`, `caja`. En la API se protegen rutas con `requiereRol(...)` (`apps/api/src/middleware/auth.ts`); en la web, con `beforeLoad` de la ruta.
+- Roles: `admin`, `reception`, `mechanic`, `cashier`. En la API se protegen rutas con `requireRole(...)` (`apps/api/src/middleware/auth.ts`); en la web, con `beforeLoad` de la ruta.
 - Desactivar a un usuario cierra sus sesiones y le impide entrar. Un admin no puede desactivarse ni quitarse el rol a sí mismo.
-- Los endpoints `/api/auth/admin/*` de Better Auth están bloqueados: la gestión de usuarios pasa por `/api/usuarios`, que filtra por `taller_id`.
+- Los endpoints `/api/auth/admin/*` de Better Auth están bloqueados: la gestión de usuarios pasa por `/api/users`, que filtra por `workshop_id`.
 
 ## Clientes
 
-- `/api/clientes`: búsqueda paginada (`?q=&pagina=`), alta (`POST`) y edición (`PUT /:id`). Sin borrado: los clientes tendrán vehículos y órdenes.
-- Todos los roles consultan; solo `admin`, `recepcion` y `caja` dan de alta o editan.
+- `/api/customers`: búsqueda paginada (`?q=&page=`), alta (`POST`) y edición (`PUT /:id`). Sin borrado: los clientes tendrán vehículos y órdenes.
+- Todos los roles consultan; solo `admin`, `reception` y `cashier` dan de alta o editan.
 - La búsqueda exige que cada palabra aparezca en nombre (sin acentos, con la extensión `unaccent`), correo, RFC o teléfono; un teléfono con espacios o guiones se busca por sus dígitos.
-- El teléfono se guarda solo con dígitos; correo en minúsculas y RFC en mayúsculas. El esquema Zod (`packages/shared/src/clientes.ts`) es idempotente: el front manda su salida ya normalizada y la API la vuelve a validar.
+- El teléfono se guarda solo con dígitos; correo en minúsculas y RFC en mayúsculas. El esquema Zod (`packages/shared/src/customers.ts`) es idempotente: el front manda su salida ya normalizada y la API la vuelve a validar.
 
 ## Producción
 

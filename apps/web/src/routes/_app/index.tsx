@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useUsuarioActual } from '@/features/auth/sesion'
+import { useCurrentUser } from '@/features/auth/session'
 import { HealthCard } from '@/features/health/health-card'
 
 export const Route = createFileRoute('/_app/')({
@@ -7,11 +7,11 @@ export const Route = createFileRoute('/_app/')({
 })
 
 function Inicio() {
-  const usuario = useUsuarioActual()
+  const user = useCurrentUser()
   return (
     <div className="grid gap-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Hola, {usuario.name}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Hola, {user.name}</h1>
         <p className="text-muted-foreground">Aquí vivirán vehículos y órdenes.</p>
       </div>
       <HealthCard />

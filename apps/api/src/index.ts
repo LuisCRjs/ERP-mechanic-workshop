@@ -1,9 +1,9 @@
 import { createDb } from '@erp/db'
-import { TALLER_DEFAULT_ID } from '@erp/shared'
+import { DEFAULT_WORKSHOP_ID } from '@erp/shared'
 import { serve } from '@hono/node-server'
 import { createApp } from './app.ts'
 import { loadEnv } from './env.ts'
-import { createAuth } from './modules/usuarios/auth.ts'
+import { createAuth } from './modules/users/auth.ts'
 
 const env = loadEnv()
 const { db, client } = createDb(env.DATABASE_URL)
@@ -15,15 +15,15 @@ const auth = createAuth({
   production: env.NODE_ENV === 'production',
 })
 
-const { app, usuarios } = createApp({ db, auth, version: env.APP_VERSION, logRequests: env.NODE_ENV !== 'test' })
+const { app, users } = createApp({ db, auth, version: env.APP_VERSION, logRequests: env.NODE_ENV !== 'test' })
 
 if (env.ADMIN_EMAIL && env.ADMIN_PASSWORD) {
-  const creado = await usuarios.asegurarAdminInicial(TALLER_DEFAULT_ID, {
+  const created = await users.ensureInitialAdmin(DEFAULT_WORKSHOP_ID, {
     email: env.ADMIN_EMAIL,
     password: env.ADMIN_PASSWORD,
     name: env.ADMIN_NAME,
   })
-  if (creado) console.log(`Administrador inicial creado: ${env.ADMIN_EMAIL}`)
+  if (created) console.log(`Administrador inicial creado: ${env.ADMIN_EMAIL}`)
 }
 
 const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {

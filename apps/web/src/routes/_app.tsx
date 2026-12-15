@@ -1,4 +1,4 @@
-import { ROL_ETIQUETAS, type Rol } from '@erp/shared'
+import { ROLE_LABELS, type Role } from '@erp/shared'
 import { createFileRoute, Link, Outlet, redirect, useRouter } from '@tanstack/react-router'
 import { ChevronDown, LogOut, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -10,31 +10,31 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { sesionQueryOptions, useUsuarioActual } from '@/features/auth/sesion'
+import { sessionQueryOptions, useCurrentUser } from '@/features/auth/session'
 import { authClient } from '@/lib/auth-client'
 
 /** Layout de las pantallas que requieren sesión. */
 export const Route = createFileRoute('/_app')({
   beforeLoad: async ({ context, location }) => {
-    const usuario = await context.queryClient.ensureQueryData(sesionQueryOptions)
-    if (!usuario) throw redirect({ to: '/login', search: { redirect: location.href } })
-    return { usuario }
+    const user = await context.queryClient.ensureQueryData(sessionQueryOptions)
+    if (!user) throw redirect({ to: '/login', search: { redirect: location.href } })
+    return { user }
   },
   component: AppLayout,
 })
 
-const navegacion: { to: string; etiqueta: string; roles?: Rol[] }[] = [
-  { to: '/', etiqueta: 'Inicio' },
-  { to: '/clientes', etiqueta: 'Clientes' },
-  { to: '/usuarios', etiqueta: 'Usuarios', roles: ['admin'] },
+const navigation: { to: string; label: string; roles?: Role[] }[] = [
+  { to: '/', label: 'Inicio' },
+  { to: '/customers', label: 'Clientes' },
+  { to: '/users', label: 'Usuarios', roles: ['admin'] },
 ]
 
 function AppLayout() {
-  const usuario = useUsuarioActual()
+  const user = useCurrentUser()
   const router = useRouter()
   const { queryClient } = Route.useRouteContext()
 
-  async function salir() {
+  async function logout() {
     await authClient.signOut()
     queryClient.clear()
     await router.navigate({ to: '/login' })
@@ -49,8 +49,8 @@ function AppLayout() {
             ERP Taller
           </Link>
           <nav className="flex items-center gap-1 text-sm">
-            {navegacion
-              .filter((n) => !n.roles || n.roles.includes(usuario.role))
+            {navigation
+              .filter((n) => !n.roles || n.roles.includes(user.role))
               .map((n) => (
                 <Link
                   key={n.to}
@@ -59,7 +59,7 @@ function AppLayout() {
                   className="rounded-md px-3 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                   activeProps={{ className: 'bg-muted text-foreground font-medium' }}
                 >
-                  {n.etiqueta}
+                  {n.label}
                 </Link>
               ))}
           </nav>
@@ -67,18 +67,18 @@ function AppLayout() {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="sm">
-                  {usuario.name}
+                  {user.name}
                   <ChevronDown aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
                 <DropdownMenuLabel className="font-normal">
-                  <div className="font-medium">{usuario.name}</div>
-                  <div className="text-xs text-muted-foreground">{usuario.email}</div>
-                  <div className="text-xs text-muted-foreground">{ROL_ETIQUETAS[usuario.role]}</div>
+                  <div className="font-medium">{user.name}</div>
+                  <div className="text-xs text-muted-foreground">{user.email}</div>
+                  <div className="text-xs text-muted-foreground">{ROLE_LABELS[user.role]}</div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={salir}>
+                <DropdownMenuItem onSelect={logout}>
                   <LogOut aria-hidden /> Cerrar sesión
                 </DropdownMenuItem>
               </DropdownMenuContent>

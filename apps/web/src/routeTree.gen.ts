@@ -12,8 +12,8 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
-import { Route as AppClientesRouteImport } from './routes/_app/clientes'
-import { Route as AppUsuariosRouteImport } from './routes/_app/usuarios'
+import { Route as AppCustomersRouteImport } from './routes/_app/customers'
+import { Route as AppUsersRouteImport } from './routes/_app/users'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -29,48 +29,48 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
-const AppClientesRoute = AppClientesRouteImport.update({
-  id: '/clientes',
-  path: '/clientes',
+const AppCustomersRoute = AppCustomersRouteImport.update({
+  id: '/customers',
+  path: '/customers',
   getParentRoute: () => AppRoute,
 } as any)
-const AppUsuariosRoute = AppUsuariosRouteImport.update({
-  id: '/usuarios',
-  path: '/usuarios',
+const AppUsersRoute = AppUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
   getParentRoute: () => AppRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
-  '/clientes': typeof AppClientesRoute
-  '/usuarios': typeof AppUsuariosRoute
+  '/customers': typeof AppCustomersRoute
+  '/users': typeof AppUsersRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
-  '/clientes': typeof AppClientesRoute
-  '/usuarios': typeof AppUsuariosRoute
+  '/customers': typeof AppCustomersRoute
+  '/users': typeof AppUsersRoute
   '/': typeof AppIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
-  '/_app/clientes': typeof AppClientesRoute
-  '/_app/usuarios': typeof AppUsuariosRoute
+  '/_app/customers': typeof AppCustomersRoute
+  '/_app/users': typeof AppUsersRoute
   '/_app/': typeof AppIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/login' | '/clientes' | '/usuarios'
+  fullPaths: '/' | '/login' | '/customers' | '/users'
   fileRoutesByTo: FileRoutesByTo
-  to: '/login' | '/clientes' | '/usuarios' | '/'
+  to: '/login' | '/customers' | '/users' | '/'
   id:
     | '__root__'
     | '/_app'
     | '/login'
-    | '/_app/clientes'
-    | '/_app/usuarios'
+    | '/_app/customers'
+    | '/_app/users'
     | '/_app/'
   fileRoutesById: FileRoutesById
 }
@@ -102,32 +102,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/clientes': {
-      id: '/_app/clientes'
-      path: '/clientes'
-      fullPath: '/clientes'
-      preLoaderRoute: typeof AppClientesRouteImport
+    '/_app/customers': {
+      id: '/_app/customers'
+      path: '/customers'
+      fullPath: '/customers'
+      preLoaderRoute: typeof AppCustomersRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/usuarios': {
-      id: '/_app/usuarios'
-      path: '/usuarios'
-      fullPath: '/usuarios'
-      preLoaderRoute: typeof AppUsuariosRouteImport
+    '/_app/users': {
+      id: '/_app/users'
+      path: '/users'
+      fullPath: '/users'
+      preLoaderRoute: typeof AppUsersRouteImport
       parentRoute: typeof AppRoute
     }
   }
 }
 
 interface AppRouteChildren {
-  AppClientesRoute: typeof AppClientesRoute
-  AppUsuariosRoute: typeof AppUsuariosRoute
+  AppCustomersRoute: typeof AppCustomersRoute
+  AppUsersRoute: typeof AppUsersRoute
   AppIndexRoute: typeof AppIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppClientesRoute: AppClientesRoute,
-  AppUsuariosRoute: AppUsuariosRoute,
+  AppCustomersRoute: AppCustomersRoute,
+  AppUsersRoute: AppUsersRoute,
   AppIndexRoute: AppIndexRoute,
 }
 

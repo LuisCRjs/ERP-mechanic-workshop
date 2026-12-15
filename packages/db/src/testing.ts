@@ -9,21 +9,21 @@ export const MIGRATIONS_DIR = path.resolve(path.dirname(fileURLToPath(import.met
  * Recrea desde cero una base de pruebas y le aplica migraciones + semilla.
  * Pensado para el `globalSetup` de Vitest. Nunca usar con la base de desarrollo.
  */
-export async function prepararBaseDePruebas(url: string) {
-  const destino = new URL(url)
-  const nombre = destino.pathname.slice(1)
-  if (!nombre.endsWith('_test')) {
-    throw new Error(`Por seguridad, la base de pruebas debe terminar en _test (recibí "${nombre}")`)
+export async function prepareTestDatabase(url: string) {
+  const destination = new URL(url)
+  const name = destination.pathname.slice(1)
+  if (!name.endsWith('_test')) {
+    throw new Error(`Por seguridad, la base de pruebas debe terminar en _test (recibí "${name}")`)
   }
-  const servidor = new URL(destino)
-  servidor.pathname = '/postgres'
+  const server = new URL(destination)
+  server.pathname = '/postgres'
 
-  const admin = postgres(servidor.toString(), { max: 1, onnotice: () => {} })
+  const admin = postgres(server.toString(), { max: 1, onnotice: () => {} })
   try {
-    await admin.unsafe(`drop database if exists "${nombre}" with (force)`)
-    await admin.unsafe(`create database "${nombre}"`)
+    await admin.unsafe(`drop database if exists "${name}" with (force)`)
+    await admin.unsafe(`create database "${name}"`)
   } catch (err) {
-    throw new Error(`No se pudo preparar la base de pruebas en ${destino.host}. ¿Está corriendo Postgres? (pnpm db:up)`, {
+    throw new Error(`No se pudo preparar la base de pruebas en ${destination.host}. ¿Está corriendo Postgres? (pnpm db:up)`, {
       cause: err,
     })
   } finally {

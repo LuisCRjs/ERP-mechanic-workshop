@@ -44,7 +44,7 @@ describe('HealthCard', () => {
   })
 
   it('trata una respuesta con forma inválida como error', async () => {
-    vi.spyOn(api, 'get').mockResolvedValue({ data: { hola: 'mundo' } })
+    vi.spyOn(api, 'get').mockResolvedValue({ data: { hello: 'world' } })
     renderCard()
     expect(await screen.findByText('Sin respuesta')).toBeTruthy()
   })

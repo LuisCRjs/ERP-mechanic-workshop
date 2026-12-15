@@ -3,14 +3,14 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useHealth } from './api'
 
-function Fila({ etiqueta, ok, texto }: { etiqueta: string; ok: boolean; texto: string }) {
+function Row({ label, ok, text }: { label: string; ok: boolean; text: string }) {
   const Icono = ok ? CircleCheck : CircleAlert
   return (
     <div className="flex items-center justify-between py-2">
-      <span className="text-muted-foreground">{etiqueta}</span>
+      <span className="text-muted-foreground">{label}</span>
       <span className={`flex items-center gap-1.5 font-medium ${ok ? 'text-emerald-600' : 'text-destructive'}`}>
         <Icono className="size-4" aria-hidden />
-        {texto}
+        {text}
       </span>
     </div>
   )
@@ -31,11 +31,11 @@ export function HealthCard() {
             <LoaderCircle className="size-4 animate-spin" aria-hidden /> Consultando…
           </div>
         ) : isError ? (
-          <Fila etiqueta="API" ok={false} texto="Sin respuesta" />
+          <Row label="API" ok={false} text="Sin respuesta" />
         ) : (
           <>
-            <Fila etiqueta="API" ok texto="En línea" />
-            <Fila etiqueta="Base de datos" ok={data.db === 'ok'} texto={data.db === 'ok' ? 'Conectada' : 'Sin conexión'} />
+            <Row label="API" ok text="En línea" />
+            <Row label="Base de datos" ok={data.db === 'ok'} text={data.db === 'ok' ? 'Conectada' : 'Sin conexión'} />
             <div className="flex items-center justify-between py-2">
               <span className="text-muted-foreground">Versión</span>
               <span className="font-mono text-xs">{data.version}</span>

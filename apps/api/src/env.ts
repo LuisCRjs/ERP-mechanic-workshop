@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-const lista = z
+const list = z
   .string()
   .optional()
   .transform((v) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : []))
@@ -16,7 +16,7 @@ const envSchema = z
     /** URL pública desde la que el navegador usa la app (ej. http://localhost:5173). */
     BETTER_AUTH_URL: z.url(),
     /** Orígenes extra permitidos, separados por comas. */
-    TRUSTED_ORIGINS: lista,
+    TRUSTED_ORIGINS: list,
     /** Primer administrador: se crea al arrancar solo si el taller no tiene ninguno. */
     ADMIN_EMAIL: z.email().optional(),
     ADMIN_PASSWORD: z.string().min(8).optional(),
@@ -31,8 +31,8 @@ export type Env = z.infer<typeof envSchema>
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   // Una variable vacía (p. ej. `ADMIN_EMAIL=` en docker compose) cuenta como no definida.
-  const definidas = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== ''))
-  const result = envSchema.safeParse(definidas)
+  const defined = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== ''))
+  const result = envSchema.safeParse(defined)
   if (!result.success) {
     console.error('Variables de entorno inválidas:\n' + z.prettifyError(result.error))
     process.exit(1)

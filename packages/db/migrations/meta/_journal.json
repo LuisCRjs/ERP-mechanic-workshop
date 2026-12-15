@@ -22,6 +22,13 @@
       "when": 1797348284114,
       "tag": "0002_clientes",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797434684114,
+      "tag": "0003_english_naming",
+      "breakpoints": true
     }
   ]
 }

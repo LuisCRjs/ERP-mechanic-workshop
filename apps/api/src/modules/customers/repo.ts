@@ -1,0 +1,74 @@
+import { and, asc, customers, count, type Db, eq, ilike, like, or, sql } from '@erp/db'
+import type { CustomerInput } from '@erp/shared'
+
+/** Escapa los comodines de LIKE para buscar el texto tal cual. */
+const escapeLike = (s: string) => s.replace(/[\\%_]/g, '\\$&')
+
+/** Dígitos del texto si parece (parte de) un teléfono: "55 1234-56" → "55123456". */
+function phoneDigits(text: string) {
+  const digits = text.replace(/\D/g, '')
+  return /^[\d\s().+-]+$/.test(text) && digits.length >= 3 ? digits : null
+}
+
+/**
+ * Cada palabra de la búsqueda debe aparecer en el nombre (sin importar acentos),
+ * el correo, el RFC o el teléfono. "juan perez" encuentra "Juan Carlos Pérez".
+ * Si toda la búsqueda parece un teléfono ("55 1234 56"), se buscan sus dígitos juntos.
+ */
+function searchFilter(q: string) {
+  const terms = q.split(/\s+/).filter(Boolean).slice(0, 6)
+  const byTerms = and(
+    ...terms.map((t) => {
+      const pattern = `%${escapeLike(t)}%`
+      const digits = phoneDigits(t)
+      return or(
+        sql`unaccent(${customers.name}) ilike unaccent(${pattern})`,
+        ilike(customers.email, pattern),
+        ilike(customers.rfc, pattern),
+        digits ? like(customers.phone, `%${digits}%`) : undefined,
+      )
+    }),
+  )
+  const phone = phoneDigits(q)
+  return phone ? or(like(customers.phone, `%${phone}%`), byTerms) : byTerms
+}
+
+export function createCustomersRepo(db: Db) {
+  return {
+    async search(workshopId: string, { q, limit, offset }: { q?: string; limit: number; offset: number }) {
+      const filter = and(eq(customers.workshopId, workshopId), q ? searchFilter(q) : undefined)
+      const [items, [total]] = await Promise.all([
+        db.select().from(customers).where(filter).orderBy(asc(customers.name), asc(customers.id)).limit(limit).offset(offset),
+        db.select({ n: count() }).from(customers).where(filter),
+      ])
+      return { items, total: total?.n ?? 0 }
+    },
+
+    async get(workshopId: string, id: string) {
+      const [row] = await db
+        .select()
+        .from(customers)
+        .where(and(eq(customers.workshopId, workshopId), eq(customers.id, id)))
+      return row ?? null
+    },
+
+    async create(workshopId: string, data: CustomerInput) {
+      const [row] = await db
+        .insert(customers)
+        .values({ ...data, workshopId })
+        .returning()
+      return row!
+    },
+
+    async update(workshopId: string, id: string, data: CustomerInput) {
+      const [row] = await db
+        .update(customers)
+        .set(data)
+        .where(and(eq(customers.workshopId, workshopId), eq(customers.id, id)))
+        .returning()
+      return row ?? null
+    },
+  }
+}
+
+export type CustomersRepo = ReturnType<typeof createCustomersRepo>
