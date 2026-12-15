@@ -1,4 +1,4 @@
-import { and, asc, customers, count, type Db, eq, ilike, inArray, like, or, sql } from '@erp/db'
+import { and, asc, customers, spanishOrder, count, type DbConn, eq, ilike, inArray, like, or, sql } from '@erp/db'
 import type { CustomerInput } from '@erp/shared'
 
 /** Escapa los comodines de LIKE para buscar el texto tal cual. */
@@ -33,15 +33,24 @@ function searchFilter(q: string) {
   return phone ? or(like(customers.phone, `%${phone}%`), byTerms) : byTerms
 }
 
-export function createCustomersRepo(db: Db) {
+export function createCustomersRepo(db: DbConn) {
   return {
     async search(workshopId: string, { q, limit, offset }: { q?: string; limit: number; offset: number }) {
       const filter = and(eq(customers.workshopId, workshopId), q ? searchFilter(q) : undefined)
       const [items, [total]] = await Promise.all([
-        db.select().from(customers).where(filter).orderBy(asc(customers.name), asc(customers.id)).limit(limit).offset(offset),
+        db.select().from(customers).where(filter).orderBy(asc(spanishOrder(customers.name)), asc(customers.id)).limit(limit).offset(offset),
         db.select({ n: count() }).from(customers).where(filter),
       ])
       return { items, total: total?.n ?? 0 }
+    },
+
+    async searchIds(workshopId: string, q: string, limit: number) {
+      const rows = await db
+        .select({ id: customers.id })
+        .from(customers)
+        .where(and(eq(customers.workshopId, workshopId), searchFilter(q)))
+        .limit(limit)
+      return rows.map((r) => r.id)
     },
 
     async get(workshopId: string, id: string) {

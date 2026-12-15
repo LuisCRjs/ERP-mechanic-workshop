@@ -23,3 +23,10 @@ export function useSaveVehicle() {
     onSuccess: () => qc.invalidateQueries({ queryKey: vehiclesKeys.all }),
   })
 }
+
+export function vehicleQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: [...vehiclesKeys.all, 'detail', id] as const,
+    queryFn: async () => vehicleSchema.parse((await api.get(`/vehicles/${id}`)).data),
+  })
+}

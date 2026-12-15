@@ -82,6 +82,16 @@ export function createVehiclesService({ repo, customers }: { repo: VehiclesRepo;
       return vehicle!
     },
 
+    /** Varios vehículos por id, con su dueño actual. Ignora los que no existen. */
+    async getMany(actor: SessionUser, ids: string[]) {
+      return withOwners(actor, await repo.getMany(actor.workshopId, [...new Set(ids)]))
+    },
+
+    /** Ids de los vehículos que coinciden con la búsqueda (placas, VIN, marca, modelo…). */
+    async searchIds(actor: SessionUser, q: string, limit: number) {
+      return repo.searchIds(actor.workshopId, q, limit)
+    },
+
     async create(actor: SessionUser, data: VehicleInput) {
       const owner = await ownerOf(actor, data.customerId)
       const row = await repo.create(actor.workshopId, data).catch(translateDuplicate)

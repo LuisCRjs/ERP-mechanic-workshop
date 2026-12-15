@@ -16,6 +16,10 @@ import { Route as AppUsersRouteImport } from './routes/_app/users'
 import { Route as AppVehiclesRouteImport } from './routes/_app/vehicles'
 import { Route as AppCustomersIndexRouteImport } from './routes/_app/customers/index'
 import { Route as AppCustomersCustomerIdRouteImport } from './routes/_app/customers/$customerId'
+import { Route as AppOrdersIndexRouteImport } from './routes/_app/orders/index'
+import { Route as AppOrdersNewRouteImport } from './routes/_app/orders/new'
+import { Route as AppOrdersOrderIdIndexRouteImport } from './routes/_app/orders/$orderId/index'
+import { Route as AppOrdersOrderIdEditRouteImport } from './routes/_app/orders/$orderId/edit'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -51,6 +55,26 @@ const AppCustomersCustomerIdRoute = AppCustomersCustomerIdRouteImport.update({
   path: '/customers/$customerId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppOrdersIndexRoute = AppOrdersIndexRouteImport.update({
+  id: '/orders/',
+  path: '/orders/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOrdersNewRoute = AppOrdersNewRouteImport.update({
+  id: '/orders/new',
+  path: '/orders/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOrdersOrderIdIndexRoute = AppOrdersOrderIdIndexRouteImport.update({
+  id: '/orders/$orderId/',
+  path: '/orders/$orderId/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOrdersOrderIdEditRoute = AppOrdersOrderIdEditRouteImport.update({
+  id: '/orders/$orderId/edit',
+  path: '/orders/$orderId/edit',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -58,7 +82,11 @@ export interface FileRoutesByFullPath {
   '/users': typeof AppUsersRoute
   '/vehicles': typeof AppVehiclesRoute
   '/customers/$customerId': typeof AppCustomersCustomerIdRoute
+  '/orders/new': typeof AppOrdersNewRoute
   '/customers/': typeof AppCustomersIndexRoute
+  '/orders/': typeof AppOrdersIndexRoute
+  '/orders/$orderId/edit': typeof AppOrdersOrderIdEditRoute
+  '/orders/$orderId/': typeof AppOrdersOrderIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -66,7 +94,11 @@ export interface FileRoutesByTo {
   '/vehicles': typeof AppVehiclesRoute
   '/': typeof AppIndexRoute
   '/customers/$customerId': typeof AppCustomersCustomerIdRoute
+  '/orders/new': typeof AppOrdersNewRoute
   '/customers': typeof AppCustomersIndexRoute
+  '/orders': typeof AppOrdersIndexRoute
+  '/orders/$orderId/edit': typeof AppOrdersOrderIdEditRoute
+  '/orders/$orderId': typeof AppOrdersOrderIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -76,7 +108,11 @@ export interface FileRoutesById {
   '/_app/vehicles': typeof AppVehiclesRoute
   '/_app/': typeof AppIndexRoute
   '/_app/customers/$customerId': typeof AppCustomersCustomerIdRoute
+  '/_app/orders/new': typeof AppOrdersNewRoute
   '/_app/customers/': typeof AppCustomersIndexRoute
+  '/_app/orders/': typeof AppOrdersIndexRoute
+  '/_app/orders/$orderId/edit': typeof AppOrdersOrderIdEditRoute
+  '/_app/orders/$orderId/': typeof AppOrdersOrderIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -86,7 +122,11 @@ export interface FileRouteTypes {
     | '/users'
     | '/vehicles'
     | '/customers/$customerId'
+    | '/orders/new'
     | '/customers/'
+    | '/orders/'
+    | '/orders/$orderId/edit'
+    | '/orders/$orderId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -94,7 +134,11 @@ export interface FileRouteTypes {
     | '/vehicles'
     | '/'
     | '/customers/$customerId'
+    | '/orders/new'
     | '/customers'
+    | '/orders'
+    | '/orders/$orderId/edit'
+    | '/orders/$orderId'
   id:
     | '__root__'
     | '/_app'
@@ -103,7 +147,11 @@ export interface FileRouteTypes {
     | '/_app/vehicles'
     | '/_app/'
     | '/_app/customers/$customerId'
+    | '/_app/orders/new'
     | '/_app/customers/'
+    | '/_app/orders/'
+    | '/_app/orders/$orderId/edit'
+    | '/_app/orders/$orderId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -162,6 +210,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCustomersCustomerIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/orders/': {
+      id: '/_app/orders/'
+      path: '/orders'
+      fullPath: '/orders/'
+      preLoaderRoute: typeof AppOrdersIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/orders/new': {
+      id: '/_app/orders/new'
+      path: '/orders/new'
+      fullPath: '/orders/new'
+      preLoaderRoute: typeof AppOrdersNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/orders/$orderId/': {
+      id: '/_app/orders/$orderId/'
+      path: '/orders/$orderId'
+      fullPath: '/orders/$orderId/'
+      preLoaderRoute: typeof AppOrdersOrderIdIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/orders/$orderId/edit': {
+      id: '/_app/orders/$orderId/edit'
+      path: '/orders/$orderId/edit'
+      fullPath: '/orders/$orderId/edit'
+      preLoaderRoute: typeof AppOrdersOrderIdEditRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -170,7 +246,11 @@ interface AppRouteChildren {
   AppVehiclesRoute: typeof AppVehiclesRoute
   AppIndexRoute: typeof AppIndexRoute
   AppCustomersCustomerIdRoute: typeof AppCustomersCustomerIdRoute
+  AppOrdersNewRoute: typeof AppOrdersNewRoute
   AppCustomersIndexRoute: typeof AppCustomersIndexRoute
+  AppOrdersIndexRoute: typeof AppOrdersIndexRoute
+  AppOrdersOrderIdEditRoute: typeof AppOrdersOrderIdEditRoute
+  AppOrdersOrderIdIndexRoute: typeof AppOrdersOrderIdIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -178,7 +258,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppVehiclesRoute: AppVehiclesRoute,
   AppIndexRoute: AppIndexRoute,
   AppCustomersCustomerIdRoute: AppCustomersCustomerIdRoute,
+  AppOrdersNewRoute: AppOrdersNewRoute,
   AppCustomersIndexRoute: AppCustomersIndexRoute,
+  AppOrdersIndexRoute: AppOrdersIndexRoute,
+  AppOrdersOrderIdEditRoute: AppOrdersOrderIdEditRoute,
+  AppOrdersOrderIdIndexRoute: AppOrdersOrderIdIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

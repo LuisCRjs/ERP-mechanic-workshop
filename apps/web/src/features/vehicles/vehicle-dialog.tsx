@@ -1,9 +1,8 @@
 import { type Vehicle, type VehicleFormValues, type VehicleInput, vehicleInputSchema, vehicleLabel } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useState } from 'react'
-import { type FieldPath, useForm } from 'react-hook-form'
+import { type FieldPath, FormProvider, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
-import { Field } from '@/components/field'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -13,12 +12,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import { CustomerPicker, type PickedCustomer } from '@/features/customers/customer-picker'
 import { readApiError } from '@/lib/api'
 import { useSaveVehicle } from './api'
+import { VehicleFields } from './vehicle-fields'
 
 function toFormValues(v: Vehicle): VehicleFormValues {
   return {
@@ -65,17 +63,17 @@ export function VehicleDialog({
   const [owner, setOwner] = useState<PickedCustomer | undefined>(initialOwner)
   const [picking, setPicking] = useState(!initialOwner)
 
+  const form = useForm<VehicleFormValues, unknown, VehicleInput>({
+    resolver: zodResolver(vehicleInputSchema),
+    defaultValues: empty(),
+  })
   const {
-    register,
     handleSubmit,
     reset,
     setValue,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm<VehicleFormValues, unknown, VehicleInput>({
-    resolver: zodResolver(vehicleInputSchema),
-    defaultValues: empty(),
-  })
+  } = form
 
   useEffect(() => {
     if (!open) return
@@ -119,6 +117,7 @@ export function VehicleDialog({
             {editing ? vehicleLabel(vehicle) : 'Solo el dueño, la marca y el modelo son obligatorios.'}
           </DialogDescription>
         </DialogHeader>
+        <FormProvider {...form}>
         <form id="vehicle-form" onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2" noValidate>
           <div className="grid gap-2 sm:col-span-2">
             <Label htmlFor="customer">Dueño</Label>
@@ -141,53 +140,11 @@ export function VehicleDialog({
             ) : null}
             {errors.customerId ? <p className="text-sm text-destructive">{errors.customerId.message}</p> : null}
           </div>
-          <Field id="make" label="Marca" error={errors.make?.message}>
-            <Input id="make" autoComplete="off" placeholder="Nissan" aria-invalid={!!errors.make} {...register('make')} />
-          </Field>
-          <Field id="model" label="Modelo" error={errors.model?.message}>
-            <Input id="model" autoComplete="off" placeholder="Versa" aria-invalid={!!errors.model} {...register('model')} />
-          </Field>
-          <Field id="year" label="Año (opcional)" error={errors.year?.message}>
-            <Input id="year" inputMode="numeric" autoComplete="off" aria-invalid={!!errors.year} {...register('year')} />
-          </Field>
-          <Field id="plates" label="Placas (opcional)" error={errors.plates?.message}>
-            <Input
-              id="plates"
-              autoComplete="off"
-              className="uppercase"
-              aria-invalid={!!errors.plates}
-              {...register('plates')}
-            />
-          </Field>
-          <Field id="color" label="Color (opcional)" error={errors.color?.message}>
-            <Input id="color" autoComplete="off" aria-invalid={!!errors.color} {...register('color')} />
-          </Field>
-          <Field id="engine" label="Motor / versión (opcional)" error={errors.engine?.message}>
-            <Input
-              id="engine"
-              autoComplete="off"
-              placeholder="1.6L Advance"
-              aria-invalid={!!errors.engine}
-              {...register('engine')}
-            />
-          </Field>
           <div className="sm:col-span-2">
-            <Field id="vin" label="VIN / número de serie (opcional)" error={errors.vin?.message}>
-              <Input
-                id="vin"
-                autoComplete="off"
-                className="font-mono uppercase"
-                aria-invalid={!!errors.vin}
-                {...register('vin')}
-              />
-            </Field>
-          </div>
-          <div className="sm:col-span-2">
-            <Field id="notes" label="Notas (opcional)" error={errors.notes?.message}>
-              <Textarea id="notes" rows={3} aria-invalid={!!errors.notes} {...register('notes')} />
-            </Field>
+            <VehicleFields />
           </div>
         </form>
+        </FormProvider>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} type="button">
             Cancelar

@@ -43,6 +43,11 @@ export function createCustomersService({ repo }: { repo: CustomersRepo }) {
       return rows.map(toCustomer)
     },
 
+    /** Ids de los clientes que coinciden con la búsqueda (para que otros módulos filtren por cliente). */
+    async searchIds(actor: Pick<SessionUser, 'workshopId'>, q: string, limit: number) {
+      return repo.searchIds(actor.workshopId, q, limit)
+    },
+
     async create(actor: SessionUser, data: CustomerInput) {
       return toCustomer(await repo.create(actor.workshopId, data))
     },

@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { sessionQueryOptions, useCurrentUser } from '@/features/auth/session'
+import { ORDER_ROLES } from '@/features/orders/permissions'
 import { authClient } from '@/lib/auth-client'
 
 /** Layout de las pantallas que requieren sesión. */
@@ -25,6 +26,7 @@ export const Route = createFileRoute('/_app')({
 
 const navigation: { to: string; label: string; roles?: Role[] }[] = [
   { to: '/', label: 'Inicio' },
+  { to: '/orders', label: 'Órdenes', roles: ORDER_ROLES },
   { to: '/customers', label: 'Clientes' },
   { to: '/vehicles', label: 'Vehículos' },
   { to: '/users', label: 'Usuarios', roles: ['admin'] },
