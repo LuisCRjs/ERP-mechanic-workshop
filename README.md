@@ -56,6 +56,13 @@ Los paquetes del workspace exportan TypeScript directamente (sin paso de build);
 - Desactivar a un usuario cierra sus sesiones y le impide entrar. Un admin no puede desactivarse ni quitarse el rol a sí mismo.
 - Los endpoints `/api/auth/admin/*` de Better Auth están bloqueados: la gestión de usuarios pasa por `/api/usuarios`, que filtra por `taller_id`.
 
+## Clientes
+
+- `/api/clientes`: búsqueda paginada (`?q=&pagina=`), alta (`POST`) y edición (`PUT /:id`). Sin borrado: los clientes tendrán vehículos y órdenes.
+- Todos los roles consultan; solo `admin`, `recepcion` y `caja` dan de alta o editan.
+- La búsqueda exige que cada palabra aparezca en nombre (sin acentos, con la extensión `unaccent`), correo, RFC o teléfono; un teléfono con espacios o guiones se busca por sus dígitos.
+- El teléfono se guarda solo con dígitos; correo en minúsculas y RFC en mayúsculas. El esquema Zod (`packages/shared/src/clientes.ts`) es idempotente: el front manda su salida ya normalizada y la API la vuelve a validar.
+
 ## Producción
 
 `docker-compose.prod.yml` levanta tres servicios:

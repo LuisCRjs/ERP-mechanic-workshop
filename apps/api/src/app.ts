@@ -4,6 +4,9 @@ import { logger } from 'hono/logger'
 import { secureHeaders } from 'hono/secure-headers'
 import { ErrorDeNegocio } from './lib/errores.ts'
 import { type AppEnv, cargarSesion } from './middleware/auth.ts'
+import { clientesRoutes } from './modules/clientes/routes.ts'
+import { createClientesRepo } from './modules/clientes/repo.ts'
+import { createClientesService } from './modules/clientes/service.ts'
 import { healthRoutes } from './modules/health/routes.ts'
 import type { Auth } from './modules/usuarios/auth.ts'
 import { createUsuariosRepo } from './modules/usuarios/repo.ts'
@@ -20,6 +23,7 @@ export type AppDeps = {
 /** Construye la app a partir de sus dependencias (BD y auth), para poder testearla. */
 export function createApp({ db, auth, version, logRequests }: AppDeps) {
   const usuarios = createUsuariosService({ auth, repo: createUsuariosRepo(db) })
+  const clientes = createClientesService({ repo: createClientesRepo(db) })
 
   const app = new Hono<AppEnv>().basePath('/api')
 
@@ -43,6 +47,7 @@ export function createApp({ db, auth, version, logRequests }: AppDeps) {
 
   app.use(cargarSesion(auth))
   app.route('/usuarios', usuariosRoutes(usuarios))
+  app.route('/clientes', clientesRoutes(clientes))
 
   app.notFound((c) => c.json({ error: 'No encontrado' }, 404))
   app.onError((err, c) => {

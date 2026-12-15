@@ -25,6 +25,7 @@ export const Route = createFileRoute('/_app')({
 
 const navegacion: { to: string; etiqueta: string; roles?: Rol[] }[] = [
   { to: '/', etiqueta: 'Inicio' },
+  { to: '/clientes', etiqueta: 'Clientes' },
   { to: '/usuarios', etiqueta: 'Usuarios', roles: ['admin'] },
 ]
 
