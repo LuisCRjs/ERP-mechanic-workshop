@@ -81,7 +81,7 @@ Cada slice incluye, en este orden:
 3. Endpoints en Hono (módulo correspondiente).
 4. Pantalla(s) en React (`apps/web/src/features/<feature>`).
 5. Tests (Vitest) de la lógica del slice.
-6. Desplegado y usable.
+6. Usable en el navegador (en local hasta la fase de deploy).
 
 **Un slice está terminado solo si alguien puede usarlo en el navegador.** No se empieza el siguiente hasta cerrar el actual.
 
@@ -110,9 +110,12 @@ Monorepo pnpm, Docker Compose local (Postgres), Hono con `/health`, Vite + React
 
 ## Siguiente paso
 
-**Slice 0**: el esqueleto andando, desplegado en Lightsail.
+**Slice 2**: clientes (alta, búsqueda, edición). Slice 0 y Slice 1 (login y usuarios) cerrados en local.
+
+> **Decisión (2026-12-15):** el deploy a AWS se hace **al final**. Mientras tanto, cada slice se da por terminado cuando funciona en el navegador **en local** (`pnpm dev`, y el stack de producción con `docker-compose.prod.yml` en local). El Slice 0 quedó cerrado en local; el deploy de Lightsail, GHCR y respaldos a S3 queda pendiente para el final.
 
 ## Pendientes
 
 - Elegir PAC para facturación (fase 3).
-- TanStack Router vs React Router.
+- ~~TanStack Router vs React Router~~ → **TanStack Router** (rutas tipadas, se integra con TanStack Query).
+- Deploy a Lightsail + GHCR + respaldos `pg_dump` a S3 (al final).
