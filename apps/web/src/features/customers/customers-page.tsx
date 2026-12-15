@@ -1,5 +1,6 @@
 import { type SearchCustomersInput, type Customer, formatPhone } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight, Pencil, Plus, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -96,7 +97,9 @@ export function CustomersPage({
               data.items.map((c) => (
                 <TableRow key={c.id}>
                   <TableCell className="font-medium">
-                    {c.name}
+                    <Link to="/customers/$customerId" params={{ customerId: c.id }} className="hover:underline">
+                      {c.name}
+                    </Link>
                     {c.notes ? <div className="max-w-sm truncate text-xs text-muted-foreground">{c.notes}</div> : null}
                   </TableCell>
                   <TableCell className="tabular-nums whitespace-nowrap">

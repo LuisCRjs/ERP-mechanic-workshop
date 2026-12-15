@@ -1,4 +1,4 @@
-import { and, asc, customers, count, type Db, eq, ilike, like, or, sql } from '@erp/db'
+import { and, asc, customers, count, type Db, eq, ilike, inArray, like, or, sql } from '@erp/db'
 import type { CustomerInput } from '@erp/shared'
 
 /** Escapa los comodines de LIKE para buscar el texto tal cual. */
@@ -50,6 +50,14 @@ export function createCustomersRepo(db: Db) {
         .from(customers)
         .where(and(eq(customers.workshopId, workshopId), eq(customers.id, id)))
       return row ?? null
+    },
+
+    async getMany(workshopId: string, ids: string[]) {
+      if (ids.length === 0) return []
+      return db
+        .select()
+        .from(customers)
+        .where(and(eq(customers.workshopId, workshopId), inArray(customers.id, ids)))
     },
 
     async create(workshopId: string, data: CustomerInput) {

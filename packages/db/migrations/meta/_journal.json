@@ -29,6 +29,13 @@
       "when": 1797434684114,
       "tag": "0003_english_naming",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797434685114,
+      "tag": "0004_vehicles",
+      "breakpoints": true
     }
   ]
 }

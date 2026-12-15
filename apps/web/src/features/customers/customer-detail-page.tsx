@@ -1,0 +1,86 @@
+import { type Customer, formatPhone, type Vehicle } from '@erp/shared'
+import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { ArrowLeft, Pencil, Plus } from 'lucide-react'
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { useCurrentUser } from '@/features/auth/session'
+import { vehiclesQueryOptions } from '@/features/vehicles/api'
+import { canEditVehicles } from '@/features/vehicles/permissions'
+import { VehicleDialog } from '@/features/vehicles/vehicle-dialog'
+import { VehiclesTable } from '@/features/vehicles/vehicles-table'
+import { CustomerDialog } from './customer-dialog'
+import { canEditCustomers } from './permissions'
+
+type DialogState = { kind: 'customer' } | { kind: 'vehicle'; vehicle?: Vehicle } | null
+
+/** Ficha del cliente: sus datos y sus vehículos. */
+export function CustomerDetailPage({ customer }: { customer: Customer }) {
+  const me = useCurrentUser()
+  const vehicles = useQuery(vehiclesQueryOptions({ customerId: customer.id }))
+  const [dialog, setDialog] = useState<DialogState>(null)
+  const editVehicles = canEditVehicles(me.role)
+
+  const details: [string, React.ReactNode][] = [
+    ['Teléfono', <a href={`tel:${customer.phone}`} className="tabular-nums hover:underline">{formatPhone(customer.phone)}</a>],
+    ['Correo', customer.email],
+    ['RFC', customer.rfc && <span className="font-mono">{customer.rfc}</span>],
+    ['Dirección', customer.address],
+    ['Notas', customer.notes],
+  ]
+
+  return (
+    <div className="grid gap-6">
+      <div>
+        <Link to="/customers" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+          <ArrowLeft className="size-4" aria-hidden /> Clientes
+        </Link>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold tracking-tight">{customer.name}</h1>
+        {canEditCustomers(me.role) ? (
+          <Button variant="outline" onClick={() => setDialog({ kind: 'customer' })}>
+            <Pencil aria-hidden /> Editar cliente
+          </Button>
+        ) : null}
+      </div>
+
+      <Card>
+        <CardContent>
+          <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-[auto_1fr]">
+            {details.map(([label, value]) => (
+              <div key={label} className="contents">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="whitespace-pre-line">{value || <span className="text-muted-foreground">—</span>}</dd>
+              </div>
+            ))}
+          </dl>
+        </CardContent>
+      </Card>
+
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h2 className="text-lg font-semibold">Vehículos</h2>
+        {editVehicles ? (
+          <Button onClick={() => setDialog({ kind: 'vehicle' })}>
+            <Plus aria-hidden /> Agregar vehículo
+          </Button>
+        ) : null}
+      </div>
+      <VehiclesTable
+        items={vehicles.data?.items}
+        status={vehicles.status}
+        emptyMessage="Este cliente todavía no tiene vehículos."
+        onEdit={editVehicles ? (vehicle) => setDialog({ kind: 'vehicle', vehicle }) : undefined}
+      />
+
+      <CustomerDialog open={dialog?.kind === 'customer'} customer={customer} onClose={() => setDialog(null)} />
+      <VehicleDialog
+        open={dialog?.kind === 'vehicle'}
+        vehicle={dialog?.kind === 'vehicle' ? dialog.vehicle : undefined}
+        customer={customer}
+        onClose={() => setDialog(null)}
+      />
+    </div>
+  )
+}

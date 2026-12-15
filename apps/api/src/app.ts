@@ -7,6 +7,9 @@ import { type AppEnv, loadSession } from './middleware/auth.ts'
 import { customersRoutes } from './modules/customers/routes.ts'
 import { createCustomersRepo } from './modules/customers/repo.ts'
 import { createCustomersService } from './modules/customers/service.ts'
+import { createVehiclesRepo } from './modules/vehicles/repo.ts'
+import { vehiclesRoutes } from './modules/vehicles/routes.ts'
+import { createVehiclesService } from './modules/vehicles/service.ts'
 import { healthRoutes } from './modules/health/routes.ts'
 import type { Auth } from './modules/users/auth.ts'
 import { createUsersRepo } from './modules/users/repo.ts'
@@ -24,6 +27,7 @@ export type AppDeps = {
 export function createApp({ db, auth, version, logRequests }: AppDeps) {
   const users = createUsersService({ auth, repo: createUsersRepo(db) })
   const customers = createCustomersService({ repo: createCustomersRepo(db) })
+  const vehicles = createVehiclesService({ repo: createVehiclesRepo(db), customers })
 
   const app = new Hono<AppEnv>().basePath('/api')
 
@@ -48,10 +52,13 @@ export function createApp({ db, auth, version, logRequests }: AppDeps) {
   app.use(loadSession(auth))
   app.route('/users', usersRoutes(users))
   app.route('/customers', customersRoutes(customers))
+  app.route('/vehicles', vehiclesRoutes(vehicles))
 
   app.notFound((c) => c.json({ error: 'No encontrado' }, 404))
   app.onError((err, c) => {
-    if (err instanceof BusinessError) return c.json({ error: err.message }, err.status)
+    if (err instanceof BusinessError) {
+      return c.json(err.fields ? { error: err.message, fields: err.fields } : { error: err.message }, err.status)
+    }
     console.error(err)
     return c.json({ error: 'Error interno' }, 500)
   })

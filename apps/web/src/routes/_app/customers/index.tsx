@@ -4,7 +4,7 @@ import { useCallback } from 'react'
 import { customersQueryOptions } from '@/features/customers/api'
 import { CustomersPage } from '@/features/customers/customers-page'
 
-export const Route = createFileRoute('/_app/customers')({
+export const Route = createFileRoute('/_app/customers/')({
   validateSearch: searchCustomersSchema,
   loaderDeps: ({ search }) => search,
   loader: ({ context, deps }) => context.queryClient.ensureQueryData(customersQueryOptions(deps)),

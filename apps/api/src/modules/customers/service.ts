@@ -37,6 +37,12 @@ export function createCustomersService({ repo }: { repo: CustomersRepo }) {
       return toCustomer(row)
     },
 
+    /** Varios clientes por id (para mostrar el dueño en listas de otros módulos). Ignora los que no existen. */
+    async getMany(actor: Pick<SessionUser, 'workshopId'>, ids: string[]) {
+      const rows = await repo.getMany(actor.workshopId, [...new Set(ids)])
+      return rows.map(toCustomer)
+    },
+
     async create(actor: SessionUser, data: CustomerInput) {
       return toCustomer(await repo.create(actor.workshopId, data))
     },
