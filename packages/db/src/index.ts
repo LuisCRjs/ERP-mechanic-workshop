@@ -1,4 +1,4 @@
 export * from './client.ts'
 export * from './schema/index.ts'
 export { seed } from './seed.ts'
-export { sql } from 'drizzle-orm'
+export { and, asc, count, desc, eq, ne, sql } from 'drizzle-orm'
