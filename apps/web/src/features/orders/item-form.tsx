@@ -18,12 +18,15 @@ import { Field } from '@/components/field'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { workshopQueryOptions } from '@/features/workshop/api'
+import { CatalogPart, CatalogService } from './item-catalog'
 import { useSaveOrderItem } from './api'
 import { showServerErrors } from './server-errors'
 
 const toFormValues = (i: OrderItem): OrderItemFormValues => ({
   kind: i.kind,
   laborMode: i.laborMode,
+  partId: i.partId,
+  serviceId: i.serviceId,
   description: i.description,
   quantity: i.quantity,
   unitPrice: i.unitPrice,
@@ -33,6 +36,8 @@ const toFormValues = (i: OrderItem): OrderItemFormValues => ({
 const empty = (kind: OrderItemFormValues['kind']): OrderItemFormValues => ({
   kind,
   laborMode: kind === 'labor' ? 'fixed' : null,
+  partId: null,
+  serviceId: null,
   description: '',
   quantity: '1',
   unitPrice: '',
@@ -42,11 +47,14 @@ const empty = (kind: OrderItemFormValues['kind']): OrderItemFormValues => ({
 /** Alta o edición de una partida, dentro de la misma tabla de la cotización. */
 export function ItemForm({
   orderId,
+  customerId,
   item,
   kind = 'part',
   onDone,
 }: {
   orderId: string
+  /** Cliente de la orden: su lista de precios da el precio de las refacciones. */
+  customerId: string
   /** Si viene, edita esa partida; si no, agrega una nueva del tipo `kind`. */
   item?: OrderItem
   kind?: OrderItemFormValues['kind']
@@ -76,7 +84,7 @@ export function ItemForm({
         aria-label={item ? 'Editar partida' : 'Nueva partida'}
         className="grid gap-4 rounded-md border bg-muted/30 p-4"
       >
-        <ItemFields />
+        <ItemFields customerId={customerId} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <AmountPreview />
           <div className="flex gap-2">
@@ -93,7 +101,7 @@ export function ItemForm({
   )
 }
 
-function ItemFields() {
+function ItemFields({ customerId }: { customerId: string }) {
   const {
     register,
     watch,
@@ -108,6 +116,8 @@ function ItemFields() {
 
   function setKind(k: OrderItemFormValues['kind']) {
     setValue('kind', k)
+    setValue('partId', null)
+    setValue('serviceId', null)
     setValue('laborMode', k === 'labor' ? (getValues('laborMode') ?? 'fixed') : null)
   }
 
@@ -135,10 +145,12 @@ function ItemFields() {
         {errors.laborMode ? <p className="text-sm text-destructive">{errors.laborMode.message}</p> : null}
       </div>
       <div className="sm:col-span-6">
+        {kind === 'part' ? <CatalogPart customerId={customerId} /> : <CatalogService />}
+      </div>
+      <div className="sm:col-span-6">
         <Field id="item-description" label="Descripción" error={errors.description?.message}>
           <Input
             id="item-description"
-            autoFocus
             autoComplete="off"
             placeholder={kind === 'part' ? 'Balatas delanteras cerámicas' : 'Cambio de balatas delanteras'}
             aria-invalid={!!errors.description}

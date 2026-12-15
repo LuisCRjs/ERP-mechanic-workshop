@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { sessionQueryOptions, useCurrentUser } from '@/features/auth/session'
+import { INVENTORY_EDITOR_ROLES } from '@/features/inventory/permissions'
 import { ORDER_ROLES } from '@/features/orders/permissions'
 import { authClient } from '@/lib/auth-client'
 
@@ -29,6 +30,10 @@ const navigation: { to: string; label: string; roles?: Role[] }[] = [
   { to: '/orders', label: 'Órdenes', roles: ORDER_ROLES },
   { to: '/customers', label: 'Clientes' },
   { to: '/vehicles', label: 'Vehículos' },
+  { to: '/parts', label: 'Refacciones' },
+  { to: '/receipts', label: 'Entradas', roles: INVENTORY_EDITOR_ROLES },
+  { to: '/services', label: 'Servicios' },
+  { to: '/catalogs', label: 'Catálogos', roles: INVENTORY_EDITOR_ROLES },
   { to: '/users', label: 'Usuarios', roles: ['admin'] },
   { to: '/workshop', label: 'Taller', roles: ['admin'] },
 ]

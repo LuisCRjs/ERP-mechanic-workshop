@@ -60,8 +60,45 @@ const balatas = {
 /** La API devuelve la orden completa; se serializa como JSON (fechas en texto). */
 const respond = (order: OrderDetail) => ({ data: JSON.parse(JSON.stringify(order)) })
 
+const CUSTOMER_ID = '00000000-0000-4000-8000-0000000000a1'
+const MAYOREO = '00000000-0000-4000-8000-0000000000d2'
+const now2 = new Date().toISOString()
+
 function mockWorkshop(laborRate = '400.00') {
-  http.get.mockImplementation(async (url: string) => {
+  http.get.mockImplementation(async (url: string, config?: { params?: Record<string, unknown> }) => {
+    if (url === `/customers/${CUSTOMER_ID}`) {
+      return {
+        data: { id: CUSTOMER_ID, name: 'Ana', phone: '5511110000', email: null, rfc: null, address: null, notes: null, priceListId: MAYOREO, createdAt: now2, updatedAt: now2 },
+      }
+    }
+    if (url === '/inventory/parts') {
+      // El precio que se pide es el de la lista del cliente.
+      expect(config?.params?.priceListId).toBe(MAYOREO)
+      return {
+        data: {
+          items: [
+            {
+              id: balatas.partId,
+              code: 'P-000001',
+              name: 'Balatas delanteras',
+              brand: null,
+              partNumber: 'BD-1',
+              origin: null,
+              unit: 'set',
+              shelfLocation: null,
+              active: true,
+              stock: '3.000',
+              minStock: null,
+              lastCost: '200.0000',
+              price: '350.00',
+            },
+          ],
+          total: 1,
+          page: 1,
+          perPage: 20,
+        },
+      }
+    }
     if (url === '/workshop') {
       return {
         data: { id: '00000000-0000-4000-8000-000000000001', name: 'Taller', address: null, phone: null, rfc: null, laborRate, quoteValidityDays: 15, quoteTerms: null, logoUpdatedAt: null },
@@ -89,15 +126,15 @@ describe('QuoteSection', () => {
     )
   })
 
-  // Pendiente de la pantalla del slice 7a: la refacción ya se elige del catálogo.
-  it.skip('agrega una refacción con datos normalizados y muestra el importe mientras se escribe', async () => {
+  it('la refacción se elige del catálogo con el precio de la lista del cliente', async () => {
     mockWorkshop()
     http.post.mockResolvedValue(respond(makeOrder([balatas])))
     renderWithRouter(<QuoteSection order={makeOrder()} editable />)
     fireEvent.click(await screen.findByRole('button', { name: 'Refacción' }))
-    typeInto('Descripción', ' Balatas delanteras ')
+    typeInto('Refacción del catálogo', 'bd-1')
+    fireEvent.click(await screen.findByRole('button', { name: /Balatas delanteras BD-1/ }))
+    expect((screen.getByLabelText('Descripción') as HTMLInputElement).value).toBe('Balatas delanteras BD-1')
     typeInto('Cantidad', '2')
-    typeInto('Precio unitario (sin IVA)', '$350')
     typeInto('Descuento % (opcional)', '10')
     expect(await screen.findByText('$630.00')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Agregar partida' }))
@@ -105,11 +142,24 @@ describe('QuoteSection', () => {
     expect(http.post).toHaveBeenCalledWith('/orders/00000000-0000-4000-8000-000000000999/items', {
       kind: 'part',
       laborMode: null,
-      description: 'Balatas delanteras',
+      partId: balatas.partId,
+      serviceId: null,
+      description: 'Balatas delanteras BD-1',
       quantity: '2.00',
       unitPrice: '350.00',
       discountPercent: '10.00',
     })
+  })
+
+  it('sin elegir refacción no se agrega la partida', async () => {
+    mockWorkshop()
+    renderWithRouter(<QuoteSection order={makeOrder()} editable />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Refacción' }))
+    typeInto('Descripción', 'Algo')
+    typeInto('Precio unitario (sin IVA)', '10')
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar partida' }))
+    expect(await screen.findByText('Elige la refacción del catálogo')).toBeTruthy()
+    expect(http.post).not.toHaveBeenCalled()
   })
 
   it('mano de obra por horas propone la tarifa del taller', async () => {

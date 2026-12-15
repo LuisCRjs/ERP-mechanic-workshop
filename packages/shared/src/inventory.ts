@@ -246,9 +246,9 @@ export type CreatePartInput = z.output<typeof createPartSchema>
 
 export const PARTS_PER_PAGE = 20
 
-const queryBool = z
-  .enum(['true', 'false'])
-  .transform((v) => v === 'true')
+/** Booleano de búsqueda: "true"/"false" en la API (query string) o booleano en la URL del front. */
+export const queryBool = z
+  .union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')])
   .optional()
   .catch(undefined)
 

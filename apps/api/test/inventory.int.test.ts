@@ -169,7 +169,9 @@ describe('refacciones', () => {
     expect((await search('GP-153')).items[0]?.partNumber).toBe('GP-153')
     expect((await search('15208-65f0e')).items.map((p) => p.partNumber).sort()).toEqual(['15208-65F0E', 'GP-153', 'PH-2870'])
     expect((await search('fram filtro')).items.map((p) => p.partNumber)).toEqual(['PH-2870'])
-    expect((await search('filtro', receptionCookie)).total).toBe(4)
+    // Otras pruebas comparten la base: se revisan solo las refacciones de esta.
+    const filtros = (await search('filtro aceite', receptionCookie)).items.map((p) => p.partNumber)
+    expect(filtros).toEqual(expect.arrayContaining(['GP-153', 'PH-2870', '15208-65F0E', 'GP-160']))
     // El mecánico ve existencia y ubicación, no costos ni precios.
     const forMechanic = await search('gp-153', mechanicCookie)
     expect(forMechanic.items[0]).toMatchObject({ stock: '4.000', shelfLocation: 'Anaquel 3-B', lastCost: null, price: null })

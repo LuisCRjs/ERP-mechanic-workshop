@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { optional, optionalText } from './fields.ts'
-import { satProductKeySchema, satUnitKeySchema } from './inventory.ts'
+import { queryBool, satProductKeySchema, satUnitKeySchema } from './inventory.ts'
 import { decimalSchema, moneySchema } from './money.ts'
 import { laborModeSchema } from './quotes.ts'
 
@@ -57,11 +57,7 @@ export const searchServicesSchema = z.object({
   page: z.coerce.number().int().min(1).optional().catch(undefined),
   categoryId: z.uuid().optional().catch(undefined),
   /** Por omisión solo activos; `false` = solo inactivos. */
-  active: z
-    .enum(['true', 'false'])
-    .transform((v) => v === 'true')
-    .optional()
-    .catch(undefined),
+  active: queryBool,
 })
 export type SearchServicesInput = z.infer<typeof searchServicesSchema>
 

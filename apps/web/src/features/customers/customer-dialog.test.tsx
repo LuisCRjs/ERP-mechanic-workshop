@@ -68,6 +68,7 @@ describe('CustomerDialog', () => {
       rfc: 'PEPJ800101AB1',
       address: null,
       notes: null,
+      priceListId: null,
     })
   })
 

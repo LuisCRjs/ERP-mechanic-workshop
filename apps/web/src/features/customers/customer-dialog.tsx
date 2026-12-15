@@ -16,7 +16,7 @@ import { readApiError } from '@/lib/api'
 import { useSaveCustomer } from './api'
 import { CustomerFields } from './customer-fields'
 
-const empty: CustomerFormValues = { name: '', phone: '', email: '', rfc: '', address: '', notes: '' }
+const empty: CustomerFormValues = { name: '', phone: '', email: '', rfc: '', address: '', notes: '', priceListId: null }
 
 function toFormValues(c: Customer): CustomerFormValues {
   return {
@@ -26,6 +26,7 @@ function toFormValues(c: Customer): CustomerFormValues {
     rfc: c.rfc ?? '',
     address: c.address ?? '',
     notes: c.notes ?? '',
+    priceListId: c.priceListId,
   }
 }
 
