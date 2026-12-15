@@ -43,6 +43,13 @@
       "when": 1797434686114,
       "tag": "0005_service_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797434687114,
+      "tag": "0006_quotes",
+      "breakpoints": true
     }
   ]
 }

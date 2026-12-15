@@ -117,7 +117,10 @@ Monorepo pnpm, Docker Compose local (Postgres), Hono con `/health`, Vite + React
 
 ## Siguiente paso
 
-**Slice 5**: partidas y cotización (refacción / mano de obra, totales) + PDF. Slices 0, 1 (login y usuarios), 2 (clientes), 3 (vehículos) y 4 (recepción) cerrados en local.
+**Slice 6**: flujo de estados de la orden hasta `delivered` + bitácora de auditoría. Slices 0 a 5 cerrados en local.
+
+> **Decisiones del slice 5 (2026-12-15):** precios **sin IVA** + IVA 16% al final; dinero como `numeric(12,2)` en Postgres y texto decimal ("1234.50") en la API, cálculos en centésimas enteras (`packages/shared/src/money.ts`). Partidas en texto libre (el catálogo llega en el slice 7): refacción (cantidad × precio) o mano de obra a precio fijo o por horas × tarifa (se propone la del taller, editable). Descuento % por partida + descuento global (% o monto) antes del IVA. Datos del taller y logo (en la base, `bytea`) en la pantalla **Taller**, solo Administrador. PDF con pdfkit en el servidor (`GET /api/orders/:id/quote.pdf`); no cambia el estado de la orden. Partidas editables mientras la orden no esté cerrada.
+> pdfkit va dentro del bundle de esbuild: las fuentes se registran con `registerStdFonts` y `scripts/build.mjs` copia `data.trie` (unicode-properties) junto a `dist/index.js`; sin ese archivo la API no arranca.
 
 > **Decisiones del slice 4 (2026-12-15):** folio consecutivo por taller (`OS-000123`, tabla `order_sequences`); un vehículo puede tener varias órdenes abiertas; la recepción captura **motivo** (`reason`, opcional) y kilometraje (obligatorio) a la vista; gasolina, checklist fijo + otros objetos y daños van en una sección que se contrae y son opcionales. Órdenes solo para Administrador, Recepción y Caja: el **Mecánico no tiene acceso** (tendrá su propia vista más adelante). La recepción se puede editar mientras la orden no esté cerrada; por ahora "cerrada" = `delivered`/`cancelled`, y cuando existan nota de venta o factura, esas también la cerrarán.
 > Recepción en **página completa** (`/orders/new`, `/orders/:id/edit`), no en ventana. Si el vehículo no está registrado se da de alta ahí mismo, y si el dueño tampoco, con el formulario completo de cliente: cliente, vehículo y orden se guardan en **una transacción** (los servicios de cada módulo corren sobre la misma conexión; ver `receptionUnit` en `apps/api/src/app.ts`).

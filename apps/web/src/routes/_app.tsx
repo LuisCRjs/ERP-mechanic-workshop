@@ -30,6 +30,7 @@ const navigation: { to: string; label: string; roles?: Role[] }[] = [
   { to: '/customers', label: 'Clientes' },
   { to: '/vehicles', label: 'Vehículos' },
   { to: '/users', label: 'Usuarios', roles: ['admin'] },
+  { to: '/workshop', label: 'Taller', roles: ['admin'] },
 ]
 
 function AppLayout() {

@@ -1,6 +1,13 @@
-import type { ServiceOrderRow } from '@erp/db'
+import type { OrderItemRow, ServiceOrderRow } from '@erp/db'
 import {
+  computeTotals,
   type CreateOrderInput,
+  itemAmounts,
+  type OrderDetail,
+  type OrderDiscountInput,
+  type OrderItem,
+  type OrderItemInput,
+  type Quote,
   isOrderEditable,
   type Order,
   ORDERS_PER_PAGE,
@@ -14,6 +21,8 @@ import type { SessionUser } from '../../middleware/auth.ts'
 import type { CustomersService } from '../customers/service.ts'
 import type { UsersService } from '../users/service.ts'
 import type { VehiclesService } from '../vehicles/service.ts'
+import type { WorkshopsService } from '../workshops/service.ts'
+import { renderQuotePdf } from './quote-pdf.ts'
 import type { OrdersRepo } from './repo.ts'
 
 /** Con filtro por vehículo o cliente se muestra todo su historial en una sola página. */
@@ -26,6 +35,7 @@ export type ReceptionUnit = { repo: OrdersRepo; customers: CustomersService; veh
 
 type Deps = ReceptionUnit & {
   users: UsersService
+  workshops: WorkshopsService
   /** Corre `fn` con servicios ligados a una transacción: o se guarda todo o nada. */
   inTransaction: <T>(fn: (unit: ReceptionUnit) => Promise<T>) => Promise<T>
 }
@@ -40,6 +50,26 @@ function moveFields(err: unknown, rename: (field: string) => string): never {
     )
   }
   throw err
+}
+
+function toItem(r: OrderItemRow): OrderItem {
+  return {
+    id: r.id,
+    kind: r.kind,
+    laborMode: r.laborMode,
+    description: r.description,
+    quantity: r.quantity,
+    unitPrice: r.unitPrice,
+    discountPercent: r.discountPercent,
+    ...itemAmounts(r),
+  }
+}
+
+function toQuote(order: ServiceOrderRow, items: OrderItemRow[]): Quote {
+  const discount: OrderDiscountInput = order.discountType
+    ? { type: order.discountType, value: order.discountValue }
+    : { type: 'none' }
+  return { items: items.map(toItem), discount, totals: computeTotals(items, discount) }
 }
 
 /** Da de alta (si hace falta) el dueño y el vehículo; devuelve el vehículo de la orden. */
@@ -72,7 +102,7 @@ async function resolveVehicle(actor: SessionUser, choice: VehicleChoice, { custo
  * Las órdenes guardan ids de cliente, vehículo y usuario; los datos para mostrarlos
  * se piden a los servicios de esos módulos (este módulo no lee sus tablas).
  */
-export function createOrdersService({ repo, customers, vehicles, users, inTransaction }: Deps) {
+export function createOrdersService({ repo, customers, vehicles, users, workshops, inTransaction }: Deps) {
   async function toOrders(actor: SessionUser, rows: ServiceOrderRow[]): Promise<Order[]> {
     if (rows.length === 0) return []
     const [cs, vs, us] = await Promise.all([
@@ -114,6 +144,19 @@ export function createOrdersService({ repo, customers, vehicles, users, inTransa
     return row
   }
 
+  /** La orden con su cotización. */
+  async function toDetail(actor: SessionUser, row: ServiceOrderRow): Promise<OrderDetail> {
+    const [[order], items] = await Promise.all([toOrders(actor, [row]), repo.listItems(actor.workshopId, row.id)])
+    return { ...order!, quote: toQuote(row, items) }
+  }
+
+  /** La orden para modificarla: debe existir y no estar cerrada. */
+  async function editableRow(actor: SessionUser, id: string) {
+    const row = await getRow(actor, id)
+    if (!isOrderEditable(row.status)) throw new BusinessError(409, 'La orden ya está cerrada y no se puede editar')
+    return row
+  }
+
   return {
     async search(actor: SessionUser, { q, status, page = 1, vehicleId, customerId }: SearchOrdersInput) {
       const perPage = vehicleId || customerId ? HISTORY_LIMIT : ORDERS_PER_PAGE
@@ -137,8 +180,7 @@ export function createOrdersService({ repo, customers, vehicles, users, inTransa
     },
 
     async get(actor: SessionUser, id: string) {
-      const [order] = await toOrders(actor, [await getRow(actor, id)])
-      return order!
+      return toDetail(actor, await getRow(actor, id))
     },
 
     /**
@@ -161,14 +203,45 @@ export function createOrdersService({ repo, customers, vehicles, users, inTransa
 
     /** Corrige los datos de recepción. No se permite si la orden ya está cerrada. */
     async update(actor: SessionUser, id: string, data: UpdateOrderInput) {
-      const current = await getRow(actor, id)
-      if (!isOrderEditable(current.status)) {
-        throw new BusinessError(409, 'La orden ya está cerrada y no se puede editar')
-      }
+      await editableRow(actor, id)
       const row = await repo.update(actor.workshopId, id, data)
       if (!row) throw notFound('Orden')
-      const [order] = await toOrders(actor, [row])
-      return order!
+      return toDetail(actor, row)
+    },
+
+    async addItem(actor: SessionUser, id: string, data: OrderItemInput) {
+      const row = await editableRow(actor, id)
+      await repo.addItem(actor.workshopId, id, data)
+      return toDetail(actor, row)
+    },
+
+    async updateItem(actor: SessionUser, id: string, itemId: string, data: OrderItemInput) {
+      const row = await editableRow(actor, id)
+      if (!(await repo.updateItem(actor.workshopId, id, itemId, data))) throw notFound('Partida')
+      return toDetail(actor, row)
+    },
+
+    async deleteItem(actor: SessionUser, id: string, itemId: string) {
+      const row = await editableRow(actor, id)
+      if (!(await repo.deleteItem(actor.workshopId, id, itemId))) throw notFound('Partida')
+      return toDetail(actor, row)
+    },
+
+    async setDiscount(actor: SessionUser, id: string, discount: OrderDiscountInput) {
+      await editableRow(actor, id)
+      const row = await repo.setDiscount(actor.workshopId, id, discount)
+      if (!row) throw notFound('Orden')
+      return toDetail(actor, row)
+    },
+
+    /** PDF de la cotización con los datos y el logo del taller. No cambia el estado de la orden. */
+    async quotePdf(actor: SessionUser, id: string) {
+      const [order, workshop, logo] = await Promise.all([
+        getRow(actor, id).then((row) => toDetail(actor, row)),
+        workshops.get(actor),
+        workshops.getLogo(actor),
+      ])
+      return { order, pdf: await renderQuotePdf({ order, workshop, logo: logo?.data ?? null }) }
     },
   }
 }

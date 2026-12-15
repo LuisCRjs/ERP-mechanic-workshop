@@ -1,4 +1,11 @@
-import { createOrderSchema, searchOrdersSchema, updateOrderSchema } from '@erp/shared'
+import {
+  createOrderSchema,
+  formatOrderNumber,
+  orderDiscountSchema,
+  orderItemInputSchema,
+  searchOrdersSchema,
+  updateOrderSchema,
+} from '@erp/shared'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { validate } from '../../lib/validate.ts'
@@ -6,6 +13,7 @@ import { type AuthedEnv, requireRole } from '../../middleware/auth.ts'
 import type { OrdersService } from './service.ts'
 
 const idParam = z.object({ id: z.uuid('Id inválido') })
+const itemParam = z.object({ id: z.uuid('Id inválido'), itemId: z.uuid('Id inválido') })
 
 /**
  * Mostrador (admin, recepción, caja) consulta, crea y edita órdenes.
@@ -28,4 +36,28 @@ export function ordersRoutes(service: OrdersService) {
     .put('/:id', validate('param', idParam), validate('json', updateOrderSchema), async (c) =>
       c.json(await service.update(c.var.user, c.req.valid('param').id, c.req.valid('json'))),
     )
+    .post('/:id/items', validate('param', idParam), validate('json', orderItemInputSchema), async (c) =>
+      c.json(await service.addItem(c.var.user, c.req.valid('param').id, c.req.valid('json')), 201),
+    )
+    .put('/:id/items/:itemId', validate('param', itemParam), validate('json', orderItemInputSchema), async (c) => {
+      const { id, itemId } = c.req.valid('param')
+      return c.json(await service.updateItem(c.var.user, id, itemId, c.req.valid('json')))
+    })
+    .delete('/:id/items/:itemId', validate('param', itemParam), async (c) => {
+      const { id, itemId } = c.req.valid('param')
+      return c.json(await service.deleteItem(c.var.user, id, itemId))
+    })
+    .put('/:id/discount', validate('param', idParam), validate('json', orderDiscountSchema), async (c) =>
+      c.json(await service.setDiscount(c.var.user, c.req.valid('param').id, c.req.valid('json'))),
+    )
+    .get('/:id/quote.pdf', validate('param', idParam), async (c) => {
+      const { order, pdf } = await service.quotePdf(c.var.user, c.req.valid('param').id)
+      const name = `cotizacion-${formatOrderNumber(order.number)}.pdf`
+      // inline: el navegador lo abre en una pestaña y desde ahí se descarga o imprime.
+      return c.body(new Uint8Array(pdf), 200, {
+        'content-type': 'application/pdf',
+        'content-disposition': `inline; filename="${name}"`,
+        'cache-control': 'no-store',
+      })
+    })
 }

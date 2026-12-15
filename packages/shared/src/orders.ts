@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { customerInputSchema } from './customers.ts'
 import { optionalText } from './fields.ts'
+import { quoteSchema } from './quotes.ts'
 import { vehicleInputSchema } from './vehicles.ts'
 
 /** Máquina de estados de la orden de servicio. Este slice solo crea órdenes en `reception`. */
@@ -191,6 +192,10 @@ export const orderSchema = z.object({
   updatedAt: z.coerce.date(),
 })
 export type Order = z.infer<typeof orderSchema>
+
+/** Orden con su cotización (partidas, descuento global y totales). */
+export const orderDetailSchema = orderSchema.extend({ quote: quoteSchema })
+export type OrderDetail = z.infer<typeof orderDetailSchema>
 
 export const orderListSchema = z.object({
   items: orderSchema.array(),

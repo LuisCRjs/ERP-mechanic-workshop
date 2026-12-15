@@ -1,5 +1,9 @@
 import {
   type CreateOrderInput,
+  orderDetailSchema,
+  type OrderDetail,
+  type OrderDiscountInput,
+  type OrderItemInput,
   orderListSchema,
   orderSchema,
   type SearchOrdersInput,
@@ -25,7 +29,7 @@ export function ordersQueryOptions(params: SearchOrdersInput) {
 export function orderQueryOptions(id: string) {
   return queryOptions({
     queryKey: ordersKeys.detail(id),
-    queryFn: async () => orderSchema.parse((await api.get(`/orders/${id}`)).data),
+    queryFn: async () => orderDetailSchema.parse((await api.get(`/orders/${id}`)).data),
   })
 }
 
@@ -38,10 +42,37 @@ export function useCreateOrder() {
 }
 
 export function useUpdateOrder() {
+  return useOrderDetailMutation(({ id, data }: { id: string; data: UpdateOrderInput }) => api.put(`/orders/${id}`, data))
+}
+
+/**
+ * Mutaciones que devuelven la orden con su cotización: se guarda en caché la
+ * respuesta (sin volver a pedirla) y se invalidan las listas.
+ */
+function useOrderDetailMutation<V>(request: (vars: V) => Promise<{ data: unknown }>) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: UpdateOrderInput }) =>
-      orderSchema.parse((await api.put(`/orders/${id}`, data)).data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ordersKeys.all }),
+    mutationFn: async (vars: V) => orderDetailSchema.parse((await request(vars)).data),
+    onSuccess: (order: OrderDetail) => {
+      qc.setQueryData(ordersKeys.detail(order.id), order)
+      void qc.invalidateQueries({ queryKey: [...ordersKeys.all, 'filters'] })
+    },
   })
 }
+
+export function useSaveOrderItem(orderId: string) {
+  return useOrderDetailMutation(({ itemId, data }: { itemId?: string; data: OrderItemInput }) =>
+    itemId ? api.put(`/orders/${orderId}/items/${itemId}`, data) : api.post(`/orders/${orderId}/items`, data),
+  )
+}
+
+export function useDeleteOrderItem(orderId: string) {
+  return useOrderDetailMutation((itemId: string) => api.delete(`/orders/${orderId}/items/${itemId}`))
+}
+
+export function useSetOrderDiscount(orderId: string) {
+  return useOrderDetailMutation((discount: OrderDiscountInput) => api.put(`/orders/${orderId}/discount`, discount))
+}
+
+/** URL del PDF de la cotización (mismo origen: la cookie de sesión viaja sola). */
+export const quotePdfUrl = (orderId: string) => `/api/orders/${orderId}/quote.pdf`

@@ -3,10 +3,15 @@ import { createFileRoute } from '@tanstack/react-router'
 import { orderQueryOptions } from '@/features/orders/api'
 import { OrderDetailPage } from '@/features/orders/order-detail-page'
 import { requireOrdersAccess } from '@/features/orders/route-guard'
+import { workshopQueryOptions } from '@/features/workshop/api'
 
 export const Route = createFileRoute('/_app/orders/$orderId/')({
   beforeLoad: ({ context }) => requireOrdersAccess(context.user),
-  loader: ({ context, params }) => context.queryClient.ensureQueryData(orderQueryOptions(params.orderId)),
+  loader: ({ context, params }) => {
+    // Los datos del taller dan la tarifa por hora que se propone en las partidas.
+    void context.queryClient.prefetchQuery(workshopQueryOptions)
+    return context.queryClient.ensureQueryData(orderQueryOptions(params.orderId))
+  },
   component: OrderDetail,
   errorComponent: () => <p className="text-destructive">No se encontró la orden.</p>,
 })

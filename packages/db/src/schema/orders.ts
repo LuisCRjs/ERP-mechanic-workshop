@@ -1,6 +1,6 @@
-import { BELONGINGS, FUEL_LEVELS, ORDER_STATUSES } from '@erp/shared'
+import { BELONGINGS, DISCOUNT_TYPES, FUEL_LEVELS, ITEM_KINDS, LABOR_MODES, ORDER_STATUSES } from '@erp/shared'
 import { sql } from 'drizzle-orm'
-import { index, integer, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { index, integer, numeric, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { timestamps } from './_columns.ts'
 import { customers } from './customers.ts'
 import { users } from './users.ts'
@@ -43,6 +43,9 @@ export const serviceOrders = pgTable(
     belongings: text({ enum: BELONGINGS }).array().notNull().default(sql`'{}'::text[]`),
     otherBelongings: text(),
     damageNotes: text(),
+    /** Descuento global de la cotización: null = sin descuento. */
+    discountType: text({ enum: DISCOUNT_TYPES }),
+    discountValue: numeric({ precision: 12, scale: 2 }).notNull().default('0'),
     receivedById: uuid()
       .notNull()
       .references(() => users.id),
@@ -57,3 +60,32 @@ export const serviceOrders = pgTable(
 )
 
 export type ServiceOrderRow = typeof serviceOrders.$inferSelect
+
+/** Partidas de la orden: refacciones y mano de obra, con el precio del momento. */
+export const orderItems = pgTable(
+  'order_items',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workshopId: uuid()
+      .notNull()
+      .references(() => workshops.id),
+    orderId: uuid()
+      .notNull()
+      .references(() => serviceOrders.id, { onDelete: 'cascade' }),
+    /** Orden de aparición en la cotización. */
+    position: integer().notNull(),
+    kind: text({ enum: ITEM_KINDS }).notNull(),
+    /** Solo mano de obra: precio fijo o por horas. */
+    laborMode: text({ enum: LABOR_MODES }),
+    description: text().notNull(),
+    /** Piezas, veces u horas. */
+    quantity: numeric({ precision: 10, scale: 2 }).notNull(),
+    /** Precio unitario o tarifa por hora, sin IVA. */
+    unitPrice: numeric({ precision: 12, scale: 2 }).notNull(),
+    discountPercent: numeric({ precision: 5, scale: 2 }).notNull().default('0'),
+    ...timestamps,
+  },
+  (t) => [index().on(t.workshopId, t.orderId, t.position)],
+)
+
+export type OrderItemRow = typeof orderItems.$inferSelect
