@@ -5,6 +5,14 @@ import { api } from '@/lib/api'
 export const customersKeys = {
   all: ['customers'] as const,
   filters: (params: SearchCustomersInput) => [...customersKeys.all, 'filters', params] as const,
+  detail: (id: string) => [...customersKeys.all, 'detail', id] as const,
+}
+
+export function customerQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: customersKeys.detail(id),
+    queryFn: async () => customerSchema.parse((await api.get(`/customers/${id}`)).data),
+  })
 }
 
 export function customersQueryOptions(params: SearchCustomersInput) {

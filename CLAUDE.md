@@ -117,7 +117,7 @@ Monorepo pnpm, Docker Compose local (Postgres), Hono con `/health`, Vite + React
 
 ## Siguiente paso
 
-**Slice 3**: vehículos ligados a un cliente. Slices 0, 1 (login y usuarios) y 2 (clientes) cerrados en local.
+**Slice 4**: recepción, crear orden de servicio para un vehículo (estado `reception`). Slices 0, 1 (login y usuarios), 2 (clientes) y 3 (vehículos) cerrados en local.
 
 > **Decisión (2026-12-15):** el deploy a AWS se hace **al final**. Mientras tanto, cada slice se da por terminado cuando funciona en el navegador **en local** (`pnpm dev`, y el stack de producción con `docker-compose.prod.yml` en local). El Slice 0 quedó cerrado en local; el deploy de Lightsail, GHCR y respaldos a S3 queda pendiente para el final.
 

@@ -26,6 +26,7 @@ export const Route = createFileRoute('/_app')({
 const navigation: { to: string; label: string; roles?: Role[] }[] = [
   { to: '/', label: 'Inicio' },
   { to: '/customers', label: 'Clientes' },
+  { to: '/vehicles', label: 'Vehículos' },
   { to: '/users', label: 'Usuarios', roles: ['admin'] },
 ]
 
