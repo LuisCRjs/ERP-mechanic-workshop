@@ -25,6 +25,7 @@ import {
   type SearchOrdersInput,
   type UpdateOrderInput,
   type VehicleChoice,
+  type VehiclePartHistory,
 } from '@erp/shared'
 import { BusinessError, notFound } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
@@ -261,6 +262,13 @@ export function createOrdersService({ repo, customers, vehicles, audit, users, w
 
     async get(actor: SessionUser, id: string) {
       return toDetail(actor, await getRow(actor, id))
+    },
+
+    /** Lo que se le puso antes al vehículo de la orden, del más reciente al más antiguo. */
+    async vehicleHistory(actor: SessionUser, id: string): Promise<VehiclePartHistory[]> {
+      const order = await getRow(actor, id)
+      const rows = await repo.vehiclePartHistory(actor.workshopId, order.vehicleId, id)
+      return rows.sort((a, b) => b.date.getTime() - a.date.getTime()).slice(0, 20)
     },
 
     /** Historial de la orden (bitácora), del más antiguo al más reciente. */

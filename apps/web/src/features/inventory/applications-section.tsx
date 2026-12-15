@@ -1,147 +1,99 @@
 import { applicationLabel, type Part } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
-import { Pencil, Plus, X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { MakeInput, ModelInput } from '@/features/vehicles/make-model-inputs'
-import { resolveVehicleModel } from '@/features/vehicles/api'
+import { MakeModelSelect, type PickedModel, YearSelect } from '@/features/vehicles/model-picker'
 import { readApiError } from '@/lib/api'
-import { applicationsQueryOptions, useSetApplications } from './api'
+import { applicationsQueryOptions, useAddApplication, useRemoveApplication } from './api'
 
-type Row = { make: string; model: string; yearFrom: string; yearTo: string; note: string }
-const emptyRow: Row = { make: '', model: '', yearFrom: '', yearTo: '', note: '' }
-
-/** Con qué vehículos es compatible la refacción (captura manual). */
+/** "Le queda a": etiquetas de vehículos con alta por listas desplegables. */
 export function ApplicationsSection({ part, canEdit }: { part: Part; canEdit: boolean }) {
-  const { data = [], isPending } = useQuery(applicationsQueryOptions(part.id))
-  const [editing, setEditing] = useState(false)
+  const { data = [] } = useQuery(applicationsQueryOptions(part.id))
+  const remove = useRemoveApplication()
+  const [adding, setAdding] = useState(false)
 
   return (
     <section className="grid gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="font-medium">Aplicaciones</h2>
-          <p className="text-sm text-muted-foreground">Vehículos a los que le queda. Sus equivalentes también aparecen para esos vehículos.</p>
-        </div>
+      <h2 className="font-medium">Le queda a</h2>
+      <div className="flex flex-wrap items-center gap-2">
+        {data.length === 0 ? <span className="text-sm text-muted-foreground">Todavía no sabemos a qué vehículos le queda.</span> : null}
+        {data.map((a) => (
+          <span key={a.id} className="inline-flex items-center gap-1 rounded-full border bg-background py-1 pr-1 pl-3 text-sm">
+            {applicationLabel(a)}
+            {a.note ? <span className="text-muted-foreground">· {a.note}</span> : null}
+            {canEdit ? (
+              <button
+                type="button"
+                aria-label={`Quitar ${applicationLabel(a)}`}
+                className="rounded-full p-1 hover:bg-muted"
+                onClick={() => remove.mutate({ partId: part.id, id: a.id }, { onError: (e) => toast.error(readApiError(e).message) })}
+              >
+                <X className="size-3.5" aria-hidden />
+              </button>
+            ) : null}
+          </span>
+        ))}
         {canEdit ? (
-          <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
-            <Pencil aria-hidden /> Editar aplicaciones
+          <Button size="sm" variant="outline" className="rounded-full" onClick={() => setAdding(true)}>
+            <Plus aria-hidden /> Agregar vehículo
           </Button>
         ) : null}
       </div>
-      {isPending ? null : data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Sin aplicaciones capturadas.</p>
-      ) : (
-        <ul className="flex flex-wrap gap-2 text-sm">
-          {data.map((a) => (
-            <li key={a.id} className="rounded-md border bg-background px-3 py-1">
-              {applicationLabel(a)}
-              {a.note ? <span className="text-muted-foreground"> · {a.note}</span> : null}
-            </li>
-          ))}
-        </ul>
-      )}
-      {editing ? (
-        <ApplicationsDialog
-          part={part}
-          initial={data.map((a) => ({
-            make: a.makeName,
-            model: a.modelName,
-            yearFrom: a.yearFrom ? String(a.yearFrom) : '',
-            yearTo: a.yearTo ? String(a.yearTo) : '',
-            note: a.note ?? '',
-          }))}
-          onClose={() => setEditing(false)}
-        />
-      ) : null}
+      {adding ? <AddVehicleDialog partId={part.id} partName={part.name} onClose={() => setAdding(false)} /> : null}
     </section>
   )
 }
 
-function ApplicationsDialog({ part, initial, onClose }: { part: Part; initial: Row[]; onClose: () => void }) {
-  const save = useSetApplications(part.id)
-  const [rows, setRows] = useState<Row[]>(initial.length ? initial : [emptyRow])
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const [saving, setSaving] = useState(false)
-  const set = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+export function AddVehicleDialog({ partId, partName, onClose }: { partId: string; partName: string; onClose: () => void }) {
+  const add = useAddApplication()
+  const [model, setModel] = useState<PickedModel | null>(null)
+  const [from, setFrom] = useState<number | null>(null)
+  const [to, setTo] = useState<number | null>(null)
+  const [note, setNote] = useState('')
 
-  async function submit() {
-    const filled = rows.filter((r) => r.make.trim() || r.model.trim())
-    const missing = Object.fromEntries(
-      filled.flatMap((r, i) => (r.make.trim() && r.model.trim() ? [] : [[String(i), 'Escribe marca y modelo']])),
-    )
-    setErrors(missing)
-    if (Object.keys(missing).length) return
-    setSaving(true)
+  async function save() {
+    if (!model) return
+    if (from && to && from > to) return toast.error('El año final debe ser igual o posterior al inicial')
     try {
-      // Cada marca/modelo se liga al catálogo (o se da de alta) antes de guardar.
-      const models = await Promise.all(filled.map((r) => resolveVehicleModel(r.make.trim(), r.model.trim())))
-      await save.mutateAsync({
-        applications: filled.map((r, i) => ({
-          modelId: models[i]!.id,
-          yearFrom: r.yearFrom.trim() ? Number(r.yearFrom) : null,
-          yearTo: r.yearTo.trim() ? Number(r.yearTo) : null,
-          note: r.note.trim() || null,
-        })),
-      })
-      toast.success('Aplicaciones guardadas')
+      await add.mutateAsync({ partId, data: { modelId: model.modelId, yearFrom: from, yearTo: to, note: note.trim() || null } })
+      toast.success(`${partName}: le queda a ${model.makeName} ${model.modelName}`)
       onClose()
     } catch (err) {
-      const { message, fields } = readApiError(err)
-      if (fields) {
-        setErrors(Object.fromEntries(Object.entries(fields).map(([k, v]) => [k.split('.')[1] ?? k, v[0]!])))
-      } else toast.error(message)
-    } finally {
-      setSaving(false)
+      toast.error(readApiError(err).message)
     }
   }
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-3xl">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle>Aplicaciones de {part.name}</DialogTitle>
-          <DialogDescription>Años vacíos = todos. Si la marca o el modelo no existen, se dan de alta.</DialogDescription>
+          <DialogTitle>¿A qué vehículo le queda?</DialogTitle>
+          <DialogDescription>{partName}</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-2">
-          <div className="grid grid-cols-[1fr_1fr_5rem_5rem_1fr_auto] gap-2 text-xs text-muted-foreground">
-            <span>Marca</span>
-            <span>Modelo</span>
-            <span>Desde</span>
-            <span>Hasta</span>
-            <span>Nota</span>
-            <span />
+        <div className="grid gap-3">
+          <MakeModelSelect idPrefix="add-app" onChange={setModel} />
+          <div className="grid grid-cols-2 gap-2">
+            <label className="grid gap-1 text-sm">
+              Desde el año
+              <YearSelect label="Año desde" value={from} onChange={setFrom} />
+            </label>
+            <label className="grid gap-1 text-sm">
+              Hasta el año
+              <YearSelect label="Año hasta" value={to} onChange={setTo} />
+            </label>
           </div>
-          {rows.map((r, i) => (
-            <div key={i} className="grid gap-1">
-              <div className="grid grid-cols-[1fr_1fr_5rem_5rem_1fr_auto] gap-2">
-                <MakeInput id={`app-make-${i}`} aria-label="Marca" value={r.make} onChange={(e) => set(i, { make: e.target.value })} />
-                <ModelInput id={`app-model-${i}`} aria-label="Modelo" make={r.make} value={r.model} onChange={(e) => set(i, { model: e.target.value })} />
-                <Input aria-label="Año desde" inputMode="numeric" value={r.yearFrom} onChange={(e) => set(i, { yearFrom: e.target.value })} />
-                <Input aria-label="Año hasta" inputMode="numeric" value={r.yearTo} onChange={(e) => set(i, { yearTo: e.target.value })} />
-                <Input aria-label="Nota" placeholder="Motor 1.6" value={r.note} onChange={(e) => set(i, { note: e.target.value })} />
-                <Button type="button" variant="ghost" size="icon" aria-label="Quitar aplicación" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>
-                  <X aria-hidden />
-                </Button>
-              </div>
-              {errors[String(i)] ? <p className="text-sm text-destructive">{errors[String(i)]}</p> : null}
-            </div>
-          ))}
-          <div>
-            <Button type="button" variant="outline" size="sm" onClick={() => setRows((rs) => [...rs, emptyRow])}>
-              <Plus aria-hidden /> Agregar vehículo
-            </Button>
-          </div>
+          <Input aria-label="Nota" placeholder="Nota (opcional): motor 1.6, solo con A/C…" value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             Cancelar
           </Button>
-          <Button onClick={submit} disabled={saving}>
-            {saving ? 'Guardando…' : 'Guardar'}
+          <Button disabled={!model || add.isPending} onClick={save}>
+            Guardar
           </Button>
         </DialogFooter>
       </DialogContent>

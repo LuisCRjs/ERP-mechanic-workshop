@@ -129,6 +129,34 @@ export function createOrdersRepo(db: DbConn) {
       return row ?? null
     },
 
+    /**
+     * Refacciones del catálogo que se le pusieron antes al vehículo (sin
+     * órdenes canceladas ni la orden actual): la más reciente de cada una.
+     */
+    vehiclePartHistory(workshopId: string, vehicleId: string, excludeOrderId?: string) {
+      return db
+        .selectDistinctOn([orderItems.partId], {
+          partId: sql<string>`${orderItems.partId}`,
+          description: orderItems.description,
+          quantity: orderItems.quantity,
+          orderId: serviceOrders.id,
+          orderNumber: serviceOrders.number,
+          date: serviceOrders.createdAt,
+        })
+        .from(orderItems)
+        .innerJoin(serviceOrders, eq(serviceOrders.id, orderItems.orderId))
+        .where(
+          and(
+            eq(orderItems.workshopId, workshopId),
+            eq(serviceOrders.vehicleId, vehicleId),
+            sql`${orderItems.partId} is not null`,
+            sql`${serviceOrders.status} <> 'cancelled'`,
+            excludeOrderId ? sql`${serviceOrders.id} <> ${excludeOrderId}` : undefined,
+          ),
+        )
+        .orderBy(orderItems.partId, desc(serviceOrders.createdAt))
+    },
+
     listItems(workshopId: string, orderId: string) {
       return db
         .select()

@@ -264,6 +264,8 @@ export const searchPartsSchema = z.object({
   active: queryBool,
   /** Lista cuyo precio se muestra; por omisión la del taller. */
   priceListId: z.uuid().optional().catch(undefined),
+  /** Vehículo de la orden: las que le quedan salen primero, marcadas. */
+  vehicleId: z.uuid().optional().catch(undefined),
 })
 export type SearchPartsInput = z.infer<typeof searchPartsSchema>
 
@@ -300,6 +302,9 @@ export const partSummarySchema = z.object({
   lastCost: z.string().nullable(),
   /** Precio en la lista pedida (o la del taller); null si no ve precios. */
   price: z.string().nullable(),
+  category: idName.nullable(),
+  /** Solo al buscar para un vehículo: le queda (capturada o equivalente). */
+  fits: z.boolean().optional(),
 })
 export type PartSummary = z.infer<typeof partSummarySchema>
 
@@ -313,7 +318,6 @@ export type PartList = z.infer<typeof partListSchema>
 
 export const partSchema = partSummarySchema.extend({
   barcode: z.string().nullable(),
-  category: idName.nullable(),
   satProductKey: z.string().nullable(),
   satUnitKey: z.string().nullable(),
   notes: z.string().nullable(),
@@ -502,10 +506,17 @@ export function applicationLabel(a: Pick<PartApplication, 'makeName' | 'modelNam
   return `${a.makeName} ${a.modelName} ${years}`
 }
 
-export const partsForVehicleQuerySchema = z.object({
-  vehicleId: z.uuid('Vehículo inválido'),
-  priceListId: z.uuid().optional().catch(undefined),
-})
+/** Por vehículo registrado (`vehicleId`) o por modelo y año (consulta de mostrador). */
+export const partsForVehicleQuerySchema = z
+  .object({
+    vehicleId: z.uuid().optional().catch(undefined),
+    modelId: z.uuid().optional().catch(undefined),
+    year: z.coerce.number().int().min(1950).max(2100).optional().catch(undefined),
+    categoryId: z.uuid().optional().catch(undefined),
+    priceListId: z.uuid().optional().catch(undefined),
+  })
+  .refine((q) => q.vehicleId || q.modelId, { message: 'Elige un vehículo o un modelo' })
+export type PartsForVehicleQuery = z.infer<typeof partsForVehicleQuerySchema>
 
 /** Refacción sugerida para un vehículo: capturada para su modelo o equivalente de una que sí. */
 export const vehiclePartSchema = partSummarySchema.extend({
@@ -514,3 +525,43 @@ export const vehiclePartSchema = partSummarySchema.extend({
   note: z.string().nullable(),
 })
 export type VehiclePart = z.infer<typeof vehiclePartSchema>
+
+/** Ligar varias refacciones como equivalentes entre sí. */
+export const linkEquivalentsSchema = z.object({
+  partIds: z.array(z.uuid()).min(2, 'Elige al menos dos refacciones').max(50, 'Máximo 50 a la vez'),
+})
+export type LinkEquivalentsInput = z.output<typeof linkEquivalentsSchema>
+
+/** Buscar refacciones que ya tienen un número (para preguntar si son equivalentes). */
+export const byNumberQuerySchema = z.object({
+  number: z.string().trim().min(1).max(60),
+  excludeId: z.uuid().optional().catch(undefined),
+})
+
+// ── Importación (CSV desde Excel) ───────────────────────────────────────────
+
+/** Renglón de aplicaciones: la refacción por código o número de parte. */
+export const applicationImportRowSchema = z.object({
+  part: z.string().trim().min(1, 'Falta la refacción'),
+  make: z.string().trim().min(1, 'Falta la marca').max(50),
+  model: z.string().trim().min(1, 'Falta el modelo').max(50),
+  yearFrom: vehicleYearSchema,
+  yearTo: vehicleYearSchema,
+  note: optionalText(100),
+})
+export const importApplicationsSchema = z.object({ rows: applicationImportRowSchema.array().min(1).max(5000) })
+export type ImportApplicationsInput = z.output<typeof importApplicationsSchema>
+
+/** Renglón de equivalencias: dos refacciones (código o número de parte). */
+export const equivalenceImportRowSchema = z.object({
+  a: z.string().trim().min(1, 'Falta la primera refacción'),
+  b: z.string().trim().min(1, 'Falta la segunda refacción'),
+})
+export const importEquivalencesSchema = z.object({ rows: equivalenceImportRowSchema.array().min(1).max(5000) })
+export type ImportEquivalencesInput = z.output<typeof importEquivalencesSchema>
+
+export const importResultSchema = z.object({
+  imported: z.number().int(),
+  errors: z.array(z.object({ row: z.number().int(), message: z.string() })),
+})
+export type ImportResult = z.infer<typeof importResultSchema>

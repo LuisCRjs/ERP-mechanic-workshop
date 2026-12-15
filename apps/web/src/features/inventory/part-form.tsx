@@ -6,6 +6,7 @@ import {
   formatMoney,
   marginSchema,
   type Part,
+  type PartSummary,
   PART_ORIGIN_LABELS,
   PART_ORIGINS,
   PART_REFERENCE_KIND_LABELS,
@@ -28,7 +29,16 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { showServerErrors } from '@/features/orders/server-errors'
 import { readApiError } from '@/lib/api'
-import { brandsQueryOptions, categoriesQueryOptions, priceListsQueryOptions, useSaveBrand, useSaveCategory, useSavePart } from './api'
+import {
+  brandsQueryOptions,
+  categoriesQueryOptions,
+  fetchEquivalents,
+  priceListsQueryOptions,
+  useUnlinkEquivalent,
+  useSaveBrand,
+  useSaveCategory,
+  useSavePart,
+} from './api'
 
 const blank = (lists: PriceList[]): CreatePartFormValues => ({
   code: '',
@@ -126,10 +136,21 @@ function PartFormInner({
     formState: { errors, isSubmitting },
   } = form
 
+  const [askLink, setAskLink] = useState<{ saved: Part; matches: PartSummary[] } | null>(null)
+  const unlink = useUnlinkEquivalent()
+
   const onSubmit = form.handleSubmit(async ({ initialStock, ...data }) => {
     try {
       const saved = await save.mutateAsync(part ? { id: part.id, data } : { data: { ...data, initialStock } })
       toast.success(part ? 'Refacción actualizada' : `Refacción ${saved.code} dada de alta`)
+      // Si comparte un número con otras, ya quedó como su equivalente: se avisa para confirmar o deshacer.
+      if (!part) {
+        const matches = await fetchEquivalents(saved.id).catch(() => [])
+        if (matches.length) {
+          setAskLink({ saved, matches })
+          return
+        }
+      }
       onSaved(saved)
     } catch (err) {
       showServerErrors(err, form.setError)
@@ -142,6 +163,35 @@ function PartFormInner({
     'aria-invalid': !!errors[name],
     ...register(name),
   })
+
+  if (askLink) {
+    const { saved, matches } = askLink
+    return (
+      <div className="grid gap-4 rounded-lg border bg-background p-4">
+        <p className="font-medium">{saved.name} comparte número con estas refacciones y quedó como su equivalente:</p>
+        <ul className="grid gap-1 text-sm">
+          {matches.map((m) => (
+            <li key={m.id}>
+              <span className="font-medium">{[m.brand?.name, m.partNumber].filter(Boolean).join(' ')}</span> {m.name}
+            </li>
+          ))}
+        </ul>
+        <div className="flex gap-2">
+          <Button onClick={() => onSaved(saved)}>Correcto</Button>
+          <Button
+            variant="outline"
+            onClick={async () => {
+              for (const m of matches) await unlink.mutateAsync({ id: saved.id, otherId: m.id }).catch((e) => toast.error(readApiError(e).message))
+              toast.success('Ya no son equivalentes')
+              onSaved(saved)
+            }}
+          >
+            No son equivalentes
+          </Button>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <FormProvider {...form}>
@@ -466,13 +516,13 @@ function ReferencesSection() {
   } = useFormContext<CreatePartFormValues>()
   const { fields, append, remove } = useFieldArray({ control, name: 'references' })
   return (
-    <section className="grid gap-3">
-      <div>
-        <h2 className="font-medium">Números que reemplaza</h2>
-        <p className="text-sm text-muted-foreground">
-          Número original de la armadora u otras marcas. Las refacciones que comparten un número se muestran como equivalentes.
-        </p>
-      </div>
+    <details className="grid gap-3" open={fields.length > 0}>
+      <summary className="cursor-pointer font-medium">
+        Número original y otros números (opcional)
+        <span className="block text-sm font-normal text-muted-foreground">
+          El número de la armadora que viene en la caja. Las refacciones con el mismo número salen como equivalentes.
+        </span>
+      </summary>
       {fields.map((f, i) => (
         <div key={f.id} className="grid items-start gap-2 sm:grid-cols-[10rem_1fr_1fr_auto]">
           <NativeSelect aria-label="Tipo de número" {...register(`references.${i}.kind`)}>
@@ -505,6 +555,6 @@ function ReferencesSection() {
           <Plus aria-hidden /> Agregar número
         </Button>
       </div>
-    </section>
+    </details>
   )
 }

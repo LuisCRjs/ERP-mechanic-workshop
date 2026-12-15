@@ -1,5 +1,6 @@
 import {
   applicationLabel,
+  importResultSchema,
   brandSchema,
   partApplicationSchema,
   vehicleModelSchema,
@@ -475,5 +476,78 @@ describe('catálogo de vehículos y aplicaciones', () => {
     // Fuera del rango de años no aparece.
     await call('PUT', `/api/inventory/parts/${gp153}/applications`, { applications: [{ modelId: tsuruId, yearFrom: '2015', yearTo: null, note: null }] })
     expect(await json(await call('GET', `/api/inventory/parts/for-vehicle?vehicleId=${vehicleId}`), 200, vehiclePartSchema.array())).toEqual([])
+  })
+})
+
+describe('ligar de forma intuitiva', () => {
+  let versaModelId: string
+  let versaVehicleId: string
+  let balata: string
+  let balataAlt: string
+
+  beforeAll(async () => {
+    const customer = await json(
+      await call('POST', '/api/customers', { name: 'Dueño Versa', phone: '5511115555', email: null, rfc: null, address: null, notes: null }),
+      201,
+      customerSchema,
+    )
+    const v = await json(
+      await call('POST', '/api/vehicles', { customerId: customer.id, plates: 'VER001A', vin: null, make: 'Nissan', model: 'Versa', year: 2019, color: null, engine: null, notes: null }),
+      201,
+      vehicleSchema,
+    )
+    versaModelId = v.modelId
+    versaVehicleId = v.id
+    balata = await env.createPart(adminCookie, { name: 'Balata delantera', partNumber: 'BD-100', brandId: gonher, categoryId: filters })
+    balataAlt = await env.createPart(adminCookie, { name: 'Balata delantera', partNumber: 'XB-9', brandId: fram })
+  })
+
+  it('ligar equivalentes en lote y desligar', async () => {
+    expect((await call('POST', '/api/inventory/parts/equivalents', { partIds: [balata, balataAlt] })).status).toBe(204)
+    const eq = await json(await call('GET', `/api/inventory/parts/${balataAlt}/equivalents`), 200, partSummarySchema.array())
+    expect(eq.map((p) => p.partNumber)).toEqual(['BD-100'])
+    // Al dar de alta otra con el mismo número, se puede preguntar si es equivalente.
+    const same = await json(await call('GET', '/api/inventory/parts/by-number?number=bd100'), 200, partSummarySchema.array())
+    expect(same.map((p) => p.id).sort()).toEqual([balata, balataAlt].sort())
+    expect((await call('DELETE', `/api/inventory/parts/${balataAlt}/equivalents/${balata}`)).status).toBe(204)
+    expect(await json(await call('GET', `/api/inventory/parts/${balataAlt}/equivalents`), 200, partSummarySchema.array())).toEqual([])
+  })
+
+  it('aplicación suelta (desde la orden) y la búsqueda marca lo que le queda', async () => {
+    const apps = await json(
+      await call('POST', `/api/inventory/parts/${balata}/applications`, { modelId: versaModelId, yearFrom: '2015', yearTo: '2020', note: null }),
+      201,
+      partApplicationSchema.array(),
+    )
+    expect(apps).toHaveLength(1)
+    const list = await json(await call('GET', `/api/inventory/parts?q=balata&vehicleId=${versaVehicleId}`), 200, partListSchema)
+    expect(list.items.map((p) => [p.partNumber, p.fits])).toEqual([
+      ['BD-100', true],
+      ['XB-9', false],
+    ])
+    // Consulta de mostrador por modelo, año y categoría.
+    const byModel = await json(
+      await call('GET', `/api/inventory/parts/for-vehicle?modelId=${versaModelId}&year=2018&categoryId=${filters}`),
+      200,
+      vehiclePartSchema.array(),
+    )
+    expect(byModel.map((p) => p.partNumber)).toEqual(['BD-100'])
+    expect((await call('DELETE', `/api/inventory/parts/${balata}/applications/${apps[0]!.id}`)).status).toBe(200)
+  })
+
+  it('importar aplicaciones y equivalencias desde CSV', async () => {
+    const res = await json(
+      await call('POST', '/api/inventory/parts/import/applications', {
+        rows: [
+          { part: 'BD-100', make: 'nissan', model: 'versa', yearFrom: '2015', yearTo: '2020', note: '' },
+          { part: 'NO-EXISTE', make: 'Nissan', model: 'Versa', yearFrom: null, yearTo: null, note: null },
+        ],
+      }),
+      200,
+      importResultSchema,
+    )
+    expect(res).toEqual({ imported: 1, errors: [{ row: 2, message: 'No existe la refacción "NO-EXISTE"' }] })
+    const eq = await json(await call('POST', '/api/inventory/parts/import/equivalences', { rows: [{ a: 'BD-100', b: 'xb9' }] }), 200, importResultSchema)
+    expect(eq).toEqual({ imported: 1, errors: [] })
   })
 })

@@ -7,7 +7,10 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { customerQueryOptions } from '@/features/customers/api'
-import { partsForVehicleQueryOptions } from '@/features/inventory/api'
+import { fetchPart, partsForVehicleQueryOptions } from '@/features/inventory/api'
+import { vehicleQueryOptions } from '@/features/vehicles/api'
+import { YearSelect } from '@/features/vehicles/model-picker'
+import { vehiclePartsQueryOptions } from './api'
 import { PartForm } from '@/features/inventory/part-form'
 import { PartPicker } from '@/features/inventory/part-picker'
 import { servicePriceLabel } from '@/features/services/services-page'
@@ -18,12 +21,26 @@ import { workshopQueryOptions } from '@/features/workshop/api'
 const partDescription = (p: Pick<PartSummary, 'name' | 'partNumber' | 'brand'>) =>
   [p.name, p.brand?.name, p.partNumber].filter(Boolean).join(' ')
 
+/** Aplicación a guardar al agregar la partida ("le queda a este carro"). */
+export type PendingFit = { partId: string; modelId: string; yearFrom: number | null; yearTo: number | null } | null
+
 /**
  * Refacción de la partida: se elige del catálogo (obligatorio). Llena la
  * descripción y el precio de la lista del cliente; ambos se pueden ajustar.
- * Si no existe, se da de alta ahí mismo.
+ * Muestra lo que le queda al vehículo y lo que se le puso antes; si se elige
+ * una que no estaba ligada al vehículo, ofrece guardarlo.
  */
-export function CatalogPart({ customerId, vehicleId }: { customerId: string; vehicleId: string }) {
+export function CatalogPart({
+  orderId,
+  customerId,
+  vehicleId,
+  onFitChange,
+}: {
+  orderId: string
+  customerId: string
+  vehicleId: string
+  onFitChange: (fit: PendingFit) => void
+}) {
   const {
     watch,
     setValue,
@@ -31,18 +48,37 @@ export function CatalogPart({ customerId, vehicleId }: { customerId: string; veh
     formState: { errors },
   } = useFormContext<OrderItemFormValues>()
   const { data: customer } = useQuery(customerQueryOptions(customerId))
+  const { data: vehicle } = useQuery(vehicleQueryOptions(vehicleId))
   const priceListId = customer?.priceListId ?? null
-  const { data: forVehicle = [] } = useQuery({ ...partsForVehicleQueryOptions(vehicleId, priceListId), enabled: !!customer })
+  const { data: forVehicle = [] } = useQuery({ ...partsForVehicleQueryOptions({ vehicleId, priceListId: priceListId ?? undefined }), enabled: !!customer })
+  const { data: history = [] } = useQuery(vehiclePartsQueryOptions(orderId))
   const partId = watch('partId')
-  const [picked, setPicked] = useState<{ code: string; stock: string } | null>(null)
+  const [picked, setPicked] = useState<{ code: string; stock: string; fits: boolean } | null>(null)
   const [creating, setCreating] = useState<string | null>(null)
+  const [saveFit, setSaveFit] = useState(true)
+  const [years, setYears] = useState<{ from: number | null; to: number | null }>({ from: null, to: null })
+  const fitIds = new Set(forVehicle.map((p) => p.id))
 
-  function pick(p: PartSummary) {
+  // Avisa a la partida si al guardarla hay que ligar la refacción con el vehículo.
+  useEffect(() => {
+    onFitChange(partId && picked && !picked.fits && saveFit && vehicle ? { partId, modelId: vehicle.modelId, yearFrom: years.from, yearTo: years.to } : null)
+  }, [partId, picked, saveFit, vehicle, years, onFitChange])
+
+  function pick(p: PartSummary, quantity?: string) {
     setValue('partId', p.id)
     setValue('description', partDescription(p))
     if (p.price) setValue('unitPrice', p.price)
-    setPicked({ code: p.code, stock: p.stock })
+    if (quantity) setValue('quantity', quantity)
+    const fits = p.fits ?? fitIds.has(p.id)
+    setPicked({ code: p.code, stock: p.stock, fits })
+    setYears({ from: vehicle?.year ?? null, to: vehicle?.year ?? null })
     clearErrors(['partId', 'description', 'unitPrice'])
+  }
+
+  async function pickById(id: string, quantity: string) {
+    const part = await fetchPart(id)
+    const price = part.prices.find((x) => x.priceListId === priceListId)?.price ?? part.price
+    pick({ ...part, price }, quantity)
   }
 
   function created(p: Part) {
@@ -51,56 +87,84 @@ export function CatalogPart({ customerId, vehicleId }: { customerId: string; veh
     setCreating(null)
   }
 
+  const vehicleName = vehicle ? `${vehicle.make} ${vehicle.model}` : 'este vehículo'
+
   return (
     <div className="grid gap-2">
       <label htmlFor="item-part" className="text-sm font-medium">
         Refacción del catálogo
       </label>
       {partId ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background px-3 py-2 text-sm">
-          <span className="flex items-center gap-2">
-            <CheckCircle2 className="size-4 text-green-600" aria-hidden />
-            {picked ? (
-              <>
-                <span className="font-mono text-xs">{picked.code}</span>
-                <span className={Number(picked.stock) <= 0 ? 'text-destructive' : 'text-muted-foreground'}>
-                  Existencia {formatQuantity(picked.stock)}
+        <div className="grid gap-2 rounded-md border bg-background px-3 py-2 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-2">
+              <CheckCircle2 className="size-4 text-green-600" aria-hidden />
+              {picked ? (
+                <>
+                  <span className="font-mono text-xs">{picked.code}</span>
+                  <span className={Number(picked.stock) <= 0 ? 'text-destructive' : 'text-muted-foreground'}>
+                    Existencia {formatQuantity(picked.stock)}
+                  </span>
+                  {picked.fits ? <span className="text-green-700">✓ Le queda a {vehicleName}</span> : null}
+                </>
+              ) : (
+                'Elegida del catálogo'
+              )}
+            </span>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setValue('partId', null)}>
+              Cambiar
+            </Button>
+          </div>
+          {picked && !picked.fits && vehicle ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/50 px-2 py-1.5">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={saveFit} onChange={(e) => setSaveFit(e.target.checked)} />
+                Guardar que le queda al <span className="font-medium">{vehicleName}</span>
+              </label>
+              {saveFit ? (
+                <span className="flex items-center gap-1">
+                  años
+                  <YearSelect label="Año desde" value={years.from} onChange={(y) => setYears((v) => ({ ...v, from: y }))} />
+                  a
+                  <YearSelect label="Año hasta" value={years.to} onChange={(y) => setYears((v) => ({ ...v, to: y }))} />
                 </span>
-              </>
-            ) : (
-              'Elegida del catálogo'
-            )}
-          </span>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setValue('partId', null)}>
-            Cambiar
-          </Button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
+      ) : !customer ? (
+        <p className="text-sm text-muted-foreground">Cargando…</p>
       ) : (
-        <PartPicker
-          id="item-part"
-          autoFocus
-          priceListId={priceListId}
-          invalid={!!errors.partId}
-          onPick={pick}
-          footer={(q) => (
-            <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted" onClick={() => setCreating(q)}>
-              <Plus className="size-4" aria-hidden /> Nueva refacción “{q}”
-            </button>
-          )}
-        />
-      )}
-      {!partId && forVehicle.length ? (
-        <div className="grid gap-1">
-          <span className="text-xs text-muted-foreground">Para este vehículo</span>
-          <ul className="flex flex-wrap gap-2" aria-label="Refacciones para este vehículo">
-            {forVehicle.slice(0, 12).map((p) => (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  onClick={() => pick(p)}
-                  className="rounded-md border bg-background px-3 py-1.5 text-left text-sm hover:bg-muted"
-                  title={p.fit === 'equivalent' ? 'Equivalente' : (p.note ?? undefined)}
-                >
+        <>
+          <PartPicker
+            id="item-part"
+            autoFocus
+            priceListId={priceListId}
+            vehicleId={vehicleId}
+            invalid={!!errors.partId}
+            onPick={(p) => pick(p)}
+            footer={(q) => (
+              <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted" onClick={() => setCreating(q)}>
+                <Plus className="size-4" aria-hidden /> Nueva refacción “{q}”
+              </button>
+            )}
+          />
+          {history.length ? (
+            <SuggestionRow title={`Se le puso antes a este ${vehicleName}`}>
+              {history.slice(0, 8).map((h) => (
+                <Chip key={h.partId} onClick={() => pickById(h.partId, h.quantity)} title={`OS-${String(h.orderNumber).padStart(6, '0')}`}>
+                  <span className="font-medium">{h.description}</span>{' '}
+                  <span className="text-muted-foreground">
+                    × {formatQuantity(h.quantity)} · {dateShort.format(h.date)}
+                  </span>
+                </Chip>
+              ))}
+            </SuggestionRow>
+          ) : null}
+          {forVehicle.length ? (
+            <SuggestionRow title={`Le quedan al ${vehicleName}${vehicle?.year ? ` ${vehicle.year}` : ''}`}>
+              {forVehicle.slice(0, 12).map((p) => (
+                <Chip key={p.id} onClick={() => pick({ ...p, fits: true })} title={p.fit === 'equivalent' ? 'Equivalente' : (p.note ?? undefined)}>
                   <span className="font-medium">{[p.brand?.name, p.partNumber].filter(Boolean).join(' ') || p.name}</span>{' '}
                   <span className="text-muted-foreground">
                     {p.name}
@@ -110,12 +174,12 @@ export function CatalogPart({ customerId, vehicleId }: { customerId: string; veh
                   <span className={`ml-1 text-xs ${Number(p.stock) <= 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
                     ({formatQuantity(p.stock)})
                   </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+                </Chip>
+              ))}
+            </SuggestionRow>
+          ) : null}
+        </>
+      )}
       {errors.partId ? <p className="text-sm text-destructive">{errors.partId.message}</p> : null}
 
       <Dialog open={creating !== null} onOpenChange={(o) => !o && setCreating(null)}>
@@ -128,6 +192,25 @@ export function CatalogPart({ customerId, vehicleId }: { customerId: string; veh
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+const dateShort = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium' })
+
+function SuggestionRow({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="grid gap-1">
+      <span className="text-xs text-muted-foreground">{title}</span>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </div>
+  )
+}
+
+function Chip({ onClick, title, children }: { onClick: () => void; title?: string; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} title={title} className="rounded-md border bg-background px-3 py-1.5 text-left text-sm hover:bg-muted">
+      {children}
+    </button>
   )
 }
 

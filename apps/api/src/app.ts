@@ -69,6 +69,7 @@ export function createApp({ db, auth, version, logRequests }: AppDeps) {
     vehicles: {
       vehicle: (actor, id) => vehicles.get(actor, id),
       models: (actor, ids) => vehicles.listModels(actor, { ids }),
+      resolveModel: async (actor, make, model) => (await vehicles.resolveModel(actor, { make, model })).model,
     },
     inTransaction: (fn) => db.transaction((tx) => fn(inventoryUnit(tx, users))),
   })

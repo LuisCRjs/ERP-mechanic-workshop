@@ -217,3 +217,14 @@ export function parseOrderNumber(text: string): number | null {
   const m = /^(?:#|os-?)?0*(\d{1,9})$/i.exec(text.trim())
   return m ? Number(m[1]) : null
 }
+
+/** Refacción que se le puso antes a un vehículo (historial por placas). */
+export const vehiclePartHistorySchema = z.object({
+  partId: z.uuid(),
+  description: z.string(),
+  quantity: z.string(),
+  orderId: z.uuid(),
+  orderNumber: z.number().int(),
+  date: z.coerce.date(),
+})
+export type VehiclePartHistory = z.infer<typeof vehiclePartHistorySchema>
