@@ -1,4 +1,4 @@
-import { type SearchVehiclesInput, type VehicleInput, vehicleListSchema, vehicleSchema } from '@erp/shared'
+import { type SearchVehiclesInput, type VehicleInput, vehicleListSchema, vehicleMakeSchema, vehicleModelSchema, vehicleSchema } from '@erp/shared'
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 
@@ -29,4 +29,23 @@ export function vehicleQueryOptions(id: string) {
     queryKey: [...vehiclesKeys.all, 'detail', id] as const,
     queryFn: async () => vehicleSchema.parse((await api.get(`/vehicles/${id}`)).data),
   })
+}
+
+export const vehicleMakesQueryOptions = queryOptions({
+  queryKey: [...vehiclesKeys.all, 'makes'],
+  queryFn: async () => vehicleMakeSchema.array().parse((await api.get('/vehicles/makes')).data),
+})
+
+export function vehicleModelsQueryOptions(makeId: string | undefined) {
+  return queryOptions({
+    queryKey: [...vehiclesKeys.all, 'models', makeId ?? null],
+    queryFn: async () => vehicleModelSchema.array().parse((await api.get('/vehicles/models', { params: { makeId } })).data),
+    enabled: !!makeId,
+  })
+}
+
+/** Liga marca y modelo escritos al catálogo (o los da de alta) y devuelve el modelo. */
+export async function resolveVehicleModel(make: string, model: string) {
+  const { data } = await api.post('/vehicles/models', { make, model })
+  return vehicleModelSchema.parse(data.model)
 }

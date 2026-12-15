@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { optional, optionalText } from './fields.ts'
 import { costSchema, marginSchema, moneySchema, stockQuantitySchema } from './money.ts'
 import type { Role } from './users.ts'
+import { vehicleYearSchema } from './vehicles.ts'
 
 /*
  * Refacciones e inventario (slice 7a). Valores guardados en inglés; etiquetas
@@ -453,3 +454,63 @@ export const receiptSchema = receiptSummarySchema.extend({
   updatedAt: z.coerce.date(),
 })
 export type Receipt = z.infer<typeof receiptSchema>
+
+// ── Aplicaciones (con qué vehículos es compatible) ──────────────────────────
+
+export const partApplicationInputSchema = z
+  .object({
+    modelId: z.uuid('Elige el modelo'),
+    yearFrom: vehicleYearSchema,
+    yearTo: vehicleYearSchema,
+    note: optionalText(100),
+  })
+  .refine((a) => a.yearFrom === null || a.yearTo === null || a.yearFrom <= a.yearTo, {
+    path: ['yearTo'],
+    message: 'El año final debe ser igual o posterior al inicial',
+  })
+export type PartApplicationInput = z.output<typeof partApplicationInputSchema>
+
+export const partApplicationsInputSchema = z.object({
+  applications: partApplicationInputSchema.array().max(200, 'Máximo 200 aplicaciones'),
+})
+export type PartApplicationsFormValues = z.input<typeof partApplicationsInputSchema>
+export type PartApplicationsInput = z.output<typeof partApplicationsInputSchema>
+
+export const partApplicationSchema = z.object({
+  id: z.uuid(),
+  modelId: z.uuid(),
+  makeName: z.string(),
+  modelName: z.string(),
+  yearFrom: z.number().int().nullable(),
+  yearTo: z.number().int().nullable(),
+  note: z.string().nullable(),
+})
+export type PartApplication = z.infer<typeof partApplicationSchema>
+
+/** "Nissan Tsuru 1992–2017", "Nissan Tsuru 2010 en adelante", "Nissan Tsuru (todos)". */
+export function applicationLabel(a: Pick<PartApplication, 'makeName' | 'modelName' | 'yearFrom' | 'yearTo'>) {
+  const years =
+    a.yearFrom && a.yearTo
+      ? a.yearFrom === a.yearTo
+        ? String(a.yearFrom)
+        : `${a.yearFrom}–${a.yearTo}`
+      : a.yearFrom
+        ? `${a.yearFrom} en adelante`
+        : a.yearTo
+          ? `hasta ${a.yearTo}`
+          : '(todos los años)'
+  return `${a.makeName} ${a.modelName} ${years}`
+}
+
+export const partsForVehicleQuerySchema = z.object({
+  vehicleId: z.uuid('Vehículo inválido'),
+  priceListId: z.uuid().optional().catch(undefined),
+})
+
+/** Refacción sugerida para un vehículo: capturada para su modelo o equivalente de una que sí. */
+export const vehiclePartSchema = partSummarySchema.extend({
+  fit: z.enum(['application', 'equivalent']),
+  /** Nota de la aplicación ("motor 1.6"). */
+  note: z.string().nullable(),
+})
+export type VehiclePart = z.infer<typeof vehiclePartSchema>

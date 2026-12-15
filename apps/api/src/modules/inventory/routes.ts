@@ -5,6 +5,8 @@ import {
   categoryInputSchema,
   createPartSchema,
   pageSchema,
+  partApplicationsInputSchema,
+  partsForVehicleQuerySchema,
   partInputSchema,
   priceListInputSchema,
   receiptInputSchema,
@@ -61,7 +63,17 @@ export function inventoryRoutes(service: InventoryService) {
     .get('/', validate('query', searchPartsSchema), async (c) =>
       c.json(await service.searchParts(c.var.user, c.req.valid('query'))),
     )
+    .get('/for-vehicle', validate('query', partsForVehicleQuerySchema), async (c) => {
+      const { vehicleId, priceListId } = c.req.valid('query')
+      return c.json(await service.forVehicle(c.var.user, vehicleId, priceListId))
+    })
     .get('/:id', validate('param', idParam), async (c) => c.json(await service.getPart(c.var.user, c.req.valid('param').id)))
+    .get('/:id/applications', validate('param', idParam), async (c) =>
+      c.json(await service.listApplications(c.var.user, c.req.valid('param').id)),
+    )
+    .put('/:id/applications', counter, validate('param', idParam), validate('json', partApplicationsInputSchema), async (c) =>
+      c.json(await service.setApplications(c.var.user, c.req.valid('param').id, c.req.valid('json'))),
+    )
     .get('/:id/equivalents', validate('param', idParam), validate('query', priceListQuery), async (c) =>
       c.json(await service.equivalents(c.var.user, c.req.valid('param').id, c.req.valid('query').priceListId)),
     )

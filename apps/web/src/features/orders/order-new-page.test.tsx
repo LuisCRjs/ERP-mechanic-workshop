@@ -23,6 +23,8 @@ const versa = {
   id: '00000000-0000-4000-8000-000000000123',
   customerId: ana.id,
   customer: ana,
+  makeId: '00000000-0000-4000-8000-0000000000f8',
+  modelId: '00000000-0000-4000-8000-0000000000f9',
   plates: 'ABC123D',
   vin: null,
   make: 'Nissan',

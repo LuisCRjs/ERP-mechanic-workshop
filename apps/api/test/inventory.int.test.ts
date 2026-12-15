@@ -1,5 +1,9 @@
 import {
+  applicationLabel,
   brandSchema,
+  partApplicationSchema,
+  vehicleModelSchema,
+  vehiclePartSchema,
   categorySchema,
   customerSchema,
   orderDetailSchema,
@@ -426,5 +430,50 @@ describe('partidas ligadas al catálogo', () => {
       customerSchema,
     )
     expect(ok.priceListId).toBe(mayoreo!.id)
+  })
+})
+
+describe('catálogo de vehículos y aplicaciones', () => {
+  let tsuruId: string
+  let vehicleId: string
+
+  it('el vehículo se liga a marca y modelo del catálogo sin importar mayúsculas', async () => {
+    const customer = await json(
+      await call('POST', '/api/customers', { name: 'Dueño Tsuru', phone: '5511114444', email: null, rfc: null, address: null, notes: null }),
+      201,
+      customerSchema,
+    )
+    const base = { customerId: customer.id, vin: null, year: 2012, color: null, engine: null, notes: null }
+    const a = await json(await call('POST', '/api/vehicles', { ...base, plates: 'TSU001A', make: 'nissan', model: 'TSURU' }), 201, vehicleSchema)
+    const b = await json(await call('POST', '/api/vehicles', { ...base, plates: 'TSU002A', make: 'Nissan', model: 'Tsuru' }), 201, vehicleSchema)
+    expect(b.modelId).toBe(a.modelId)
+    // Ambos usan el nombre guardado en el catálogo, aunque se escribió distinto.
+    expect([b.make, b.model]).toEqual([a.make, a.model])
+    expect(a.make.toLowerCase()).toBe('nissan')
+    tsuruId = a.modelId
+    vehicleId = b.id
+    const models = await json(await call('GET', `/api/vehicles/models?makeId=${a.makeId}`), 200, vehicleModelSchema.array())
+    expect(models.map((m) => m.name)).toContain(a.model)
+  })
+
+  it('aplicaciones por rango de años; el carro ve las capturadas y sus equivalentes', async () => {
+    const res = await call('PUT', `/api/inventory/parts/${gp153}/applications`, {
+      applications: [{ modelId: tsuruId, yearFrom: '1992', yearTo: '2017', note: 'Motor 1.6' }],
+    })
+    const apps = await json(res, 200, partApplicationSchema.array())
+    expect(apps.map(applicationLabel)).toEqual(['Nissan Tsuru 1992–2017'])
+
+    const bad = await call('PUT', `/api/inventory/parts/${gp153}/applications`, {
+      applications: [{ modelId: tsuruId, yearFrom: '2017', yearTo: '1992', note: null }],
+    })
+    expect(bad.status).toBe(400)
+
+    const parts = await json(await call('GET', `/api/inventory/parts/for-vehicle?vehicleId=${vehicleId}`), 200, vehiclePartSchema.array())
+    expect(parts[0]).toMatchObject({ partNumber: 'GP-153', fit: 'application', note: 'Motor 1.6' })
+    expect(parts.filter((p) => p.fit === 'equivalent').map((p) => p.partNumber).sort()).toEqual(['15208-65F0E', 'PH-2870'])
+
+    // Fuera del rango de años no aparece.
+    await call('PUT', `/api/inventory/parts/${gp153}/applications`, { applications: [{ modelId: tsuruId, yearFrom: '2015', yearTo: null, note: null }] })
+    expect(await json(await call('GET', `/api/inventory/parts/for-vehicle?vehicleId=${vehicleId}`), 200, vehiclePartSchema.array())).toEqual([])
   })
 })

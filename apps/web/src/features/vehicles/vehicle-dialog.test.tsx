@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AxiosError, AxiosHeaders } from 'axios'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { VehicleDialog } from './vehicle-dialog'
 
 const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }))
@@ -9,6 +9,11 @@ vi.mock('@/lib/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api')>()),
   api: http,
 }))
+
+beforeEach(() => {
+  // Catálogo de marcas y modelos (sugerencias): vacío en estas pruebas.
+  http.get.mockImplementation(async (url: string) => (url.startsWith('/vehicles/m') ? { data: [] } : { data: undefined }))
+})
 
 afterEach(() => {
   cleanup()
@@ -24,6 +29,8 @@ const saved = {
   id: '00000000-0000-4000-8000-000000000123',
   customerId: ana.id,
   customer: ana,
+  makeId: '00000000-0000-4000-8000-0000000000f8',
+  modelId: '00000000-0000-4000-8000-0000000000f9',
   plates: 'ABC123D',
   vin: null,
   make: 'Nissan',
@@ -94,7 +101,7 @@ describe('VehicleDialog', () => {
   })
 
   it('al editar se puede reasignar a otro cliente', async () => {
-    http.get.mockResolvedValue({ data: {
+    http.get.mockImplementation(async (url: string) => url.startsWith('/vehicles/m') ? { data: [] } : { data: {
         items: [{ ...beto, email: null, rfc: null, address: null, notes: null, priceListId: null, createdAt: saved.createdAt, updatedAt: saved.updatedAt }],
         total: 1,
         page: 1,

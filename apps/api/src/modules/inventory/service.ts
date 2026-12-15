@@ -1,6 +1,10 @@
 import type { PartRow, PriceListRow } from '@erp/db'
 import {
   type AdjustmentInput,
+  applicationLabel,
+  type PartApplication,
+  type PartApplicationsInput,
+  type VehiclePart,
   type Brand,
   type BrandInput,
   canManageInventory,
@@ -44,8 +48,15 @@ export const RECEIPT_AUDIT_ENTITY = 'stock_receipt'
 /** Servicios ligados a una misma conexión: el cambio y su bitácora se guardan juntos. */
 export type InventoryUnit = { repo: InventoryRepo; audit: AuditService }
 
+/** Catálogo de vehículos (módulo `vehicles`), para las aplicaciones. */
+export type VehicleCatalog = {
+  vehicle: (actor: SessionUser, id: string) => Promise<{ modelId: string; year: number | null }>
+  models: (actor: SessionUser, ids: string[]) => Promise<{ id: string; makeName: string; name: string }[]>
+}
+
 type Deps = InventoryUnit & {
   users: Pick<UsersService, 'getNames'>
+  vehicles: VehicleCatalog
   inTransaction: <T>(fn: (unit: InventoryUnit) => Promise<T>) => Promise<T>
 }
 
@@ -128,7 +139,7 @@ function normalizeReferences(refs: PartInput['references']) {
     .filter((r) => (seen.has(r.numberKey) ? false : (seen.add(r.numberKey), true)))
 }
 
-export function createInventoryService({ repo, audit, users, inTransaction }: Deps) {
+export function createInventoryService({ repo, audit, users, vehicles, inTransaction }: Deps) {
   async function defaultPriceList(workshopId: string) {
     const lists = await repo.listPriceLists(workshopId)
     return lists.find((l) => l.isDefault) ?? lists[0]!
@@ -217,6 +228,23 @@ export function createInventoryService({ repo, audit, users, inTransaction }: De
 
   async function getPart(actor: SessionUser, id: string) {
     return toPart(actor, await getPartRow(actor, id))
+  }
+
+  async function listApplications(actor: SessionUser, id: string): Promise<PartApplication[]> {
+    await getPartRow(actor, id)
+    const rows = await repo.listApplications(actor.workshopId, id)
+    const models = new Map((await vehicles.models(actor, [...new Set(rows.map((r) => r.modelId))])).map((m) => [m.id, m]))
+    return rows
+      .map((r) => ({
+        id: r.id,
+        modelId: r.modelId,
+        makeName: models.get(r.modelId)?.makeName ?? '',
+        modelName: models.get(r.modelId)?.name ?? '',
+        yearFrom: r.yearFrom,
+        yearTo: r.yearTo,
+        note: r.note,
+      }))
+      .sort((a, b) => applicationLabel(a).localeCompare(applicationLabel(b), 'es'))
   }
 
   async function namesOf(actor: SessionUser, ids: (string | null)[]) {
@@ -502,6 +530,56 @@ export function createInventoryService({ repo, audit, users, inTransaction }: De
         createdAt: m.createdAt,
       }))
       return { items: result, total, page, perPage }
+    },
+
+    // ── Aplicaciones ────────────────────────────────────────────────────────
+
+    listApplications,
+
+    /** Reemplaza las aplicaciones capturadas de la refacción. Los modelos deben existir. */
+    async setApplications(actor: SessionUser, id: string, { applications }: PartApplicationsInput) {
+      const found = new Set((await vehicles.models(actor, [...new Set(applications.map((a) => a.modelId))])).map((m) => m.id))
+      applications.forEach((a, i) => {
+        if (!found.has(a.modelId)) throw fieldError(`applications.${i}.modelId`, 'Modelo no encontrado')
+      })
+      await inTransaction(async (unit) => {
+        await getPartRow(actor, id, unit)
+        await unit.repo.replaceApplications(actor.workshopId, id, applications)
+        await unit.audit.record(actor, {
+          entityType: PART_AUDIT_ENTITY,
+          entityId: id,
+          action: 'applications_updated',
+          data: { count: applications.length },
+        })
+      })
+      return listApplications(actor, id)
+    },
+
+    /**
+     * Refacciones para un vehículo: las capturadas para su modelo y año, y
+     * después sus equivalentes (que nadie capturó, pero comparten número).
+     */
+    async forVehicle(actor: SessionUser, vehicleId: string, priceListId?: string): Promise<VehiclePart[]> {
+      const vehicle = await vehicles.vehicle(actor, vehicleId)
+      const listId = priceListId ?? (await defaultPriceList(actor.workshopId)).id
+      const apps = await repo.applicationsFor(actor.workshopId, vehicle.modelId, vehicle.year)
+      const notes = new Map(apps.map((a) => [a.partId, a.note]))
+      const show = canSeePrices(actor.role)
+      const direct = (await repo.getPartSummaries(actor.workshopId, [...notes.keys()], listId)).filter((r) => r.part.active)
+      const seen = new Set(direct.map((r) => r.part.id))
+      const equivalents: PartSummaryRow[] = []
+      for (const r of direct) {
+        for (const e of await repo.equivalents(actor.workshopId, r.part.id, listId)) {
+          if (!seen.has(e.part.id) && e.part.active) {
+            seen.add(e.part.id)
+            equivalents.push(e)
+          }
+        }
+      }
+      return [
+        ...direct.map((r) => ({ ...toSummary(r, show), fit: 'application' as const, note: notes.get(r.part.id) ?? null })),
+        ...equivalents.map((r) => ({ ...toSummary(r, show), fit: 'equivalent' as const, note: null })),
+      ]
     },
 
     // ── Entradas ──────────────────────────────────────────────────────────────

@@ -24,6 +24,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import { timestamps } from './_columns.ts'
 import { users } from './users.ts'
+import { vehicleModels } from './vehicles.ts'
 import { workshops } from './workshops.ts'
 
 /*
@@ -365,3 +366,35 @@ export const stockBalances = pgTable(
 )
 
 export type StockBalanceRow = typeof stockBalances.$inferSelect
+
+/**
+ * Aplicaciones capturadas a mano: la refacción le queda a ese modelo en ese
+ * rango de años (vacío = todos). Las que salen del uso llegarán en el slice 8.
+ */
+export const partApplications = pgTable(
+  'part_applications',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workshopId: uuid()
+      .notNull()
+      .references(() => workshops.id),
+    partId: uuid()
+      .notNull()
+      .references(() => parts.id, { onDelete: 'cascade' }),
+    modelId: uuid()
+      .notNull()
+      .references(() => vehicleModels.id),
+    yearFrom: integer(),
+    yearTo: integer(),
+    /** "Motor 1.6", "solo con A/C". */
+    note: text(),
+    ...timestamps,
+  },
+  (t) => [
+    index().on(t.partId),
+    index().on(t.workshopId, t.modelId),
+    check('part_applications_years', sql`${t.yearFrom} is null or ${t.yearTo} is null or ${t.yearFrom} <= ${t.yearTo}`),
+  ],
+)
+
+export type PartApplicationRow = typeof partApplications.$inferSelect

@@ -1,4 +1,4 @@
-import { formatQuantity, type OrderItemFormValues, type Part, type PartSummary, type Service } from '@erp/shared'
+import { formatMoney, formatQuantity, type OrderItemFormValues, type Part, type PartSummary, type Service } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Plus, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { customerQueryOptions } from '@/features/customers/api'
+import { partsForVehicleQueryOptions } from '@/features/inventory/api'
 import { PartForm } from '@/features/inventory/part-form'
 import { PartPicker } from '@/features/inventory/part-picker'
 import { servicePriceLabel } from '@/features/services/services-page'
@@ -22,7 +23,7 @@ const partDescription = (p: Pick<PartSummary, 'name' | 'partNumber' | 'brand'>) 
  * descripción y el precio de la lista del cliente; ambos se pueden ajustar.
  * Si no existe, se da de alta ahí mismo.
  */
-export function CatalogPart({ customerId }: { customerId: string }) {
+export function CatalogPart({ customerId, vehicleId }: { customerId: string; vehicleId: string }) {
   const {
     watch,
     setValue,
@@ -31,6 +32,7 @@ export function CatalogPart({ customerId }: { customerId: string }) {
   } = useFormContext<OrderItemFormValues>()
   const { data: customer } = useQuery(customerQueryOptions(customerId))
   const priceListId = customer?.priceListId ?? null
+  const { data: forVehicle = [] } = useQuery({ ...partsForVehicleQueryOptions(vehicleId, priceListId), enabled: !!customer })
   const partId = watch('partId')
   const [picked, setPicked] = useState<{ code: string; stock: string } | null>(null)
   const [creating, setCreating] = useState<string | null>(null)
@@ -87,6 +89,33 @@ export function CatalogPart({ customerId }: { customerId: string }) {
           )}
         />
       )}
+      {!partId && forVehicle.length ? (
+        <div className="grid gap-1">
+          <span className="text-xs text-muted-foreground">Para este vehículo</span>
+          <ul className="flex flex-wrap gap-2" aria-label="Refacciones para este vehículo">
+            {forVehicle.slice(0, 12).map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  onClick={() => pick(p)}
+                  className="rounded-md border bg-background px-3 py-1.5 text-left text-sm hover:bg-muted"
+                  title={p.fit === 'equivalent' ? 'Equivalente' : (p.note ?? undefined)}
+                >
+                  <span className="font-medium">{[p.brand?.name, p.partNumber].filter(Boolean).join(' ') || p.name}</span>{' '}
+                  <span className="text-muted-foreground">
+                    {p.name}
+                    {p.fit === 'equivalent' ? ' · equivalente' : p.note ? ` · ${p.note}` : ''}
+                  </span>{' '}
+                  {p.price ? <span className="tabular-nums">{formatMoney(p.price)}</span> : null}
+                  <span className={`ml-1 text-xs ${Number(p.stock) <= 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
+                    ({formatQuantity(p.stock)})
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {errors.partId ? <p className="text-sm text-destructive">{errors.partId.message}</p> : null}
 
       <Dialog open={creating !== null} onOpenChange={(o) => !o && setCreating(null)}>

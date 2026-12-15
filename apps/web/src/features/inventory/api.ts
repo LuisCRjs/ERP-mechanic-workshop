@@ -5,6 +5,8 @@ import {
   type CategoryInput,
   categorySchema,
   type CreatePartInput,
+  type PartApplicationsInput,
+  partApplicationSchema,
   type PartInput,
   partListSchema,
   partSchema,
@@ -17,6 +19,7 @@ import {
   type SearchPartsInput,
   type SearchReceiptsInput,
   stockMovementListSchema,
+  vehiclePartSchema,
 } from '@erp/shared'
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
@@ -143,3 +146,26 @@ export const useCancelReceipt = () =>
   useInventoryMutation(async ({ id, reason }: { id: string; reason: string }) =>
     receiptSchema.parse((await api.post(`/inventory/receipts/${id}/cancel`, { reason })).data),
   )
+
+export function applicationsQueryOptions(partId: string) {
+  return queryOptions({
+    queryKey: [...inventoryKeys.parts, 'applications', partId],
+    queryFn: async () => partApplicationSchema.array().parse((await api.get(`/inventory/parts/${partId}/applications`)).data),
+  })
+}
+
+export const useSetApplications = (partId: string) =>
+  useInventoryMutation(async (data: PartApplicationsInput) =>
+    partApplicationSchema.array().parse((await api.put(`/inventory/parts/${partId}/applications`, data)).data),
+  )
+
+/** Refacciones para un vehículo: capturadas para su modelo y año, y sus equivalentes. */
+export function partsForVehicleQueryOptions(vehicleId: string, priceListId?: string | null) {
+  return queryOptions({
+    queryKey: [...inventoryKeys.parts, 'for-vehicle', vehicleId, priceListId ?? null],
+    queryFn: async () =>
+      vehiclePartSchema
+        .array()
+        .parse((await api.get('/inventory/parts/for-vehicle', { params: { vehicleId, priceListId: priceListId ?? undefined } })).data),
+  })
+}

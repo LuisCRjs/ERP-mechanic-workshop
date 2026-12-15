@@ -11,6 +11,7 @@ import {
   locations,
   ne,
   or,
+  partApplications,
   partCategories,
   partPrices,
   partReferences,
@@ -416,6 +417,42 @@ export function createInventoryRepo(db: DbConn) {
           )))`,
         })
         .where(and(eq(parts.workshopId, workshopId), target))
+    },
+
+    // ── Aplicaciones ─────────────────────────────────────────────────────────
+
+    listApplications(workshopId: string, partId: string) {
+      return db
+        .select()
+        .from(partApplications)
+        .where(and(eq(partApplications.workshopId, workshopId), eq(partApplications.partId, partId)))
+        .orderBy(asc(partApplications.createdAt))
+    },
+
+    async replaceApplications(
+      workshopId: string,
+      partId: string,
+      apps: { modelId: string; yearFrom: number | null; yearTo: number | null; note: string | null }[],
+    ) {
+      await db.delete(partApplications).where(and(eq(partApplications.workshopId, workshopId), eq(partApplications.partId, partId)))
+      if (apps.length > 0) await db.insert(partApplications).values(apps.map((a) => ({ ...a, workshopId, partId })))
+    },
+
+    /** Refacciones capturadas para el modelo cuyo rango de años incluye `year` (sin año: todas las del modelo). */
+    applicationsFor(workshopId: string, modelId: string, year: number | null) {
+      return db
+        .select({ partId: partApplications.partId, note: partApplications.note })
+        .from(partApplications)
+        .where(
+          and(
+            eq(partApplications.workshopId, workshopId),
+            eq(partApplications.modelId, modelId),
+            year === null
+              ? undefined
+              : sql`(${partApplications.yearFrom} is null or ${partApplications.yearFrom} <= ${year})
+                and (${partApplications.yearTo} is null or ${partApplications.yearTo} >= ${year})`,
+          ),
+        )
     },
 
     // ── Existencias ───────────────────────────────────────────────────────────

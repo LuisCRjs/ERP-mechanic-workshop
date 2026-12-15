@@ -1,4 +1,4 @@
-import { and, asc, count, type DbConn, eq, inArray, like, or, spanishOrder, sql, vehicles } from '@erp/db'
+import { and, asc, count, type DbConn, eq, inArray, like, or, spanishOrder, sql, vehicleMakes, vehicleModels, vehicles } from '@erp/db'
 import type { VehicleInput } from '@erp/shared'
 
 /** Escapa los comodines de LIKE para buscar el texto tal cual. */
@@ -76,7 +76,52 @@ export function createVehiclesRepo(db: DbConn) {
       return rows.map((r) => r.id)
     },
 
-    async create(workshopId: string, data: VehicleInput) {
+    // ── Catálogo de marcas y modelos ─────────────────────────────────────────
+
+    /** Marca por nombre (sin importar mayúsculas); si no existe, se da de alta. */
+    async findOrCreateMake(workshopId: string, name: string) {
+      await db.insert(vehicleMakes).values({ workshopId, name }).onConflictDoNothing()
+      const [row] = await db
+        .select()
+        .from(vehicleMakes)
+        .where(and(eq(vehicleMakes.workshopId, workshopId), sql`lower(${vehicleMakes.name}) = lower(${name})`))
+      return row!
+    },
+
+    async findOrCreateModel(workshopId: string, makeId: string, name: string) {
+      await db.insert(vehicleModels).values({ workshopId, makeId, name }).onConflictDoNothing()
+      const [row] = await db
+        .select()
+        .from(vehicleModels)
+        .where(and(eq(vehicleModels.makeId, makeId), sql`lower(${vehicleModels.name}) = lower(${name})`))
+      return row!
+    },
+
+    listMakes(workshopId: string) {
+      return db
+        .select({ id: vehicleMakes.id, name: vehicleMakes.name })
+        .from(vehicleMakes)
+        .where(eq(vehicleMakes.workshopId, workshopId))
+        .orderBy(asc(spanishOrder(vehicleMakes.name)))
+    },
+
+    /** Modelos de una marca, o los indicados por id; con el nombre de su marca. */
+    listModels(workshopId: string, opts: { makeId?: string; ids?: string[] }) {
+      return db
+        .select({ id: vehicleModels.id, makeId: vehicleModels.makeId, makeName: vehicleMakes.name, name: vehicleModels.name })
+        .from(vehicleModels)
+        .innerJoin(vehicleMakes, eq(vehicleMakes.id, vehicleModels.makeId))
+        .where(
+          and(
+            eq(vehicleModels.workshopId, workshopId),
+            opts.makeId ? eq(vehicleModels.makeId, opts.makeId) : undefined,
+            opts.ids ? inArray(vehicleModels.id, opts.ids.length ? opts.ids : ['00000000-0000-0000-0000-000000000000']) : undefined,
+          ),
+        )
+        .orderBy(asc(spanishOrder(vehicleMakes.name)), asc(spanishOrder(vehicleModels.name)))
+    },
+
+    async create(workshopId: string, data: VehicleInput & { makeId: string; modelId: string }) {
       const [row] = await db
         .insert(vehicles)
         .values({ ...data, workshopId })
@@ -84,7 +129,7 @@ export function createVehiclesRepo(db: DbConn) {
       return row!
     },
 
-    async update(workshopId: string, id: string, data: VehicleInput) {
+    async update(workshopId: string, id: string, data: VehicleInput & { makeId: string; modelId: string }) {
       const [row] = await db
         .update(vehicles)
         .set(data)

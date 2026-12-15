@@ -30,6 +30,7 @@ import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useCurrentUser } from '@/features/auth/session'
 import { showServerErrors } from '@/features/orders/server-errors'
+import { ApplicationsSection } from './applications-section'
 import { equivalentsQueryOptions, movementsQueryOptions, useAdjustStock } from './api'
 import { MessageRow, StockCell } from './parts-page'
 import { canEditInventory, canManageInventory, canSeePrices } from './permissions'
@@ -126,6 +127,7 @@ export function PartDetailPage({ part }: { part: Part }) {
         </section>
       ) : null}
 
+      <ApplicationsSection part={part} canEdit={canEditInventory(me.role)} />
       <Equivalents part={part} showPrices={showPrices} />
       {canEditInventory(me.role) ? <Movements part={part} showPrices={showPrices} /> : null}
       {part.notes ? <p className="text-sm whitespace-pre-line text-muted-foreground">{part.notes}</p> : null}

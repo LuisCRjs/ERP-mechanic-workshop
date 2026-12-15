@@ -48,6 +48,7 @@ const empty = (kind: OrderItemFormValues['kind']): OrderItemFormValues => ({
 export function ItemForm({
   orderId,
   customerId,
+  vehicleId,
   item,
   kind = 'part',
   onDone,
@@ -55,6 +56,8 @@ export function ItemForm({
   orderId: string
   /** Cliente de la orden: su lista de precios da el precio de las refacciones. */
   customerId: string
+  /** Vehículo de la orden: se sugieren las refacciones que le quedan. */
+  vehicleId: string
   /** Si viene, edita esa partida; si no, agrega una nueva del tipo `kind`. */
   item?: OrderItem
   kind?: OrderItemFormValues['kind']
@@ -84,7 +87,7 @@ export function ItemForm({
         aria-label={item ? 'Editar partida' : 'Nueva partida'}
         className="grid gap-4 rounded-md border bg-muted/30 p-4"
       >
-        <ItemFields customerId={customerId} />
+        <ItemFields customerId={customerId} vehicleId={vehicleId} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <AmountPreview />
           <div className="flex gap-2">
@@ -101,7 +104,7 @@ export function ItemForm({
   )
 }
 
-function ItemFields({ customerId }: { customerId: string }) {
+function ItemFields({ customerId, vehicleId }: { customerId: string; vehicleId: string }) {
   const {
     register,
     watch,
@@ -145,7 +148,7 @@ function ItemFields({ customerId }: { customerId: string }) {
         {errors.laborMode ? <p className="text-sm text-destructive">{errors.laborMode.message}</p> : null}
       </div>
       <div className="sm:col-span-6">
-        {kind === 'part' ? <CatalogPart customerId={customerId} /> : <CatalogService />}
+        {kind === 'part' ? <CatalogPart customerId={customerId} vehicleId={vehicleId} /> : <CatalogService />}
       </div>
       <div className="sm:col-span-6">
         <Field id="item-description" label="Descripción" error={errors.description?.message}>
