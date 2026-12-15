@@ -2,41 +2,41 @@ import { type LoginInput, loginSchema } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Campo } from '@/components/campo'
+import { Field } from '@/components/field'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { authClient, mensajeErrorAuth } from '@/lib/auth-client'
+import { authClient, authErrorMessage } from '@/lib/auth-client'
 
-export function LoginForm({ onExito }: { onExito: () => Promise<void> | void }) {
-  const [errorGeneral, setErrorGeneral] = useState<string | null>(null)
+export function LoginForm({ onSuccess }: { onSuccess: () => Promise<void> | void }) {
+  const [generalError, setGeneralError] = useState<string | null>(null)
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<LoginInput>({ resolver: zodResolver(loginSchema), defaultValues: { email: '', password: '' } })
 
-  const onSubmit = handleSubmit(async (datos) => {
-    setErrorGeneral(null)
-    const { error } = await authClient.signIn.email(datos)
+  const onSubmit = handleSubmit(async (data) => {
+    setGeneralError(null)
+    const { error } = await authClient.signIn.email(data)
     if (error) {
-      setErrorGeneral(mensajeErrorAuth(error))
+      setGeneralError(authErrorMessage(error))
       return
     }
-    await onExito()
+    await onSuccess()
   })
 
   return (
     <form onSubmit={onSubmit} className="grid gap-4" noValidate>
-      {errorGeneral ? (
+      {generalError ? (
         <Alert variant="destructive">
-          <AlertDescription>{errorGeneral}</AlertDescription>
+          <AlertDescription>{generalError}</AlertDescription>
         </Alert>
       ) : null}
-      <Campo id="email" etiqueta="Correo" error={errors.email?.message}>
+      <Field id="email" label="Correo" error={errors.email?.message}>
         <Input id="email" type="email" autoComplete="username" autoFocus aria-invalid={!!errors.email} {...register('email')} />
-      </Campo>
-      <Campo id="password" etiqueta="Contraseña" error={errors.password?.message}>
+      </Field>
+      <Field id="password" label="Contraseña" error={errors.password?.message}>
         <Input
           id="password"
           type="password"
@@ -44,7 +44,7 @@ export function LoginForm({ onExito }: { onExito: () => Promise<void> | void }) 
           aria-invalid={!!errors.password}
           {...register('password')}
         />
-      </Campo>
+      </Field>
       <Button type="submit" disabled={isSubmitting}>
         {isSubmitting ? 'Entrando…' : 'Entrar'}
       </Button>

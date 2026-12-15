@@ -1,31 +1,31 @@
-import { type Rol, rolSchema } from '@erp/shared'
+import { type Role, roleSchema } from '@erp/shared'
 import { createMiddleware } from 'hono/factory'
-import type { Auth } from '../modules/usuarios/auth.ts'
+import type { Auth } from '../modules/users/auth.ts'
 
-export type UsuarioSesion = {
+export type SessionUser = {
   id: string
-  tallerId: string
+  workshopId: string
   name: string
   email: string
-  role: Rol
+  role: Role
 }
 
-export type AppEnv = { Variables: { usuario: UsuarioSesion | null } }
-export type AuthedEnv = { Variables: { usuario: UsuarioSesion } }
+export type AppEnv = { Variables: { user: SessionUser | null } }
+export type AuthedEnv = { Variables: { user: SessionUser } }
 
 /** Carga la sesión (si hay) en `c.var.usuario`. No rechaza peticiones. */
-export function cargarSesion(auth: Auth) {
+export function loadSession(auth: Auth) {
   return createMiddleware<AppEnv>(async (c, next) => {
-    const sesion = await auth.api.getSession({ headers: c.req.raw.headers })
-    const role = rolSchema.safeParse(sesion?.user.role)
+    const session = await auth.api.getSession({ headers: c.req.raw.headers })
+    const role = roleSchema.safeParse(session?.user.role)
     c.set(
-      'usuario',
-      sesion && role.success && !sesion.user.banned
+      'user',
+      session && role.success && !session.user.banned
         ? {
-            id: sesion.user.id,
-            tallerId: sesion.user.tallerId,
-            name: sesion.user.name,
-            email: sesion.user.email,
+            id: session.user.id,
+            workshopId: session.user.workshopId,
+            name: session.user.name,
+            email: session.user.email,
             role: role.data,
           }
         : null,
@@ -35,15 +35,15 @@ export function cargarSesion(auth: Auth) {
 }
 
 /** 401 si no hay sesión; 403 si el rol no está en la lista (lista vacía = cualquier rol). */
-export function requiereRol(...roles: Rol[]) {
+export function requireRole(...roles: Role[]) {
   return createMiddleware<AuthedEnv>(async (c, next) => {
-    const usuario = (c.var as AppEnv['Variables']).usuario
-    if (!usuario) return c.json({ error: 'No has iniciado sesión' }, 401)
-    if (roles.length > 0 && !roles.includes(usuario.role)) {
+    const user = (c.var as AppEnv['Variables']).user
+    if (!user) return c.json({ error: 'No has iniciado sesión' }, 401)
+    if (roles.length > 0 && !roles.includes(user.role)) {
       return c.json({ error: 'No tienes permiso para esta acción' }, 403)
     }
     await next()
   })
 }
 
-export const requiereSesion = requiereRol()
+export const requireSession = requireRole()

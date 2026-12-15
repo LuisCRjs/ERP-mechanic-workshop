@@ -3,32 +3,32 @@ import { Wrench } from 'lucide-react'
 import { z } from 'zod'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { LoginForm } from '@/features/auth/login-form'
-import { sesionQueryOptions } from '@/features/auth/sesion'
+import { sessionQueryOptions } from '@/features/auth/session'
 
 /** Solo rutas internas, para no redirigir a otro sitio tras el login. */
-const rutaInterna = z
+const internalPath = z
   .string()
   .refine((r) => r.startsWith('/') && !r.startsWith('//'))
   .optional()
   .catch(undefined)
 
 export const Route = createFileRoute('/login')({
-  validateSearch: z.object({ redirect: rutaInterna }),
+  validateSearch: z.object({ redirect: internalPath }),
   beforeLoad: async ({ context, search }) => {
-    const usuario = await context.queryClient.ensureQueryData(sesionQueryOptions)
-    if (usuario) throw redirect({ to: search.redirect ?? '/' })
+    const user = await context.queryClient.ensureQueryData(sessionQueryOptions)
+    if (user) throw redirect({ to: search.redirect ?? '/' })
   },
   component: LoginPage,
 })
 
 function LoginPage() {
-  const { redirect: destino } = Route.useSearch()
+  const { redirect: destination } = Route.useSearch()
   const { queryClient } = Route.useRouteContext()
   const router = useRouter()
 
-  async function alEntrar() {
-    await queryClient.resetQueries({ queryKey: sesionQueryOptions.queryKey })
-    await router.navigate({ to: destino ?? '/' })
+  async function onLogin() {
+    await queryClient.resetQueries({ queryKey: sessionQueryOptions.queryKey })
+    await router.navigate({ to: destination ?? '/' })
   }
 
   return (
@@ -42,7 +42,7 @@ function LoginPage() {
           <CardDescription>Inicia sesión para continuar</CardDescription>
         </CardHeader>
         <CardContent>
-          <LoginForm onExito={alEntrar} />
+          <LoginForm onSuccess={onLogin} />
         </CardContent>
       </Card>
     </div>

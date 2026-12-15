@@ -1,0 +1,52 @@
+import type { CustomerRow } from '@erp/db'
+import { type SearchCustomersInput, type Customer, CUSTOMERS_PER_PAGE, type CustomerInput } from '@erp/shared'
+import { notFound } from '../../lib/errors.ts'
+import type { SessionUser } from '../../middleware/auth.ts'
+import type { CustomersRepo } from './repo.ts'
+
+function toCustomer(f: CustomerRow): Customer {
+  return {
+    id: f.id,
+    name: f.name,
+    phone: f.phone,
+    email: f.email,
+    rfc: f.rfc,
+    address: f.address,
+    notes: f.notes,
+    createdAt: f.createdAt,
+    updatedAt: f.updatedAt,
+  }
+}
+
+export function createCustomersService({ repo }: { repo: CustomersRepo }) {
+  return {
+    async search(actor: SessionUser, { q, page = 1 }: SearchCustomersInput) {
+      const perPage = CUSTOMERS_PER_PAGE
+      const { items, total } = await repo.search(actor.workshopId, {
+        q: q || undefined,
+        limit: perPage,
+        offset: (page - 1) * perPage,
+      })
+      return { items: items.map(toCustomer), total, page, perPage }
+    },
+
+    /** Lo usarán otros módulos (vehículos, órdenes) para validar que el cliente existe. */
+    async get(actor: Pick<SessionUser, 'workshopId'>, id: string) {
+      const row = await repo.get(actor.workshopId, id)
+      if (!row) throw notFound('Cliente')
+      return toCustomer(row)
+    },
+
+    async create(actor: SessionUser, data: CustomerInput) {
+      return toCustomer(await repo.create(actor.workshopId, data))
+    },
+
+    async update(actor: SessionUser, id: string, data: CustomerInput) {
+      const row = await repo.update(actor.workshopId, id, data)
+      if (!row) throw notFound('Cliente')
+      return toCustomer(row)
+    },
+  }
+}
+
+export type CustomersService = ReturnType<typeof createCustomersService>

@@ -1,6 +1,6 @@
 import { createRouter } from '@tanstack/react-router'
 import { isAxiosError } from 'axios'
-import { sesionQueryOptions } from '@/features/auth/sesion'
+import { sessionQueryOptions } from '@/features/auth/session'
 import { api } from '@/lib/api'
 import { queryClient } from '@/lib/query-client'
 import { routeTree } from './routeTree.gen'
@@ -23,7 +23,7 @@ declare module '@tanstack/react-router' {
 // Si la sesión expira o se revoca (p. ej. el admin desactiva al usuario), volver al login.
 api.interceptors.response.use(undefined, (err) => {
   if (isAxiosError(err) && err.response?.status === 401 && router.state.location.pathname !== '/login') {
-    queryClient.setQueryData(sesionQueryOptions.queryKey, null)
+    queryClient.setQueryData(sessionQueryOptions.queryKey, null)
     void router.navigate({ to: '/login', search: { redirect: router.state.location.href } })
   }
   return Promise.reject(err)

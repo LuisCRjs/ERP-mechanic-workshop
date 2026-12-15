@@ -1,3 +1,3 @@
-export * from './talleres.ts'
-export * from './usuarios.ts'
-export * from './clientes.ts'
+export * from './workshops.ts'
+export * from './users.ts'
+export * from './customers.ts'

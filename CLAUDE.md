@@ -5,7 +5,7 @@ ERP web para administrar un taller mecánico: clientes, vehículos, órdenes de 
 ## Contexto
 
 - Al inicio lo usará **un solo taller**.
-- Debe quedar **multi-tenant ready**: todas las tablas de negocio llevan `taller_id` desde el día uno (por ahora siempre fijo), por si después se vuelve SaaS.
+- Debe quedar **multi-tenant ready**: todas las tablas de negocio llevan `workshop_id` desde el día uno (por ahora siempre fijo), por si después se vuelve SaaS.
 - Arquitectura: **monolito modular**. Nada de microservicios.
 
 ## Stack
@@ -31,20 +31,27 @@ ERP web para administrar un taller mecánico: clientes, vehículos, órdenes de 
 ```
 apps/
   web/                  # React + Vite
-    src/features/       # una carpeta por funcionalidad (clientes, vehiculos, ordenes...)
+    src/features/       # una carpeta por funcionalidad (customers, vehicles, orders...)
   api/                  # Hono
     src/modules/
-      clientes/         # routes, service, repo
-      vehiculos/
-      ordenes/
-      inventario/
-      cobros/
-      agenda/
-      usuarios/
+      customers/       # routes, service, repo
+      vehicles/
+      orders/
+      inventory/
+      payments/
+      appointments/
+      users/
 packages/
   db/                   # esquema Drizzle + migraciones
   shared/               # tipos y esquemas Zod compartidos front/back
 ```
+
+## Convenciones de nombres
+
+- **Código en inglés**: tablas, columnas, módulos, carpetas, archivos, funciones, variables, tipos, rutas de la API (`/api/customers`), claves JSON y valores guardados (roles, estados de la orden).
+- **Pantalla en español**: textos de la UI, mensajes de error de la API y mensajes de validación de Zod. Las etiquetas en español se asocian al valor en inglés (ej. `ROLE_LABELS`).
+- Excepciones: términos propios de México sin traducción natural (`rfc`, CFDI, PAC) y nombres impuestos por librerías (Better Auth).
+- Commits en inglés; la conversación y los comentarios, en español.
 
 ## Reglas de arquitectura
 
@@ -54,10 +61,10 @@ packages/
 - **Inventario como libro de movimientos** (entradas, salidas, ajustes). El stock se calcula/deriva de los movimientos.
 - **Partidas de orden guardan el precio del momento**; cambiar un precio no altera órdenes pasadas.
 - **Órdenes de servicio como máquina de estados**:
-  `recepcion → diagnostico → cotizacion → aprobada → en_proceso → terminada → entregada` (+ `cancelada`).
-- Partidas de orden de tipo `refaccion` o `mano_obra`.
+  `reception → diagnosis → quote → approved → in_progress → finished → delivered` (+ `cancelled`).
+- Partidas de orden de tipo `part` o `labor`.
 - **Bitácora de auditoría**: quién cambió qué y cuándo.
-- Roles: `admin`, `recepcion`, `mecanico`, `caja`.
+- Roles: `admin`, `reception`, `mechanic`, `cashier` (en pantalla: Administrador, Recepción, Mecánico, Caja).
 
 ## Infraestructura (fase inicial, un taller)
 
@@ -88,13 +95,13 @@ Cada slice incluye, en este orden:
 ### Orden de slices
 
 **Slice 0 — Esqueleto andando (walking skeleton)**
-Monorepo pnpm, Docker Compose local (Postgres), Hono con `/health`, Vite + React + Tailwind + shadcn/ui mostrando una página, Drizzle conectado, `talleres` con un taller semilla, GitHub Actions y primer deploy a Lightsail con Caddy.
+Monorepo pnpm, Docker Compose local (Postgres), Hono con `/health`, Vite + React + Tailwind + shadcn/ui mostrando una página, Drizzle conectado, `workshops` con un taller semilla, GitHub Actions y primer deploy a Lightsail con Caddy.
 
 **MVP**
 1. Login y usuarios con roles (Better Auth).
 2. Clientes: alta, búsqueda, edición.
 3. Vehículos ligados a un cliente.
-4. Recepción: crear orden de servicio para un vehículo (estado `recepcion`).
+4. Recepción: crear orden de servicio para un vehículo (estado `reception`).
 5. Partidas y cotización (refacción / mano de obra, totales) + PDF.
 6. Flujo de estados de la orden hasta `entregada` + bitácora de auditoría.
 
