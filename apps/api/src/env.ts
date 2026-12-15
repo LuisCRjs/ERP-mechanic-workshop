@@ -1,18 +1,40 @@
 import { z } from 'zod'
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().default(3000),
-  DATABASE_URL: z.url(),
-  APP_VERSION: z.string().default('dev'),
-})
+const lista = z
+  .string()
+  .optional()
+  .transform((v) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : []))
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().positive().default(3000),
+    DATABASE_URL: z.url(),
+    APP_VERSION: z.string().default('dev'),
+    /** Secreto para firmar sesiones. Generar con `openssl rand -base64 32`. */
+    BETTER_AUTH_SECRET: z.string().min(32, 'Debe tener al menos 32 caracteres'),
+    /** URL pública desde la que el navegador usa la app (ej. http://localhost:5173). */
+    BETTER_AUTH_URL: z.url(),
+    /** Orígenes extra permitidos, separados por comas. */
+    TRUSTED_ORIGINS: lista,
+    /** Primer administrador: se crea al arrancar solo si el taller no tiene ninguno. */
+    ADMIN_EMAIL: z.email().optional(),
+    ADMIN_PASSWORD: z.string().min(8).optional(),
+    ADMIN_NAME: z.string().default('Administrador'),
+  })
+  .refine((e) => !e.ADMIN_EMAIL === !e.ADMIN_PASSWORD, {
+    message: 'ADMIN_EMAIL y ADMIN_PASSWORD van juntos',
+    path: ['ADMIN_PASSWORD'],
+  })
 
 export type Env = z.infer<typeof envSchema>
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
-  const result = envSchema.safeParse(source)
+  // Una variable vacía (p. ej. `ADMIN_EMAIL=` en docker compose) cuenta como no definida.
+  const definidas = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== ''))
+  const result = envSchema.safeParse(definidas)
   if (!result.success) {
-    console.error('Variables de entorno inválidas:', z.prettifyError(result.error))
+    console.error('Variables de entorno inválidas:\n' + z.prettifyError(result.error))
     process.exit(1)
   }
   return result.data
