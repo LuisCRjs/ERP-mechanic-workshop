@@ -27,6 +27,8 @@ function makeOrder(
     id: '00000000-0000-4000-8000-000000000999',
     number: 7,
     status: 'reception',
+    statusBeforeCancel: null,
+    cancelReason: null,
     customerId: '00000000-0000-4000-8000-0000000000a1',
     customer: { id: '00000000-0000-4000-8000-0000000000a1', name: 'Ana', phone: '5511110000' },
     vehicleId: '00000000-0000-4000-8000-000000000123',

@@ -45,11 +45,39 @@ export function createOrdersRepo(db: DbConn) {
       return { items, total: total?.n ?? 0 }
     },
 
-    async get(workshopId: string, id: string) {
-      const [row] = await db
+    /**
+     * `lock` bloquea la fila hasta que termine la transacción (`for update`): así
+     * dos cambios a la misma orden no se pisan y la bitácora registra el antes real.
+     */
+    async get(workshopId: string, id: string, { lock = false } = {}) {
+      const query = db
         .select()
         .from(serviceOrders)
         .where(and(eq(serviceOrders.workshopId, workshopId), eq(serviceOrders.id, id)))
+      const [row] = await (lock ? query.for('update') : query)
+      return row ?? null
+    },
+
+    async setStatus(
+      workshopId: string,
+      id: string,
+      patch: { status: OrderStatus; statusBeforeCancel: OrderStatus | null; cancelReason: string | null },
+    ) {
+      const [row] = await db
+        .update(serviceOrders)
+        .set(patch)
+        .where(and(eq(serviceOrders.workshopId, workshopId), eq(serviceOrders.id, id)))
+        .returning()
+      return row ?? null
+    },
+
+    async getItem(workshopId: string, orderId: string, itemId: string) {
+      const [row] = await db
+        .select()
+        .from(orderItems)
+        .where(
+          and(eq(orderItems.workshopId, workshopId), eq(orderItems.orderId, orderId), eq(orderItems.id, itemId)),
+        )
       return row ?? null
     },
 
@@ -139,7 +167,7 @@ export function createOrdersRepo(db: DbConn) {
         .where(
           and(eq(orderItems.workshopId, workshopId), eq(orderItems.orderId, orderId), eq(orderItems.id, itemId)),
         )
-        .returning({ id: orderItems.id })
+        .returning()
       return row ?? null
     },
   }

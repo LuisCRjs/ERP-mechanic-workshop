@@ -4,7 +4,7 @@ import { optionalText } from './fields.ts'
 import { quoteSchema } from './quotes.ts'
 import { vehicleInputSchema } from './vehicles.ts'
 
-/** Máquina de estados de la orden de servicio. Este slice solo crea órdenes en `reception`. */
+/** Máquina de estados de la orden de servicio. Las transiciones permitidas están en `order-status.ts`. */
 export const ORDER_STATUSES = [
   'reception',
   'diagnosis',
@@ -169,6 +169,10 @@ export const orderSchema = z.object({
   /** Consecutivo por taller. En pantalla: `formatOrderNumber`. */
   number: z.number().int(),
   status: orderStatusSchema,
+  /** Solo en órdenes canceladas: estado que tenían al cancelarse (al reabrirlas vuelven a él). */
+  statusBeforeCancel: orderStatusSchema.nullable(),
+  /** Solo en órdenes canceladas: por qué se canceló. */
+  cancelReason: z.string().nullable(),
   /** Cliente al momento de recibir el vehículo (aunque después cambie de dueño). */
   customerId: z.uuid(),
   customer: z.object({ id: z.uuid(), name: z.string(), phone: z.string() }),

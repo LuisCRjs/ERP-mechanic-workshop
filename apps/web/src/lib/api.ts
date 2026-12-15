@@ -7,12 +7,13 @@ export const api = axios.create({
   withCredentials: true,
 })
 
-/** Extrae el mensaje y los errores por campo de una respuesta de error de la API. */
-export function readApiError(err: unknown): { message: string; fields?: Record<string, string[]> } {
+/** Extrae el código HTTP, el mensaje y los errores por campo de una respuesta de error de la API. */
+export function readApiError(err: unknown): { message: string; status?: number; fields?: Record<string, string[]> } {
   if (isAxiosError(err)) {
     if (!err.response) return { message: 'No hay conexión con el servidor' }
-    const parsed = apiErrorSchema.safeParse(err.response.data)
-    if (parsed.success) return { message: parsed.data.error, fields: parsed.data.fields }
+    const { status, data } = err.response
+    const parsed = apiErrorSchema.safeParse(data)
+    if (parsed.success) return { message: parsed.data.error, status, fields: parsed.data.fields }
   }
   return { message: 'Ocurrió un error inesperado' }
 }

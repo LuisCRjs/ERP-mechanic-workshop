@@ -4,6 +4,8 @@ import { logger } from 'hono/logger'
 import { secureHeaders } from 'hono/secure-headers'
 import { BusinessError } from './lib/errors.ts'
 import { type AppEnv, loadSession } from './middleware/auth.ts'
+import { createAuditRepo } from './modules/audit/repo.ts'
+import { createAuditService } from './modules/audit/service.ts'
 import { customersRoutes } from './modules/customers/routes.ts'
 import { createCustomersRepo } from './modules/customers/repo.ts'
 import { createCustomersService } from './modules/customers/service.ts'
@@ -29,25 +31,30 @@ export type AppDeps = {
   logRequests?: boolean
 }
 
-/** Servicios de clientes, vehículos y órdenes sobre una conexión (la base o una transacción). */
-function receptionUnit(conn: DbConn) {
+type UsersService = ReturnType<typeof createUsersService>
+
+/**
+ * Servicios de clientes, vehículos, órdenes y bitácora sobre una conexión (la
+ * base o una transacción). Usuarios no participa en transacciones: solo se leen nombres.
+ */
+function orderUnit(conn: DbConn, users: UsersService) {
   const customers = createCustomersService({ repo: createCustomersRepo(conn) })
   const vehicles = createVehiclesService({ repo: createVehiclesRepo(conn), customers })
-  return { customers, vehicles, repo: createOrdersRepo(conn) }
+  const audit = createAuditService({ repo: createAuditRepo(conn), users })
+  return { customers, vehicles, audit, repo: createOrdersRepo(conn) }
 }
 
 /** Construye la app a partir de sus dependencias (BD y auth), para poder testearla. */
 export function createApp({ db, auth, version, logRequests }: AppDeps) {
   const users = createUsersService({ auth, repo: createUsersRepo(db) })
   const workshops = createWorkshopsService({ repo: createWorkshopsRepo(db) })
-  const { customers, vehicles, repo: ordersRepo } = receptionUnit(db)
+  const unit = orderUnit(db, users)
+  const { customers, vehicles } = unit
   const orders = createOrdersService({
-    repo: ordersRepo,
-    customers,
-    vehicles,
+    ...unit,
     users,
     workshops,
-    inTransaction: (fn) => db.transaction((tx) => fn(receptionUnit(tx))),
+    inTransaction: (fn) => db.transaction((tx) => fn(orderUnit(tx, users))),
   })
 
   const app = new Hono<AppEnv>().basePath('/api')

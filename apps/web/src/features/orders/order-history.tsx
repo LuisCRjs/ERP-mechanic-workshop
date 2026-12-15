@@ -1,0 +1,140 @@
+import {
+  CLOSED_ORDER_STATUSES,
+  type DiscountSnapshot,
+  type FieldChanges,
+  formatMoney,
+  formatQuantity,
+  ITEM_FIELD_LABELS,
+  ITEM_KIND_LABELS,
+  type ItemSnapshot,
+  LABOR_MODE_LABELS,
+  type LaborMode,
+  ORDER_STATUS_LABELS,
+  type OrderEvent,
+  RECEPTION_FIELD_LABELS,
+  receptionValueText,
+} from '@erp/shared'
+import { useQuery } from '@tanstack/react-query'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { orderHistoryQueryOptions } from './api'
+import { formatDateTime } from './format'
+
+/** Bitácora de la orden: quién hizo qué y cuándo, del más reciente al más antiguo. */
+export function OrderHistory({ orderId }: { orderId: string }) {
+  const { data, isPending, isError } = useQuery(orderHistoryQueryOptions(orderId))
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Historial</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {isPending ? (
+          <p className="text-sm text-muted-foreground">Cargando…</p>
+        ) : isError ? (
+          <p className="text-sm text-destructive">No se pudo cargar el historial.</p>
+        ) : data.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Sin movimientos registrados.</p>
+        ) : (
+          <ol aria-label="Historial" className="grid gap-4">
+            {[...data].reverse().map((event) => (
+              <li key={event.id} className="grid gap-1 border-l-2 pl-4 text-sm">
+                <p>
+                  <span className="font-medium">{event.actor.name}</span> {summary(event)}
+                </p>
+                <Details event={event} />
+                <time className="text-xs text-muted-foreground" dateTime={event.at.toISOString()}>
+                  {formatDateTime(event.at)}
+                </time>
+              </li>
+            ))}
+          </ol>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+const itemText = (item: ItemSnapshot) =>
+  `${item.description} (${formatQuantity(item.quantity)} × ${formatMoney(item.unitPrice)}${
+    Number(item.discountPercent) > 0 ? `, ${formatQuantity(item.discountPercent)}% desc.` : ''
+  })`
+
+const discountText = (d: DiscountSnapshot) =>
+  d.type === 'none' || !d.value
+    ? 'sin descuento'
+    : d.type === 'percent'
+      ? `${formatQuantity(d.value)}%`
+      : formatMoney(d.value)
+
+/** Frase de lo que pasó, después del nombre de quien lo hizo. */
+function summary(event: OrderEvent): string {
+  switch (event.action) {
+    case 'created':
+      return 'recibió el vehículo y abrió la orden'
+    case 'reception_updated':
+      return 'editó la recepción'
+    case 'status_changed': {
+      const { from, to } = event.data
+      if (to === 'cancelled') return 'canceló la orden'
+      if (CLOSED_ORDER_STATUSES.includes(from)) return `reabrió la orden en ${ORDER_STATUS_LABELS[to]}`
+      return `cambió el estado de ${ORDER_STATUS_LABELS[from]} a ${ORDER_STATUS_LABELS[to]}`
+    }
+    case 'item_added':
+      return `agregó ${ITEM_KIND_LABELS[event.data.item.kind].toLowerCase()}: ${itemText(event.data.item)}`
+    case 'item_updated':
+      return `modificó la partida «${event.data.item.description}»`
+    case 'item_removed':
+      return `quitó la partida: ${itemText(event.data.item)}`
+    case 'discount_changed':
+      return `cambió el descuento global de ${discountText(event.data.from)} a ${discountText(event.data.to)}`
+  }
+}
+
+function itemValueText(field: string, value: unknown): string {
+  if (value === null || value === undefined) return '—'
+  if (field === 'unitPrice') return formatMoney(String(value))
+  if (field === 'quantity') return formatQuantity(String(value))
+  if (field === 'discountPercent') return `${formatQuantity(String(value))}%`
+  if (field === 'kind') return ITEM_KIND_LABELS[value as ItemSnapshot['kind']] ?? String(value)
+  if (field === 'laborMode') return LABOR_MODE_LABELS[value as LaborMode] ?? String(value)
+  return String(value)
+}
+
+function ChangeList({
+  changes,
+  labels,
+  valueText,
+}: {
+  changes: FieldChanges
+  labels: Record<string, string>
+  valueText: (field: string, value: unknown) => string
+}) {
+  return (
+    <ul className="grid gap-0.5 text-muted-foreground">
+      {Object.entries(changes).map(([field, { from, to }]) => (
+        <li key={field} className="whitespace-pre-line">
+          {labels[field] ?? field}: {valueText(field, from)} → {valueText(field, to)}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Details({ event }: { event: OrderEvent }) {
+  switch (event.action) {
+    case 'reception_updated':
+      return <ChangeList changes={event.data.changes} labels={RECEPTION_FIELD_LABELS} valueText={receptionValueText} />
+    case 'item_updated':
+      return <ChangeList changes={event.data.changes} labels={ITEM_FIELD_LABELS} valueText={itemValueText} />
+    case 'status_changed':
+      return event.data.reason ? (
+        <p className="whitespace-pre-line text-muted-foreground">
+          {event.data.to === 'cancelled' || CLOSED_ORDER_STATUSES.includes(event.data.from) ? 'Motivo' : 'Nota'}:{' '}
+          {event.data.reason}
+        </p>
+      ) : null
+    default:
+      return null
+  }
+}
