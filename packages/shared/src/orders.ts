@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { customerInputSchema } from './customers.ts'
+import { partUnitSchema } from './inventory.ts'
 import { optionalText } from './fields.ts'
 import { quoteSchema } from './quotes.ts'
 import { vehicleInputSchema } from './vehicles.ts'
@@ -37,6 +38,16 @@ export const CLOSED_ORDER_STATUSES: readonly OrderStatus[] = ['delivered', 'canc
 export const isOrderEditable = (status: OrderStatus) => !CLOSED_ORDER_STATUSES.includes(status)
 /** Orden abierta: todavía no se entrega ni se cancela. */
 export const isOrderOpen = isOrderEditable
+
+/** Estados en que las refacciones de la orden ya salieron del almacén. */
+export const STOCK_ISSUED_STATUSES: readonly OrderStatus[] = ['finished', 'delivered']
+
+/**
+ * Las partidas y el descuento se editan mientras la orden esté abierta y sin
+ * terminar: al terminar, las refacciones salen del almacén y la cotización se
+ * bloquea hasta regresarla a en proceso.
+ */
+export const isQuoteEditable = (status: OrderStatus) => isOrderEditable(status) && !STOCK_ISSUED_STATUSES.includes(status)
 
 export const FUEL_LEVELS = ['empty', 'quarter', 'half', 'three_quarters', 'full'] as const
 export const fuelLevelSchema = z.enum(FUEL_LEVELS, { error: 'Nivel de gasolina inválido' })
@@ -228,3 +239,19 @@ export const vehiclePartHistorySchema = z.object({
   date: z.coerce.date(),
 })
 export type VehiclePartHistory = z.infer<typeof vehiclePartHistorySchema>
+
+/**
+ * Refacción del catálogo en la orden y cuánto ha salido del almacén por ella
+ * (`GET /api/orders/:id/stock`). `stock` es la existencia actual.
+ */
+export const orderStockLineSchema = z.object({
+  itemId: z.uuid(),
+  partId: z.uuid(),
+  description: z.string(),
+  code: z.string(),
+  unit: partUnitSchema,
+  quantity: z.string(),
+  issued: z.string(),
+  stock: z.string(),
+})
+export type OrderStockLine = z.infer<typeof orderStockLineSchema>

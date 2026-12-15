@@ -1,4 +1,4 @@
-import { formatMoney, formatQuantity, type PartsForVehicleQuery, type VehiclePart } from '@erp/shared'
+import { formatMoney, formatQuantity, type PartsForVehicleQuery, type VehiclePart, vehiclePartHint } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Plus, Search } from 'lucide-react'
@@ -115,7 +115,7 @@ export function LookupPage() {
             <p className="text-muted-foreground">Buscando…</p>
           ) : parts.length === 0 ? (
             <p className="rounded-lg border bg-background p-6 text-center text-muted-foreground">
-              Todavía no hay refacciones ligadas a este vehículo.
+              Todavía no hay refacciones ligadas a este vehículo. Las que salgan en órdenes terminadas de este modelo aparecerán solas.
               {canEdit ? ' Agrégalas aquí o desde la cotización: al usar una pieza en una orden, se ofrece guardarla.' : null}
             </p>
           ) : (
@@ -133,7 +133,7 @@ export function LookupPage() {
                       <span className="font-medium">{[p.brand?.name, p.partNumber].filter(Boolean).join(' ') || p.name}</span>
                       <span className="text-xs text-muted-foreground">
                         {p.name}
-                        {p.fit === 'equivalent' ? ' · equivalente' : p.note ? ` · ${p.note}` : ''}
+                        {vehiclePartHint(p) ? ` · ${vehiclePartHint(p)}` : ''}
                       </span>
                       <span className="flex justify-between">
                         {showPrices && p.price ? <span className="tabular-nums">{formatMoney(p.price)}</span> : <span />}

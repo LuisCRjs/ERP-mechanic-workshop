@@ -1,4 +1,4 @@
-import { formatMoney, formatQuantity, type OrderItemFormValues, type Part, type PartSummary, type Service } from '@erp/shared'
+import { formatMoney, formatQuantity, type OrderItemFormValues, type Part, type PartSummary, type Service, vehiclePartHint } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Plus, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -162,13 +162,13 @@ export function CatalogPart({
             </SuggestionRow>
           ) : null}
           {forVehicle.length ? (
-            <SuggestionRow title={`Le quedan al ${vehicleName}${vehicle?.year ? ` ${vehicle.year}` : ''}`}>
+            <SuggestionRow title={`Le quedan o se le han puesto al ${vehicleName}${vehicle?.year ? ` ${vehicle.year}` : ''}`}>
               {forVehicle.slice(0, 12).map((p) => (
-                <Chip key={p.id} onClick={() => pick({ ...p, fits: true })} title={p.fit === 'equivalent' ? 'Equivalente' : (p.note ?? undefined)}>
+                <Chip key={p.id} onClick={() => pick({ ...p, fits: true })} title={vehiclePartHint(p) || undefined}>
                   <span className="font-medium">{[p.brand?.name, p.partNumber].filter(Boolean).join(' ') || p.name}</span>{' '}
                   <span className="text-muted-foreground">
                     {p.name}
-                    {p.fit === 'equivalent' ? ' · equivalente' : p.note ? ` · ${p.note}` : ''}
+                    {vehiclePartHint(p) ? ` · ${vehiclePartHint(p)}` : ''}
                   </span>{' '}
                   {p.price ? <span className="tabular-nums">{formatMoney(p.price)}</span> : null}
                   <span className={`ml-1 text-xs ${Number(p.stock) <= 0 ? 'text-destructive' : 'text-muted-foreground'}`}>

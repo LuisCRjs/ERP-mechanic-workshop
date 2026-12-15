@@ -19,7 +19,12 @@ import {
   type OrderItemInput,
   type Quote,
   isOrderEditable,
+  isQuoteEditable,
   type Order,
+  type OrderStockLine,
+  type PartUsage,
+  type StockLineSnapshot,
+  stockEffect,
   ORDERS_PER_PAGE,
   parseOrderNumber,
   type SearchOrdersInput,
@@ -31,6 +36,7 @@ import { BusinessError, notFound } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
 import type { AuditService } from '../audit/service.ts'
 import type { CustomersService } from '../customers/service.ts'
+import { fromThousandths, type OrderStock, type OrderStockMove, toThousandths } from '../inventory/service.ts'
 import type { UsersService } from '../users/service.ts'
 import type { VehiclesService } from '../vehicles/service.ts'
 import type { WorkshopsService } from '../workshops/service.ts'
@@ -51,6 +57,8 @@ export type OrderUnit = {
   customers: CustomersService
   vehicles: VehiclesService
   audit: AuditService
+  /** Almacén (módulo `inventory`): las salidas se guardan con el cambio de estado. */
+  stock: OrderStock
 }
 
 /** Catálogos de otros módulos, para validar las partidas. */
@@ -151,7 +159,7 @@ async function resolveVehicle(actor: SessionUser, choice: VehicleChoice, { custo
  * Las órdenes guardan ids de cliente, vehículo y usuario; los datos para mostrarlos
  * se piden a los servicios de esos módulos (este módulo no lee sus tablas).
  */
-export function createOrdersService({ repo, customers, vehicles, audit, users, workshops, catalog, inTransaction }: Deps) {
+export function createOrdersService({ repo, customers, vehicles, audit, stock, users, workshops, catalog, inTransaction }: Deps) {
   /**
    * La refacción o el servicio de la partida deben existir. Si se eligió uno
    * nuevo (no el que ya tenía la partida), además debe estar activo.
@@ -226,6 +234,7 @@ export function createOrdersService({ repo, customers, vehicles, audit, users, w
     actor: SessionUser,
     id: string,
     fn: (unit: OrderUnit, row: ServiceOrderRow) => Promise<ServiceOrderRow>,
+    { quote = false } = {},
   ) {
     const row = await inTransaction(async (unit) => {
       const current = await unit.repo.get(actor.workshopId, id, { lock: true })
@@ -233,9 +242,72 @@ export function createOrdersService({ repo, customers, vehicles, audit, users, w
       if (!isOrderEditable(current.status)) {
         throw new BusinessError(409, 'La orden ya está cerrada y no se puede editar')
       }
+      if (quote && !isQuoteEditable(current.status)) {
+        throw new BusinessError(
+          409,
+          'La orden está terminada y sus refacciones ya salieron del almacén: regrésala a En proceso para cambiar la cotización',
+        )
+      }
       return fn(unit, current)
     })
     return toDetail(actor, row)
+  }
+
+  /** Partidas, descuento: solo mientras la orden no esté terminada. */
+  const mutateQuote = (actor: SessionUser, id: string, fn: (unit: OrderUnit, row: ServiceOrderRow) => Promise<ServiceOrderRow>) =>
+    mutate(actor, id, fn, { quote: true })
+
+  /**
+   * Deja el almacén como corresponde al nuevo estado, comparando lo que debe
+   * haber salido por cada partida con lo que ya salió:
+   * - `issue`: sale todo lo que falte (también al reabrir una cancelada).
+   * - `return`: regresa todo lo que salió.
+   * - `ask`: regresan solo las partidas de `returnItemIds`; lo demás se queda como salida.
+   * Devuelve lo que salió y lo que regresó, para la bitácora.
+   */
+  async function syncStock(
+    unit: OrderUnit,
+    actor: SessionUser,
+    orderId: string,
+    effect: 'issue' | 'return' | 'ask',
+    returnItemIds: string[] = [],
+  ) {
+    const items = (await unit.repo.listItems(actor.workshopId, orderId)).filter((i) => i.kind === 'part' && i.partId)
+    const issued = await unit.stock.issued(actor, orderId)
+    const toReturn = new Set(returnItemIds)
+    if (effect === 'ask') {
+      const known = new Set(issued.filter((r) => toThousandths(r.issued) > 0).map((r) => r.orderItemId))
+      if (returnItemIds.some((itemId) => !known.has(itemId))) {
+        throw new BusinessError(400, 'Esa partida no tiene piezas que regresar al almacén', {
+          returnItemIds: ['Esa partida no tiene piezas que regresar al almacén'],
+        })
+      }
+    }
+    const key = (itemId: string, partId: string) => `${itemId}:${partId}`
+    const current = new Map(issued.map((r) => [key(r.orderItemId, r.partId), toThousandths(r.issued)]))
+    const description = new Map(items.map((i) => [i.id, i.description]))
+    // Lo que debe haber salido por partida y refacción; lo que no aparece, debe regresar.
+    const target = new Map<string, { itemId: string; partId: string; n: number }>()
+    for (const r of issued) {
+      const n = toThousandths(r.issued)
+      const keep = effect === 'ask' && !toReturn.has(r.orderItemId)
+      target.set(key(r.orderItemId, r.partId), { itemId: r.orderItemId, partId: r.partId, n: keep ? n : 0 })
+    }
+    if (effect === 'issue') {
+      for (const i of items) target.set(key(i.id, i.partId!), { itemId: i.id, partId: i.partId!, n: toThousandths(i.quantity) })
+    }
+    const moves: OrderStockMove[] = []
+    const out: StockLineSnapshot[] = []
+    const returned: StockLineSnapshot[] = []
+    for (const [k, t] of target) {
+      const delta = t.n - (current.get(k) ?? 0)
+      if (delta === 0) continue
+      moves.push({ itemId: t.itemId, partId: t.partId, quantity: fromThousandths(delta) })
+      const line = { description: description.get(t.itemId) ?? 'Partida eliminada', quantity: fromThousandths(Math.abs(delta)) }
+      ;(delta > 0 ? out : returned).push(line)
+    }
+    await unit.stock.move(actor, orderId, moves)
+    return out.length || returned.length ? { out, returned } : null
   }
 
   return {
@@ -269,6 +341,58 @@ export function createOrdersService({ repo, customers, vehicles, audit, users, w
       const order = await getRow(actor, id)
       const rows = await repo.vehiclePartHistory(actor.workshopId, order.vehicleId, id)
       return rows.sort((a, b) => b.date.getTime() - a.date.getTime()).slice(0, 20)
+    },
+
+    /**
+     * Refacciones del catálogo en la orden: cuánto lleva, cuánto ha salido del
+     * almacén y la existencia actual. Para confirmar la salida al terminar y
+     * elegir qué regresa al cancelar una terminada.
+     */
+    async stock(actor: SessionUser, id: string): Promise<OrderStockLine[]> {
+      await getRow(actor, id)
+      const items = (await repo.listItems(actor.workshopId, id)).filter((i) => i.kind === 'part' && i.partId)
+      const [issued, parts] = await Promise.all([
+        stock.issued(actor, id),
+        stock.stockOf(actor, items.map((i) => i.partId!)),
+      ])
+      const issuedBy = new Map(issued.map((r) => [`${r.orderItemId}:${r.partId}`, r.issued]))
+      const partBy = new Map(parts.map((p) => [p.id, p]))
+      return items.map((i) => {
+        const p = partBy.get(i.partId!)
+        return {
+          itemId: i.id,
+          partId: i.partId!,
+          description: i.description,
+          code: p?.code ?? '',
+          unit: p?.unit ?? 'piece',
+          quantity: i.quantity,
+          issued: issuedBy.get(`${i.id}:${i.partId}`) ?? '0.000',
+          stock: p?.stock ?? '0.000',
+        }
+      })
+    },
+
+    /** Folios de las órdenes (para los movimientos de inventario). */
+    async numbers(actor: SessionUser, ids: string[]) {
+      return repo.numbers(actor.workshopId, [...new Set(ids)])
+    },
+
+    /**
+     * Refacciones que salieron en órdenes terminadas o entregadas de vehículos
+     * de ese modelo: en cuántas órdenes y en qué años del vehículo.
+     */
+    async usageForModel(actor: SessionUser, modelId: string): Promise<({ partId: string } & PartUsage)[]> {
+      const vs = await vehicles.listByModel(actor, modelId)
+      const yearOf = new Map(vs.map((v) => [v.id, v.year]))
+      const usage = new Map<string, { orders: Set<string>; years: Set<number> }>()
+      for (const r of await repo.partUsage(actor.workshopId, vs.map((v) => v.id))) {
+        const u = usage.get(r.partId) ?? { orders: new Set(), years: new Set() }
+        u.orders.add(r.orderId)
+        const year = yearOf.get(r.vehicleId)
+        if (year) u.years.add(year)
+        usage.set(r.partId, u)
+      }
+      return [...usage].map(([partId, u]) => ({ partId, times: u.orders.size, years: [...u.years].sort((a, b) => a - b) }))
     },
 
     /** Historial de la orden (bitácora), del más antiguo al más reciente. */
@@ -310,7 +434,7 @@ export function createOrdersService({ repo, customers, vehicles, audit, users, w
     },
 
     async addItem(actor: SessionUser, id: string, data: OrderItemInput) {
-      return mutate(actor, id, async (unit, row) => {
+      return mutateQuote(actor, id, async (unit, row) => {
         await checkCatalog(actor, data, null)
         const item = await unit.repo.addItem(actor.workshopId, id, data)
         await logEvent(unit, actor, id, { action: 'item_added', data: { item: itemSnapshot(item) } })
@@ -319,7 +443,7 @@ export function createOrdersService({ repo, customers, vehicles, audit, users, w
     },
 
     async updateItem(actor: SessionUser, id: string, itemId: string, data: OrderItemInput) {
-      return mutate(actor, id, async (unit, row) => {
+      return mutateQuote(actor, id, async (unit, row) => {
         const before = await unit.repo.getItem(actor.workshopId, id, itemId)
         if (before) await checkCatalog(actor, data, before)
         const after = before && (await unit.repo.updateItem(actor.workshopId, id, itemId, data))
@@ -333,7 +457,7 @@ export function createOrdersService({ repo, customers, vehicles, audit, users, w
     },
 
     async deleteItem(actor: SessionUser, id: string, itemId: string) {
-      return mutate(actor, id, async (unit, row) => {
+      return mutateQuote(actor, id, async (unit, row) => {
         const item = await unit.repo.deleteItem(actor.workshopId, id, itemId)
         if (!item) throw notFound('Partida')
         await logEvent(unit, actor, id, { action: 'item_removed', data: { item: itemSnapshot(item) } })
@@ -342,7 +466,7 @@ export function createOrdersService({ repo, customers, vehicles, audit, users, w
     },
 
     async setDiscount(actor: SessionUser, id: string, discount: OrderDiscountInput) {
-      return mutate(actor, id, async (unit, before) => {
+      return mutateQuote(actor, id, async (unit, before) => {
         const after = (await unit.repo.setDiscount(actor.workshopId, id, discount))!
         const [from, to] = [discountSnapshot(before), discountSnapshot(after)]
         if (JSON.stringify(from) !== JSON.stringify(to)) {
@@ -357,7 +481,7 @@ export function createOrdersService({ repo, customers, vehicles, audit, users, w
      * `from` (otra persona la movió), no se aplica. Cancelar guarda el estado
      * anterior y el motivo; reabrir los limpia.
      */
-    async changeStatus(actor: SessionUser, id: string, { from, to, reason }: ChangeOrderStatusInput) {
+    async changeStatus(actor: SessionUser, id: string, { from, to, reason, returnItemIds }: ChangeOrderStatusInput) {
       const row = await inTransaction(async (unit) => {
         const current = await unit.repo.get(actor.workshopId, id, { lock: true })
         if (!current) throw notFound('Orden')
@@ -384,7 +508,9 @@ export function createOrdersService({ repo, customers, vehicles, audit, users, w
             ? { status: to, statusBeforeCancel: from, cancelReason: reason }
             : { status: to, statusBeforeCancel: null, cancelReason: null },
         )
-        await logEvent(unit, actor, id, { action: 'status_changed', data: { from, to, reason } })
+        const effect = stockEffect(from, to)
+        const stock = effect ? await syncStock(unit, actor, id, effect, returnItemIds) : null
+        await logEvent(unit, actor, id, { action: 'status_changed', data: { from, to, reason, ...(stock ? { stock } : {}) } })
         return updated!
       })
       return toDetail(actor, row)

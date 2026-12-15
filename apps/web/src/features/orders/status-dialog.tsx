@@ -3,13 +3,18 @@ import {
   type ChangeOrderStatusInput,
   changeOrderStatusSchema,
   formatOrderNumber,
+  formatQuantity,
   ORDER_STATUS_LABELS,
   type OrderDetail,
+  type OrderStockLine,
+  PART_UNIT_LABELS,
   type StatusChange,
   statusChangeLabel,
+  stockEffect,
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle, PackageMinus, PackagePlus } from 'lucide-react'
 import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -25,7 +30,7 @@ import {
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { readApiError } from '@/lib/api'
-import { ordersKeys, useChangeOrderStatus } from './api'
+import { orderStockQueryOptions, ordersKeys, useChangeOrderStatus } from './api'
 import { showServerErrors } from './server-errors'
 
 const DESCRIPTIONS: Record<StatusChange['kind'], (from: string, to: string) => string> = {
@@ -47,11 +52,15 @@ export function StatusDialog({
 }) {
   const qc = useQueryClient()
   const mutation = useChangeOrderStatus(order.id)
+  const effect = change ? stockEffect(order.status, change.to) : null
+  const { data: stock } = useQuery({ ...orderStockQueryOptions(order.id), enabled: !!effect })
   const {
     register,
     handleSubmit,
     reset,
     setError,
+    watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<ChangeOrderStatusFormValues, unknown, ChangeOrderStatusInput>({
     resolver: zodResolver(changeOrderStatusSchema),
@@ -59,8 +68,12 @@ export function StatusDialog({
 
   // `from` y `to` no tienen campo en pantalla: van en los valores del formulario.
   useEffect(() => {
-    if (change) reset({ from: order.status, to: change.to, reason: '' })
+    if (change) {
+      const ask = stockEffect(order.status, change.to) === 'ask'
+      reset({ from: order.status, to: change.to, reason: '', returnItemIds: ask ? [] : undefined })
+    }
   }, [change, order.status, reset])
+  const returnItemIds = watch('returnItemIds') ?? []
 
   const onSubmit = handleSubmit(async (data) => {
     try {
@@ -97,6 +110,18 @@ export function StatusDialog({
               <DialogDescription>{DESCRIPTIONS[change.kind](from, to)}</DialogDescription>
             </DialogHeader>
             <form id="status-form" onSubmit={onSubmit} className="grid gap-4" noValidate>
+              {effect && stock ? (
+                <StockChanges
+                  effect={effect}
+                  lines={stock}
+                  selected={returnItemIds}
+                  onToggle={(itemId, on) =>
+                    setValue('returnItemIds', on ? [...returnItemIds, itemId] : returnItemIds.filter((x) => x !== itemId))
+                  }
+                />
+              ) : effect ? (
+                <p className="text-sm text-muted-foreground">Revisando refacciones…</p>
+              ) : null}
               <Field
                 id="status-reason"
                 label={change.reasonRequired ? 'Motivo' : 'Nota (opcional)'}
@@ -135,5 +160,109 @@ export function StatusDialog({
         ) : null}
       </DialogContent>
     </Dialog>
+  )
+}
+
+const quantityText = (l: Pick<OrderStockLine, 'unit'>, q: string | number) =>
+  `${formatQuantity(String(q))} ${PART_UNIT_LABELS[l.unit].toLowerCase()}`
+
+/**
+ * Qué pasa con las refacciones del almacén: las que salen al terminar (con la
+ * existencia que quedará), las que regresan a en proceso, o, al cancelar una
+ * terminada, la lista para marcar cuáles regresan físicamente.
+ */
+function StockChanges({
+  effect,
+  lines,
+  selected,
+  onToggle,
+}: {
+  effect: 'issue' | 'return' | 'ask'
+  lines: OrderStockLine[]
+  selected: string[]
+  onToggle: (itemId: string, on: boolean) => void
+}) {
+  if (effect === 'issue') {
+    const pending = lines
+      .map((l) => ({ ...l, n: Number(l.quantity) - Number(l.issued) }))
+      .filter((l) => l.n > 0)
+    if (pending.length === 0) return null
+    // La misma refacción puede venir en varias partidas: la existencia se va descontando.
+    const left = new Map<string, number>()
+    const after = new Map(
+      pending.map((l) => {
+        const n = (left.get(l.partId) ?? Number(l.stock)) - l.n
+        left.set(l.partId, n)
+        return [l.itemId, { before: n + l.n, after: n }]
+      }),
+    )
+    const negative = [...left.values()].some((n) => n < 0)
+    return (
+      <section className="grid gap-2 rounded-md border p-3 text-sm" aria-label="Salen del almacén">
+        <h3 className="flex items-center gap-2 font-medium">
+          <PackageMinus className="size-4" aria-hidden /> Salen del almacén
+        </h3>
+        <ul className="grid gap-1">
+          {pending.map((l) => {
+            const s = after.get(l.itemId)!
+            return (
+              <li key={l.itemId} className="flex justify-between gap-4">
+                <span>
+                  {l.description} <span className="text-muted-foreground">× {quantityText(l, l.n)}</span>
+                </span>
+                <span className={`shrink-0 tabular-nums ${s.after < 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
+                  Existencia {formatQuantity(String(s.before))} → {formatQuantity(String(s.after))}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+        {negative ? (
+          <p className="flex items-center gap-2 text-destructive">
+            <AlertTriangle className="size-4 shrink-0" aria-hidden />
+            Alguna existencia quedará negativa: falta registrar una entrada o hacer un ajuste.
+          </p>
+        ) : null}
+      </section>
+    )
+  }
+
+  const out = lines.filter((l) => Number(l.issued) > 0)
+  if (out.length === 0) return null
+  if (effect === 'return') {
+    return (
+      <section className="grid gap-2 rounded-md border p-3 text-sm" aria-label="Regresan al almacén">
+        <h3 className="flex items-center gap-2 font-medium">
+          <PackagePlus className="size-4" aria-hidden /> Regresan al almacén
+        </h3>
+        <ul className="grid gap-1">
+          {out.map((l) => (
+            <li key={l.itemId}>
+              {l.description} <span className="text-muted-foreground">× {quantityText(l, l.issued)}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="text-muted-foreground">Vuelven a salir cuando la orden se termine otra vez.</p>
+      </section>
+    )
+  }
+
+  return (
+    <fieldset className="grid gap-2 rounded-md border p-3 text-sm">
+      <legend className="px-1 font-medium">¿Qué piezas regresan al almacén?</legend>
+      <p className="text-muted-foreground">
+        Marca las que regresan físicamente. Las demás (por ejemplo, una pieza que ya quedó instalada) se quedan como salida.
+      </p>
+      {out.map((l) => (
+        <label key={l.itemId} className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={selected.includes(l.itemId)}
+            onChange={(e) => onToggle(l.itemId, e.target.checked)}
+          />
+          {l.description} <span className="text-muted-foreground">× {quantityText(l, l.issued)}</span>
+        </label>
+      ))}
+    </fieldset>
   )
 }

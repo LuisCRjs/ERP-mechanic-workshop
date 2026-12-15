@@ -117,6 +117,11 @@ export function createVehiclesService({ repo, customers }: { repo: VehiclesRepo;
       return repo.searchIds(actor.workshopId, q, limit)
     },
 
+    /** Vehículos de un modelo (id y año): para saber qué refacciones se le han puesto a ese modelo. */
+    async listByModel(actor: SessionUser, modelId: string) {
+      return repo.listByModel(actor.workshopId, modelId)
+    },
+
     async create(actor: SessionUser, data: VehicleInput) {
       const owner = await ownerOf(actor, data.customerId)
       const row = await repo.create(actor.workshopId, await withCatalog(actor, data)).catch(translateDuplicate)

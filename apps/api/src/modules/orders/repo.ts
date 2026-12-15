@@ -1,5 +1,12 @@
 import { and, asc, count, type DbConn, desc, eq, inArray, orderItems, orderSequences, or, serviceOrders, sql } from '@erp/db'
-import type { OrderDiscountInput, OrderItemInput, OrderReceptionInput, OrderStatus, UpdateOrderInput } from '@erp/shared'
+import {
+  type OrderDiscountInput,
+  type OrderItemInput,
+  type OrderReceptionInput,
+  type OrderStatus,
+  STOCK_ISSUED_STATUSES,
+  type UpdateOrderInput,
+} from '@erp/shared'
 
 export type OrderFilters = {
   status?: OrderStatus
@@ -155,6 +162,35 @@ export function createOrdersRepo(db: DbConn) {
           ),
         )
         .orderBy(orderItems.partId, desc(serviceOrders.createdAt))
+    },
+
+    /** Folios de varias órdenes. */
+    numbers(workshopId: string, ids: string[]) {
+      if (ids.length === 0) return Promise.resolve([])
+      return db
+        .select({ id: serviceOrders.id, number: serviceOrders.number })
+        .from(serviceOrders)
+        .where(and(eq(serviceOrders.workshopId, workshopId), inArray(serviceOrders.id, ids)))
+    },
+
+    /**
+     * Refacciones del catálogo en órdenes terminadas o entregadas de esos
+     * vehículos: una fila por refacción, orden y vehículo.
+     */
+    partUsage(workshopId: string, vehicleIds: string[]) {
+      if (vehicleIds.length === 0) return Promise.resolve([])
+      return db
+        .selectDistinct({ partId: sql<string>`${orderItems.partId}`, orderId: serviceOrders.id, vehicleId: serviceOrders.vehicleId })
+        .from(orderItems)
+        .innerJoin(serviceOrders, eq(serviceOrders.id, orderItems.orderId))
+        .where(
+          and(
+            eq(orderItems.workshopId, workshopId),
+            inArray(serviceOrders.vehicleId, vehicleIds),
+            inArray(serviceOrders.status, [...STOCK_ISSUED_STATUSES]),
+            sql`${orderItems.partId} is not null`,
+          ),
+        )
     },
 
     listItems(workshopId: string, orderId: string) {

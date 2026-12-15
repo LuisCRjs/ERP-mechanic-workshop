@@ -3,6 +3,7 @@ import {
   createOrderSchema,
   formatOrderNumber,
   isOrderEditable,
+  isQuoteEditable,
   parseOrderNumber,
   updateOrderSchema,
 } from './orders.ts'
@@ -115,5 +116,14 @@ describe('isOrderEditable', () => {
     expect(isOrderEditable('finished')).toBe(true)
     expect(isOrderEditable('delivered')).toBe(false)
     expect(isOrderEditable('cancelled')).toBe(false)
+  })
+})
+
+describe('isQuoteEditable', () => {
+  it('la cotización se bloquea al terminar (las piezas ya salieron) y en órdenes cerradas', () => {
+    expect(isQuoteEditable('in_progress')).toBe(true)
+    expect(isQuoteEditable('finished')).toBe(false)
+    expect(isQuoteEditable('delivered')).toBe(false)
+    expect(isQuoteEditable('cancelled')).toBe(false)
   })
 })

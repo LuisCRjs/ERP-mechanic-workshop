@@ -26,6 +26,10 @@ export const itemSnapshotSchema = z.object({
 })
 export type ItemSnapshot = z.infer<typeof itemSnapshotSchema>
 
+/** Refacción que salió o regresó al almacén con un cambio de estado. */
+export const stockLineSnapshotSchema = z.object({ description: z.string(), quantity: z.string() })
+export type StockLineSnapshot = z.infer<typeof stockLineSnapshotSchema>
+
 /** Descuento global como se guarda (sin transformar). */
 export const discountSnapshotSchema = z.object({ type: z.union([z.literal('none'), discountTypeSchema]), value: z.string().optional() })
 export type DiscountSnapshot = z.infer<typeof discountSnapshotSchema>
@@ -36,7 +40,13 @@ export const orderEventDataSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('reception_updated'), data: z.object({ changes: changesSchema }) }),
   z.object({
     action: z.literal('status_changed'),
-    data: z.object({ from: orderStatusSchema, to: orderStatusSchema, reason: z.string().nullable() }),
+    data: z.object({
+      from: orderStatusSchema,
+      to: orderStatusSchema,
+      reason: z.string().nullable(),
+      /** Refacciones que salieron del almacén o regresaron con el cambio. */
+      stock: z.object({ out: stockLineSnapshotSchema.array(), returned: stockLineSnapshotSchema.array() }).optional(),
+    }),
   }),
   z.object({ action: z.literal('item_added'), data: z.object({ item: itemSnapshotSchema }) }),
   z.object({ action: z.literal('item_updated'), data: z.object({ item: itemSnapshotSchema, changes: changesSchema }) }),

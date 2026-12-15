@@ -13,6 +13,7 @@ import {
   PART_UNIT_LABELS,
   type Part,
   STOCK_MOVEMENT_TYPE_LABELS,
+  formatOrderNumber,
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
@@ -173,6 +174,14 @@ function Movements({ part, showPrices }: { part: Part; showPrices: boolean }) {
                         {' '}
                         <Link to="/receipts/$receiptId" params={{ receiptId: m.receipt.id }} className="font-mono text-xs hover:underline">
                           {formatReceiptNumber(m.receipt.number)}
+                        </Link>
+                      </>
+                    ) : null}
+                    {m.order ? (
+                      <>
+                        {' '}
+                        <Link to="/orders/$orderId" params={{ orderId: m.order.id }} className="font-mono text-xs hover:underline">
+                          {formatOrderNumber(m.order.number)}
                         </Link>
                       </>
                     ) : null}
