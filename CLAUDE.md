@@ -1,0 +1,118 @@
+# ERP Taller Mecánico
+
+ERP web para administrar un taller mecánico: clientes, vehículos, órdenes de servicio, inventario de refacciones, cobros y agenda.
+
+## Contexto
+
+- Al inicio lo usará **un solo taller**.
+- Debe quedar **multi-tenant ready**: todas las tablas de negocio llevan `taller_id` desde el día uno (por ahora siempre fijo), por si después se vuelve SaaS.
+- Arquitectura: **monolito modular**. Nada de microservicios.
+
+## Stack
+
+| Capa | Tecnología |
+|---|---|
+| Lenguaje | TypeScript (`strict`) en front y back |
+| Backend | Node.js + Hono |
+| Base de datos | PostgreSQL |
+| ORM | Drizzle (migraciones con drizzle-kit) |
+| Autenticación | Better Auth |
+| Contenedores | Docker / Docker Compose |
+| Frontend | React + Vite |
+| Router | TanStack Router (o React Router) |
+| Formularios | React Hook Form + Zod |
+| Datos de API | TanStack Query + Axios |
+| UI | shadcn/ui + Tailwind CSS |
+| Estado local | Zustand (solo estado de UI, nunca datos del servidor) |
+| Monorepo | pnpm workspaces |
+
+## Estructura
+
+```
+apps/
+  web/                  # React + Vite
+    src/features/       # una carpeta por funcionalidad (clientes, vehiculos, ordenes...)
+  api/                  # Hono
+    src/modules/
+      clientes/         # routes, service, repo
+      vehiculos/
+      ordenes/
+      inventario/
+      cobros/
+      agenda/
+      usuarios/
+packages/
+  db/                   # esquema Drizzle + migraciones
+  shared/               # tipos y esquemas Zod compartidos front/back
+```
+
+## Reglas de arquitectura
+
+- **Un módulo no toca las tablas de otro.** Se comunican llamando al servicio del otro módulo (ej. `ordenes` usa el servicio de `inventario` para descontar stock, nunca un UPDATE directo).
+- **Esquemas Zod en `packages/shared`**, usados tanto en formularios como en validación de la API.
+- **Dinero**: `numeric` en Postgres (o centavos en entero). Nunca `float`.
+- **Inventario como libro de movimientos** (entradas, salidas, ajustes). El stock se calcula/deriva de los movimientos.
+- **Partidas de orden guardan el precio del momento**; cambiar un precio no altera órdenes pasadas.
+- **Órdenes de servicio como máquina de estados**:
+  `recepcion → diagnostico → cotizacion → aprobada → en_proceso → terminada → entregada` (+ `cancelada`).
+- Partidas de orden de tipo `refaccion` o `mano_obra`.
+- **Bitácora de auditoría**: quién cambió qué y cuándo.
+- Roles: `admin`, `recepcion`, `mecanico`, `caja`.
+
+## Infraestructura (fase inicial, un taller)
+
+- **AWS Lightsail**, una instancia (~2 GB RAM) con Docker Compose:
+  - **Caddy**: HTTPS automático, sirve el build estático de Vite y hace proxy de `/api` a Hono.
+  - **api**: Hono.
+  - **postgres**: con volumen persistente.
+- **S3**: fotos de vehículos, PDFs (cotizaciones/órdenes) y respaldos.
+- **Respaldos**: `pg_dump` diario por cron a S3 (retención 30 días) + snapshots de Lightsail. Probar restauración.
+- **Deploy**: GitHub Actions → build de imagen → GHCR → SSH `docker compose pull && docker compose up -d`.
+- Toda la config por variables de entorno, para migrar después sin cambiar código (Postgres → RDS, API → Fargate, front → S3 + CloudFront).
+
+## Forma de trabajo: vertical slices
+
+Se trabaja **una funcionalidad a la vez, de punta a punta**. No se construye "toda la base de datos" ni "toda la API" primero.
+
+Cada slice incluye, en este orden:
+
+1. Tablas/migración en Drizzle (solo las que el slice necesita).
+2. Esquemas Zod en `packages/shared`.
+3. Endpoints en Hono (módulo correspondiente).
+4. Pantalla(s) en React (`apps/web/src/features/<feature>`).
+5. Tests (Vitest) de la lógica del slice.
+6. Desplegado y usable.
+
+**Un slice está terminado solo si alguien puede usarlo en el navegador.** No se empieza el siguiente hasta cerrar el actual.
+
+### Orden de slices
+
+**Slice 0 — Esqueleto andando (walking skeleton)**
+Monorepo pnpm, Docker Compose local (Postgres), Hono con `/health`, Vite + React + Tailwind + shadcn/ui mostrando una página, Drizzle conectado, `talleres` con un taller semilla, GitHub Actions y primer deploy a Lightsail con Caddy.
+
+**MVP**
+1. Login y usuarios con roles (Better Auth).
+2. Clientes: alta, búsqueda, edición.
+3. Vehículos ligados a un cliente.
+4. Recepción: crear orden de servicio para un vehículo (estado `recepcion`).
+5. Partidas y cotización (refacción / mano de obra, totales) + PDF.
+6. Flujo de estados de la orden hasta `entregada` + bitácora de auditoría.
+
+**Después del MVP**
+7. Catálogo de refacciones y entradas de inventario.
+8. Salidas de inventario desde partidas de orden.
+9. Proveedores y compras.
+10. Cobros: pagos parciales y anticipos.
+11. Facturación CFDI vía PAC.
+12. Agenda de citas.
+13. Reportes.
+14. Avisos por WhatsApp.
+
+## Siguiente paso
+
+**Slice 0**: el esqueleto andando, desplegado en Lightsail.
+
+## Pendientes
+
+- Elegir PAC para facturación (fase 3).
+- TanStack Router vs React Router.
