@@ -1,8 +1,11 @@
 import {
+  canDeliverWithBalance,
   type ChangeOrderStatusFormValues,
   type ChangeOrderStatusInput,
   changeOrderStatusSchema,
+  formatMoney,
   formatOrderNumber,
+  fromHundredths,
   formatQuantity,
   ORDER_STATUS_LABELS,
   type OrderDetail,
@@ -11,6 +14,7 @@ import {
   type StatusChange,
   statusChangeLabel,
   stockEffect,
+  toHundredths,
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -29,6 +33,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
+import { useCurrentUser } from '@/features/auth/session'
 import { readApiError } from '@/lib/api'
 import { orderStockQueryOptions, ordersKeys, useChangeOrderStatus } from './api'
 import { showServerErrors } from './server-errors'
@@ -51,7 +56,13 @@ export function StatusDialog({
   onClose: () => void
 }) {
   const qc = useQueryClient()
+  const me = useCurrentUser()
   const mutation = useChangeOrderStatus(order.id)
+  const balance = toHundredths(order.balance)
+  // Entregar con saldo: solo el Administrador (a crédito) y con motivo.
+  const credit = change?.to === 'delivered' && balance > 0
+  const blocked = credit && !canDeliverWithBalance(me.role)
+  const reasonRequired = !!change?.reasonRequired || credit
   const effect = change ? stockEffect(order.status, change.to) : null
   const { data: stock } = useQuery({ ...orderStockQueryOptions(order.id), enabled: !!effect })
   const {
@@ -76,6 +87,10 @@ export function StatusDialog({
   const returnItemIds = watch('returnItemIds') ?? []
 
   const onSubmit = handleSubmit(async (data) => {
+    if (credit && !data.reason) {
+      setError('reason', { message: 'Escribe el motivo para entregar con saldo pendiente' })
+      return
+    }
     try {
       const updated = await mutation.mutateAsync(data)
       toast.success(`${formatOrderNumber(updated.number)}: ${ORDER_STATUS_LABELS[updated.status]}`)
@@ -110,6 +125,25 @@ export function StatusDialog({
               <DialogDescription>{DESCRIPTIONS[change.kind](from, to)}</DialogDescription>
             </DialogHeader>
             <form id="status-form" onSubmit={onSubmit} className="grid gap-4" noValidate>
+              {credit ? (
+                <div className="grid gap-1 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+                  <p className="flex items-center gap-2 font-medium text-destructive">
+                    <AlertTriangle className="size-4 shrink-0" aria-hidden />
+                    Saldo pendiente de {formatMoney(order.balance)}
+                  </p>
+                  <p className="text-muted-foreground">
+                    {blocked
+                      ? 'Registra el cobro antes de entregar. Solo el Administrador puede entregarla a crédito.'
+                      : 'Se entregará a crédito y quedará en Por cobrar. Escribe el motivo.'}
+                  </p>
+                </div>
+              ) : null}
+              {change.kind === 'cancel' && balance < toHundredths(order.total) ? (
+                <p className="rounded-md border p-3 text-sm text-muted-foreground">
+                  Tiene {formatMoney(fromHundredths(toHundredths(order.total) - balance))} cobrados: después de cancelar,
+                  registra la devolución en Cobros.
+                </p>
+              ) : null}
               {effect && stock ? (
                 <StockChanges
                   effect={effect}
@@ -124,13 +158,13 @@ export function StatusDialog({
               ) : null}
               <Field
                 id="status-reason"
-                label={change.reasonRequired ? 'Motivo' : 'Nota (opcional)'}
+                label={reasonRequired ? 'Motivo' : 'Nota (opcional)'}
                 error={errors.reason?.message}
               >
                 <Textarea
                   id="status-reason"
                   rows={3}
-                  autoFocus={change.reasonRequired}
+                  autoFocus={reasonRequired}
                   aria-invalid={!!errors.reason}
                   placeholder={
                     change.kind === 'cancel'
@@ -151,9 +185,9 @@ export function StatusDialog({
                 type="submit"
                 form="status-form"
                 variant={destructive ? 'destructive' : 'default'}
-                disabled={isSubmitting}
+                disabled={isSubmitting || blocked}
               >
-                {isSubmitting ? 'Guardando…' : destructive ? 'Sí, cancelar orden' : 'Confirmar'}
+                {isSubmitting ? 'Guardando…' : destructive ? 'Sí, cancelar orden' : credit ? 'Entregar a crédito' : 'Confirmar'}
               </Button>
             </DialogFooter>
           </>

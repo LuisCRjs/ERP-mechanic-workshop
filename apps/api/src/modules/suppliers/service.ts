@@ -12,6 +12,7 @@ import {
   SUPPLIERS_PER_PAGE,
   toHundredths,
 } from '@erp/shared'
+import { mexicoToday } from '../../lib/dates.ts'
 import { BusinessError, notFound, uniqueViolation } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
 import type { AuditService } from '../audit/service.ts'
@@ -40,9 +41,6 @@ type Deps = SuppliersUnit & {
 
 const fieldError = (field: string, message: string, status: 400 | 409 = 400) =>
   new BusinessError(status, message, { [field]: [message] })
-
-/** Fecha local de México: los vencimientos se cuentan por día del taller. */
-const mexicoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date())
 
 function translateDuplicate(err: unknown): never {
   const constraint = uniqueViolation(err)

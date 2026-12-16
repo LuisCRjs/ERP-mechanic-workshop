@@ -73,6 +73,8 @@ function useOrderDetailMutation<V>(request: (vars: V) => Promise<{ data: unknown
       void qc.invalidateQueries({ queryKey: [...ordersKeys.all, 'filters'] })
       void qc.invalidateQueries({ queryKey: ordersKeys.history(order.id) })
       void qc.invalidateQueries({ queryKey: ordersKeys.stock(order.id) })
+      // El total o el estado cambian el saldo (módulo de cobros: `paymentsKeys`).
+      void qc.invalidateQueries({ queryKey: ['payments'] })
       onSaved?.()
     },
   })

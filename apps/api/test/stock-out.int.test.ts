@@ -126,8 +126,8 @@ describe('salida al terminar', () => {
     expect(await stockOf(balata)).toBe('-1.000')
     expect((await orderStock(id)).map((l) => l.issued)).toEqual(['4.000', '2.000'])
 
-    // Entregar y reabrir (entregada → terminada) no mueve el almacén.
-    await json(await move(id, 'finished', 'delivered'), 200, orderDetailSchema)
+    // Entregar (a crédito: no se ha cobrado) y reabrir (entregada → terminada) no mueve el almacén.
+    await json(await move(id, 'finished', 'delivered', { reason: 'A crédito' }, adminCookie), 200, orderDetailSchema)
     await json(await move(id, 'delivered', 'finished', { reason: 'Se entregó por error' }, adminCookie), 200, orderDetailSchema)
     expect(await stockOf(bujia)).toBe('6.000')
 
@@ -150,7 +150,7 @@ describe('salida al terminar', () => {
   it('saltar a entregada también saca las piezas', async () => {
     const { id } = await orderInProgress([partItem(bujia, '1')])
     const before = Number(await stockOf(bujia))
-    await json(await move(id, 'in_progress', 'delivered'), 200, orderDetailSchema)
+    await json(await move(id, 'in_progress', 'delivered', { reason: 'A crédito' }, adminCookie), 200, orderDetailSchema)
     expect(Number(await stockOf(bujia))).toBe(before - 1)
   })
 

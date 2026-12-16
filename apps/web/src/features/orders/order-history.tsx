@@ -1,5 +1,6 @@
 import {
   CLOSED_ORDER_STATUSES,
+  CUSTOMER_PAYMENT_KIND_LABELS,
   type DiscountSnapshot,
   type FieldChanges,
   formatMoney,
@@ -8,6 +9,8 @@ import {
   ITEM_KIND_LABELS,
   type ItemSnapshot,
   LABOR_MODE_LABELS,
+  PAYMENT_METHOD_LABELS,
+  type PaymentSnapshot,
   type LaborMode,
   ORDER_STATUS_LABELS,
   type OrderEvent,
@@ -68,6 +71,9 @@ const discountText = (d: DiscountSnapshot) =>
       ? `${formatQuantity(d.value)}%`
       : formatMoney(d.value)
 
+const paymentText = (p: PaymentSnapshot) =>
+  `${CUSTOMER_PAYMENT_KIND_LABELS[p.kind].toLowerCase()} de ${formatMoney(p.amount)} (${PAYMENT_METHOD_LABELS[p.method].toLowerCase()})`
+
 /** Frase de lo que pasó, después del nombre de quien lo hizo. */
 function summary(event: OrderEvent): string {
   switch (event.action) {
@@ -89,6 +95,10 @@ function summary(event: OrderEvent): string {
       return `quitó la partida: ${itemText(event.data.item)}`
     case 'discount_changed':
       return `cambió el descuento global de ${discountText(event.data.from)} a ${discountText(event.data.to)}`
+    case 'payment_created':
+      return `registró ${event.data.kind === 'refund' ? 'una' : 'un'} ${paymentText(event.data)}`
+    case 'payment_cancelled':
+      return `canceló ${event.data.kind === 'refund' ? 'la' : 'el'} ${paymentText(event.data)}`
   }
 }
 
@@ -128,8 +138,10 @@ function Details({ event }: { event: OrderEvent }) {
       return <ChangeList changes={event.data.changes} labels={RECEPTION_FIELD_LABELS} valueText={receptionValueText} />
     case 'item_updated':
       return <ChangeList changes={event.data.changes} labels={ITEM_FIELD_LABELS} valueText={itemValueText} />
+    case 'payment_cancelled':
+      return <p className="whitespace-pre-line text-muted-foreground">Motivo: {event.data.reason}</p>
     case 'status_changed': {
-      const { reason, stock } = event.data
+      const { reason, stock, creditBalance } = event.data
       const lines = (title: string, items: StockLineSnapshot[]) =>
         items.length ? (
           <p className="text-muted-foreground">
@@ -142,6 +154,9 @@ function Details({ event }: { event: OrderEvent }) {
             <p className="whitespace-pre-line text-muted-foreground">
               {event.data.to === 'cancelled' || CLOSED_ORDER_STATUSES.includes(event.data.from) ? 'Motivo' : 'Nota'}: {reason}
             </p>
+          ) : null}
+          {creditBalance ? (
+            <p className="text-muted-foreground">Entregada a crédito con saldo pendiente de {formatMoney(creditBalance)}</p>
           ) : null}
           {stock ? lines('Salieron del almacén', stock.out) : null}
           {stock ? lines('Regresaron al almacén', stock.returned) : null}

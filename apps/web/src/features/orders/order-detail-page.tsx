@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatDateTime, formatMileage } from './format'
 import { CollapsibleSection, receptionSummary } from './reception-details'
+import { PaymentsSection } from '@/features/payments/payments-section'
 import { OrderHistory } from './order-history'
 import { QuoteSection } from './quote-section'
 import { OrderStatusBadge } from './status-badge'
@@ -140,6 +141,8 @@ export function OrderDetailPage({ order }: { order: OrderDetail }) {
       </Card>
 
       <QuoteSection order={order} editable={isQuoteEditable(order.status)} />
+
+      <PaymentsSection order={order} />
 
       <CollapsibleSection
         title="Gasolina, inventario y daños"

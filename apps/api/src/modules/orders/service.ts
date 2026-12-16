@@ -1,7 +1,11 @@
 import type { OrderItemRow, ServiceOrderRow } from '@erp/db'
 import {
+  canDeliverWithBalance,
   type ChangeOrderStatusInput,
   computeTotals,
+  formatMoney,
+  orderBalance,
+  toHundredths,
   diffFields,
   type DiscountSnapshot,
   type ItemSnapshot,
@@ -37,6 +41,7 @@ import type { SessionUser } from '../../middleware/auth.ts'
 import type { AuditService } from '../audit/service.ts'
 import type { CustomersService } from '../customers/service.ts'
 import { fromThousandths, type OrderStock, type OrderStockMove, toThousandths } from '../inventory/service.ts'
+import type { BillableOrder, OrderBilling, OrderPaymentsLookup } from '../payments/service.ts'
 import type { UsersService } from '../users/service.ts'
 import type { VehiclesService } from '../vehicles/service.ts'
 import type { WorkshopsService } from '../workshops/service.ts'
@@ -59,6 +64,8 @@ export type OrderUnit = {
   audit: AuditService
   /** Almacén (módulo `inventory`): las salidas se guardan con el cambio de estado. */
   stock: OrderStock
+  /** Cobros (módulo `payments`): el saldo para entregar se lee con la orden bloqueada. */
+  payments: OrderPaymentsLookup
 }
 
 /** Catálogos de otros módulos, para validar las partidas. */
@@ -159,7 +166,18 @@ async function resolveVehicle(actor: SessionUser, choice: VehicleChoice, { custo
  * Las órdenes guardan ids de cliente, vehículo y usuario; los datos para mostrarlos
  * se piden a los servicios de esos módulos (este módulo no lee sus tablas).
  */
-export function createOrdersService({ repo, customers, vehicles, audit, stock, users, workshops, catalog, inTransaction }: Deps) {
+export function createOrdersService({
+  repo,
+  customers,
+  vehicles,
+  audit,
+  stock,
+  payments,
+  users,
+  workshops,
+  catalog,
+  inTransaction,
+}: Deps) {
   /**
    * La refacción o el servicio de la partida deben existir. Si se eligió uno
    * nuevo (no el que ya tenía la partida), además debe estar activo.
@@ -179,10 +197,11 @@ export function createOrdersService({ repo, customers, vehicles, audit, stock, u
 
   async function toOrders(actor: SessionUser, rows: ServiceOrderRow[]): Promise<Order[]> {
     if (rows.length === 0) return []
-    const [cs, vs, us] = await Promise.all([
+    const [cs, vs, us, sums] = await Promise.all([
       customers.getMany(actor, rows.map((r) => r.customerId)),
       vehicles.getMany(actor, rows.map((r) => r.vehicleId)),
       users.getNames(actor, rows.map((r) => r.receivedById)),
+      payments.sums(actor, rows.map((r) => r.id)),
     ])
     const customerById = new Map(cs.map((c) => [c.id, c]))
     const vehicleById = new Map(vs.map((v) => [v.id, v]))
@@ -208,6 +227,9 @@ export function createOrdersService({ repo, customers, vehicles, audit, stock, u
         otherBelongings: r.otherBelongings,
         damageNotes: r.damageNotes,
         receivedBy: { id: u.id, name: u.name },
+        total: r.total,
+        balance: orderBalance(r, sums.get(r.id)!).balance,
+        deliveredAt: r.deliveredAt,
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
       }
@@ -248,7 +270,11 @@ export function createOrdersService({ repo, customers, vehicles, audit, stock, u
           'La orden está terminada y sus refacciones ya salieron del almacén: regrésala a En proceso para cambiar la cotización',
         )
       }
-      return fn(unit, current)
+      const after = await fn(unit, current)
+      if (!quote) return after
+      // El total guardado sigue a la cotización, en la misma transacción.
+      const { total } = toQuote(after, await unit.repo.listItems(actor.workshopId, id)).totals
+      return total === after.total ? after : (await unit.repo.setTotal(actor.workshopId, id, total))!
     })
     return toDetail(actor, row)
   }
@@ -308,6 +334,29 @@ export function createOrdersService({ repo, customers, vehicles, audit, stock, u
     }
     await unit.stock.move(actor, orderId, moves)
     return out.length || returned.length ? { out, returned } : null
+  }
+
+  /**
+   * Al entregar: si el cliente todavía debe, solo el Administrador la entrega
+   * (a crédito) y con motivo. Devuelve lo que quedó a deber, para la bitácora.
+   * La orden ya está bloqueada: un cobro simultáneo espera a que esto termine.
+   */
+  async function deliveryBalance(unit: OrderUnit, actor: SessionUser, order: ServiceOrderRow, reason: string | null) {
+    const sums = (await unit.payments.sums(actor, [order.id])).get(order.id)!
+    const { balance } = orderBalance({ status: 'delivered', total: order.total }, sums)
+    if (toHundredths(balance) <= 0) return null
+    if (!canDeliverWithBalance(actor.role)) {
+      throw new BusinessError(
+        403,
+        `La orden tiene saldo pendiente de ${formatMoney(balance)}: regístralo como cobro o pide al Administrador que la entregue a crédito`,
+      )
+    }
+    if (!reason) {
+      throw new BusinessError(400, 'Escribe el motivo para entregar con saldo pendiente', {
+        reason: ['Escribe el motivo para entregar con saldo pendiente'],
+      })
+    }
+    return balance
   }
 
   return {
@@ -370,6 +419,18 @@ export function createOrdersService({ repo, customers, vehicles, audit, stock, u
           stock: p?.stock ?? '0.000',
         }
       })
+    },
+
+    /**
+     * Cuentas por cobrar: órdenes entregadas a las que todavía se les debe, de
+     * la entrega más antigua a la más reciente.
+     */
+    async receivables(actor: SessionUser): Promise<Order[]> {
+      const candidates = await repo.deliveredWithTotal(actor.workshopId)
+      const sums = await payments.sums(actor, candidates.map((o) => o.id))
+      const ids = candidates.filter((o) => toHundredths(orderBalance(o, sums.get(o.id)!).balance) > 0).map((o) => o.id)
+      const rows = await repo.getMany(actor.workshopId, ids)
+      return (await toOrders(actor, rows)).sort((a, b) => a.deliveredAt!.getTime() - b.deliveredAt!.getTime())
     },
 
     /** Folios de las órdenes (para los movimientos de inventario). */
@@ -501,16 +562,19 @@ export function createOrdersService({ repo, customers, vehicles, audit, stock, u
                 `No se puede pasar de ${ORDER_STATUS_LABELS[from]} a ${ORDER_STATUS_LABELS[to]}`,
               )
         }
-        const updated = await unit.repo.setStatus(
-          actor.workshopId,
-          id,
-          change.kind === 'cancel'
-            ? { status: to, statusBeforeCancel: from, cancelReason: reason }
-            : { status: to, statusBeforeCancel: null, cancelReason: null },
-        )
+        const creditBalance = to === 'delivered' ? await deliveryBalance(unit, actor, current, reason) : null
+        const updated = await unit.repo.setStatus(actor.workshopId, id, {
+          status: to,
+          statusBeforeCancel: change.kind === 'cancel' ? from : null,
+          cancelReason: change.kind === 'cancel' ? reason : null,
+          deliveredAt: to === 'delivered' ? new Date() : null,
+        })
         const effect = stockEffect(from, to)
         const stock = effect ? await syncStock(unit, actor, id, effect, returnItemIds) : null
-        await logEvent(unit, actor, id, { action: 'status_changed', data: { from, to, reason, ...(stock ? { stock } : {}) } })
+        await logEvent(unit, actor, id, {
+          action: 'status_changed',
+          data: { from, to, reason, ...(stock ? { stock } : {}), ...(creditBalance ? { creditBalance } : {}) },
+        })
         return updated!
       })
       return toDetail(actor, row)
@@ -529,3 +593,17 @@ export function createOrdersService({ repo, customers, vehicles, audit, stock, u
 }
 
 export type OrdersService = ReturnType<typeof createOrdersService>
+
+/**
+ * Lo que el módulo `payments` consulta de las órdenes, sobre la conexión que se
+ * le dé (la del cobro): así la orden queda bloqueada mientras se registra.
+ */
+export function createOrderBilling(repo: OrdersRepo): OrderBilling {
+  const toBillable = (r: ServiceOrderRow | null): BillableOrder | null =>
+    r && { id: r.id, number: r.number, status: r.status, total: r.total, customerId: r.customerId }
+  return {
+    lock: async (actor, id) => toBillable(await repo.get(actor.workshopId, id, { lock: true })),
+    get: async (actor, id) => toBillable(await repo.get(actor.workshopId, id)),
+    numbers: (actor, ids) => repo.numbers(actor.workshopId, [...new Set(ids)]),
+  }
+}

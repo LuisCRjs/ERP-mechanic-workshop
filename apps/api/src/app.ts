@@ -23,7 +23,10 @@ import { vehiclesRoutes } from './modules/vehicles/routes.ts'
 import { createVehiclesService } from './modules/vehicles/service.ts'
 import { createOrdersRepo } from './modules/orders/repo.ts'
 import { ordersRoutes } from './modules/orders/routes.ts'
-import { createOrdersService } from './modules/orders/service.ts'
+import { createOrderBilling, createOrdersService } from './modules/orders/service.ts'
+import { createPaymentsRepo } from './modules/payments/repo.ts'
+import { paymentsRoutes } from './modules/payments/routes.ts'
+import { createOrderPayments, createPaymentsService, type PaymentsUnit } from './modules/payments/service.ts'
 import { createWorkshopsRepo } from './modules/workshops/repo.ts'
 import { workshopRoutes } from './modules/workshops/routes.ts'
 import { createWorkshopsService } from './modules/workshops/service.ts'
@@ -51,7 +54,8 @@ function orderUnit(conn: DbConn, users: UsersService, priceLists: PriceListsLook
   const vehicles = createVehiclesService({ repo: createVehiclesRepo(conn), customers })
   const audit = createAuditService({ repo: createAuditRepo(conn), users })
   const stock = createOrderStock(createInventoryRepo(conn))
-  return { customers, vehicles, audit, stock, repo: createOrdersRepo(conn) }
+  const payments = createOrderPayments(createPaymentsRepo(conn))
+  return { customers, vehicles, audit, stock, payments, repo: createOrdersRepo(conn) }
 }
 
 type PriceListsLookup = Parameters<typeof createCustomersService>[0]['priceLists']
@@ -64,6 +68,15 @@ function inventoryUnit(conn: DbConn, users: UsersService): InventoryUnit {
 /** Proveedores y pagos sobre una conexión: el pago y su bitácora en la misma transacción. */
 function suppliersUnit(conn: DbConn, users: UsersService): SuppliersUnit {
   return { repo: createSuppliersRepo(conn), audit: createAuditService({ repo: createAuditRepo(conn), users }) }
+}
+
+/** Cobros sobre una conexión: el cobro, su bitácora y el bloqueo de la orden en la misma transacción. */
+function paymentsUnit(conn: DbConn, users: UsersService): PaymentsUnit {
+  return {
+    repo: createPaymentsRepo(conn),
+    audit: createAuditService({ repo: createAuditRepo(conn), users }),
+    orders: createOrderBilling(createOrdersRepo(conn)),
+  }
 }
 
 /** Construye la app a partir de sus dependencias (BD y auth), para poder testearla. */
@@ -119,6 +132,12 @@ export function createApp({ db, auth, version, logRequests }: AppDeps) {
     },
     inTransaction: (fn) => db.transaction((tx) => fn(orderUnit(tx, users, priceLists))),
   })
+  const payments = createPaymentsService({
+    ...paymentsUnit(db, users),
+    users,
+    customers,
+    inTransaction: (fn) => db.transaction((tx) => fn(paymentsUnit(tx, users))),
+  })
 
   const app = new Hono<AppEnv>().basePath('/api')
 
@@ -149,6 +168,7 @@ export function createApp({ db, auth, version, logRequests }: AppDeps) {
   app.route('/inventory', inventoryRoutes(inventory))
   app.route('/services', servicesRoutes(services))
   app.route('/suppliers', suppliersRoutes(suppliers))
+  app.route('/payments', paymentsRoutes(payments))
 
   app.notFound((c) => c.json({ error: 'No encontrado' }, 404))
   app.onError((err, c) => {

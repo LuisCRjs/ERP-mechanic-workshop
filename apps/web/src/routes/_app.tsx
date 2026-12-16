@@ -1,4 +1,4 @@
-import { PAYMENT_ROLES, ROLE_LABELS, type Role, SUPPLIER_ROLES } from '@erp/shared'
+import { COLLECT_ROLES, PAYMENT_ROLES, ROLE_LABELS, type Role, SUPPLIER_ROLES } from '@erp/shared'
 import { createFileRoute, Link, Outlet, redirect, useRouter } from '@tanstack/react-router'
 import { ChevronDown, LogOut, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -28,6 +28,8 @@ export const Route = createFileRoute('/_app')({
 const navigation: { to: string; label: string; roles?: Role[] }[] = [
   { to: '/', label: 'Inicio' },
   { to: '/orders', label: 'Órdenes', roles: ORDER_ROLES },
+  { to: '/collections', label: 'Cobros', roles: [...COLLECT_ROLES] },
+  { to: '/receivables', label: 'Por cobrar', roles: [...COLLECT_ROLES] },
   { to: '/customers', label: 'Clientes' },
   { to: '/vehicles', label: 'Vehículos' },
   { to: '/lookup', label: 'Consulta' },

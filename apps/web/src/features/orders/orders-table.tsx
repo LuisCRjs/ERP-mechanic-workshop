@@ -1,4 +1,4 @@
-import { formatOrderNumber, type Order, vehicleLabel } from '@erp/shared'
+import { formatMoney, formatOrderNumber, fromHundredths, type Order, toHundredths, vehicleLabel } from '@erp/shared'
 import { Link } from '@tanstack/react-router'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDateTime } from './format'
@@ -18,7 +18,7 @@ export function OrdersTable({
   showCustomer?: boolean
   dimmed?: boolean
 }) {
-  const columns = 4 + (showCustomer ? 1 : 0)
+  const columns = 6 + (showCustomer ? 1 : 0)
   return (
     <div className="rounded-lg border bg-background">
       <Table className={dimmed ? 'opacity-60 transition-opacity' : undefined}>
@@ -29,6 +29,8 @@ export function OrdersTable({
             <TableHead>Vehículo</TableHead>
             {showCustomer ? <TableHead>Cliente</TableHead> : null}
             <TableHead>Estado</TableHead>
+            <TableHead className="text-right">Total</TableHead>
+            <TableHead className="text-right">Saldo</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -65,6 +67,10 @@ export function OrdersTable({
                 <TableCell>
                   <OrderStatusBadge status={o.status} />
                 </TableCell>
+                <TableCell className="text-right tabular-nums">{formatMoney(o.total)}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  <BalanceText balance={o.balance} />
+                </TableCell>
               </TableRow>
             ))
           )}
@@ -82,4 +88,12 @@ function MessageRow({ columns, className, children }: { columns: number; classNa
       </TableCell>
     </TableRow>
   )
+}
+
+/** Saldo de la orden: lo que debe (rojo), pagada (—) o lo que se le debe devolver. */
+function BalanceText({ balance }: { balance: string }) {
+  const n = toHundredths(balance)
+  if (n === 0) return <span className="text-muted-foreground">—</span>
+  if (n > 0) return <span className="font-medium text-destructive">{formatMoney(balance)}</span>
+  return <span className="text-amber-700">A favor {formatMoney(fromHundredths(-n))}</span>
 }
