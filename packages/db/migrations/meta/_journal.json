@@ -99,6 +99,13 @@
       "when": 1797434694114,
       "tag": "0013_customer_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797434695114,
+      "tag": "0014_workshop_brand_color",
+      "breakpoints": true
     }
   ]
 }

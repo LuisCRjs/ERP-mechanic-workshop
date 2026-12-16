@@ -95,5 +95,5 @@ function BalanceText({ balance }: { balance: string }) {
   const n = toHundredths(balance)
   if (n === 0) return <span className="text-muted-foreground">—</span>
   if (n > 0) return <span className="font-medium text-destructive">{formatMoney(balance)}</span>
-  return <span className="text-amber-700">A favor {formatMoney(fromHundredths(-n))}</span>
+  return <span className="text-warning">A favor {formatMoney(fromHundredths(-n))}</span>
 }

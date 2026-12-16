@@ -66,7 +66,7 @@ export function PendingConcepts({
   const [creating, setCreating] = useState<number | null>(null)
   if (lines.length === 0) return null
   return (
-    <section className="grid gap-3 rounded-lg border border-amber-300 bg-amber-50/60 p-4 dark:bg-amber-950/20" aria-label="Conceptos por ligar">
+    <section className="grid gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4" aria-label="Conceptos por ligar">
       <div>
         <h2 className="font-medium">Conceptos por ligar ({lines.length})</h2>
         <p className="text-sm text-muted-foreground">

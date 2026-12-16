@@ -196,7 +196,7 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
             {supplier ? (
               <div className="flex items-center justify-between gap-2 rounded-md border bg-background px-3 py-1.5 text-sm">
                 <span className="flex items-center gap-2">
-                  <CheckCircle2 className="size-4 text-green-600" aria-hidden />
+                  <CheckCircle2 className="size-4 text-success" aria-hidden />
                   <span className="font-medium">{supplier.name}</span>
                 </span>
                 <Button type="button" variant="ghost" size="sm" onClick={() => setSupplier(null)}>

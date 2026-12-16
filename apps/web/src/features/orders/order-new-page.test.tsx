@@ -45,7 +45,7 @@ const order = (extra: object = {}) => ({
   customerId: ana.id,
   customer: ana,
   vehicleId: versa.id,
-  vehicle: { id: versa.id, make: 'Nissan', model: 'Versa', year: 2019, plates: 'ABC123D' },
+  vehicle: { id: versa.id, make: 'Nissan', model: 'Versa', year: 2019, plates: 'ABC123D', vin: null },
   mileage: 90000,
   fuelLevel: 'half',
   reason: null,

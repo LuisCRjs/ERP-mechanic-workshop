@@ -171,7 +171,7 @@ function ItemRow({
           <span>
             {item.description}
             {issued ? (
-              <span className="ml-2 inline-flex items-center gap-1 text-xs text-green-700">
+              <span className="ml-2 inline-flex items-center gap-1 text-xs text-success">
                 <PackageCheck className="size-3.5" aria-hidden /> Salió del almacén
                 {formatQuantity(issued) !== formatQuantity(item.quantity) ? ` (${formatQuantity(issued)})` : ''}
               </span>

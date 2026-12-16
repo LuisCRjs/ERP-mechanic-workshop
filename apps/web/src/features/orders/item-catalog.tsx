@@ -98,14 +98,14 @@ export function CatalogPart({
         <div className="grid gap-2 rounded-md border bg-background px-3 py-2 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-2">
-              <CheckCircle2 className="size-4 text-green-600" aria-hidden />
+              <CheckCircle2 className="size-4 text-success" aria-hidden />
               {picked ? (
                 <>
                   <span className="font-mono text-xs">{picked.code}</span>
                   <span className={Number(picked.stock) <= 0 ? 'text-destructive' : 'text-muted-foreground'}>
                     Existencia {formatQuantity(picked.stock)}
                   </span>
-                  {picked.fits ? <span className="text-green-700">✓ Le queda a {vehicleName}</span> : null}
+                  {picked.fits ? <span className="text-success">✓ Le queda a {vehicleName}</span> : null}
                 </>
               ) : (
                 'Elegida del catálogo'
@@ -247,7 +247,7 @@ export function CatalogService() {
     return (
       <div className="flex items-center justify-between gap-2 rounded-md border bg-background px-3 py-2 text-sm">
         <span className="flex items-center gap-2">
-          <CheckCircle2 className="size-4 text-green-600" aria-hidden /> Servicio del catálogo
+          <CheckCircle2 className="size-4 text-success" aria-hidden /> Servicio del catálogo
         </span>
         <Button type="button" variant="ghost" size="sm" onClick={() => setValue('serviceId', null)}>
           Quitar

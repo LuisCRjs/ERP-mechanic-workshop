@@ -1,16 +1,20 @@
-import { ROLE_LABELS } from '@erp/shared'
+import { ROLE_LABELS, type Workshop } from '@erp/shared'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { ChevronDown, ChevronsUpDown, LogOut, Search, Wrench, X } from 'lucide-react'
+import { ChevronDown, ChevronsUpDown, LogOut, Monitor, Moon, Search, Sun, Wrench, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import type { SessionUser } from '@/features/auth/session'
+import { logoUrl } from '@/features/workshop/api'
+import { THEME_MODE_LABELS, type ThemeMode, useThemeMode } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { HOME_ITEM, isActive, type NavItem, type NavSection, SEARCH_ITEM, sectionsFor } from './navigation'
 import { useSidebar } from './sidebar-store'
@@ -22,7 +26,17 @@ const usePathname = () => useRouterState({ select: (s) => s.location.pathname })
  * desplegables con las pantallas que el rol puede ver; el usuario abajo.
  * En pantallas grandes queda fijo a la izquierda; en chicas se abre sobre el contenido.
  */
-export function Sidebar({ user, onLogout }: { user: SessionUser; onLogout: () => void }) {
+export function Sidebar({
+  user,
+  workshop,
+  onLogout,
+}: {
+  user: SessionUser
+  /** Mientras carga, se muestra el nombre genérico. */
+  workshop?: Workshop
+  onLogout: () => void
+}) {
+  const { mode, setMode } = useThemeMode()
   const pathname = usePathname()
   const { open, setOpen, mobileOpen, setMobileOpen } = useSidebar()
   const sections = sectionsFor(user.role)
@@ -59,10 +73,7 @@ export function Sidebar({ user, onLogout }: { user: SessionUser; onLogout: () =>
         )}
       >
         <div className="flex h-14 shrink-0 items-center gap-2 border-b px-3">
-          <Link to="/" className="flex min-w-0 items-center gap-2 font-semibold whitespace-nowrap">
-            <Wrench className="size-5 shrink-0" aria-hidden />
-            ERP Taller
-          </Link>
+          <WorkshopBrand workshop={workshop} />
           <SearchButton active={isActive(SEARCH_ITEM.to, pathname)} className="ml-auto" />
           <button
             type="button"
@@ -106,6 +117,15 @@ export function Sidebar({ user, onLogout }: { user: SessionUser; onLogout: () =>
                 <div className="text-xs text-muted-foreground">{user.email}</div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Apariencia</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={mode} onValueChange={(v) => setMode(v as ThemeMode)}>
+                {THEME_MODES.map(({ mode: m, icon: Icon }) => (
+                  <DropdownMenuRadioItem key={m} value={m} onSelect={(e) => e.preventDefault()}>
+                    <Icon aria-hidden /> {THEME_MODE_LABELS[m]}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={onLogout}>
                 <LogOut aria-hidden /> Cerrar sesión
               </DropdownMenuItem>
@@ -114,6 +134,33 @@ export function Sidebar({ user, onLogout }: { user: SessionUser; onLogout: () =>
         </div>
       </aside>
     </>
+  )
+}
+
+const THEME_MODES = [
+  { mode: 'light', icon: Sun },
+  { mode: 'dark', icon: Moon },
+  { mode: 'system', icon: Monitor },
+] as const satisfies readonly { mode: ThemeMode; icon: unknown }[]
+
+/** Logo y nombre del taller (lleva a Inicio); sin logo, una llave. */
+export function WorkshopBrand({ workshop }: { workshop?: Workshop }) {
+  return (
+    <Link to="/" className="flex min-w-0 items-center gap-2 font-semibold" title={workshop?.name}>
+      {workshop?.logoUpdatedAt ? (
+        // Fondo blanco: el logo es el de la cotización (pensado para papel) y en oscuro se perdería.
+        <img
+          src={logoUrl(workshop.logoUpdatedAt)}
+          alt=""
+          className="h-8 max-w-16 shrink-0 rounded bg-white object-contain px-1"
+        />
+      ) : (
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+          <Wrench className="size-4" aria-hidden />
+        </span>
+      )}
+      <span className="truncate">{workshop?.name ?? 'ERP Taller'}</span>
+    </Link>
   )
 }
 
@@ -126,7 +173,7 @@ export function SearchButton({ active, className }: { active: boolean; className
       title={SEARCH_ITEM.label}
       className={cn(
         'rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground',
-        active && 'bg-muted text-foreground',
+        active && 'bg-brand-soft text-brand',
         className,
       )}
     >
@@ -184,7 +231,7 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
       aria-current={active ? 'page' : undefined}
       className={cn(
         'flex items-center gap-2.5 rounded-md px-2 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground',
-        active && 'bg-muted font-medium text-foreground',
+        active && 'bg-brand-soft font-medium text-brand hover:bg-brand-soft hover:text-brand',
       )}
     >
       <Icon className="size-4 shrink-0" aria-hidden />

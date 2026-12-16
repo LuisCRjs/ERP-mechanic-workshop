@@ -1,4 +1,5 @@
 import {
+  brandPalette,
   formatMoney,
   formatOrderNumber,
   formatPhone,
@@ -85,6 +86,10 @@ export function renderQuotePdf({
   const right = doc.page.width - MARGIN
   const width = right - MARGIN
   const bottom = () => doc.page.height - MARGIN
+  // Color de marca: título, encabezado de la tabla y línea del total. Sin color, gris y negro.
+  const brand = workshop.brandColor ? brandPalette(workshop.brandColor).light : null
+  const ACCENT = brand?.['--brand'] ?? 'black'
+  const HEADER_BG = brand?.['--brand-soft'] ?? LIGHT
 
   // Encabezado: logo + datos del taller a la izquierda; folio y fechas a la derecha.
   let infoX = MARGIN
@@ -108,8 +113,8 @@ export function renderQuotePdf({
   const headerBottom = Math.max(doc.y, MARGIN + 60)
 
   const validUntil = new Date(now.getTime() + workshop.quoteValidityDays * 86_400_000)
-  doc.font('Helvetica-Bold').fontSize(18).fillColor('black').text('COTIZACIÓN', MARGIN, MARGIN, { width, align: 'right' })
-  doc.font('Helvetica-Bold').fontSize(11).text(formatOrderNumber(order.number), { width, align: 'right' })
+  doc.font('Helvetica-Bold').fontSize(18).fillColor(ACCENT).text('COTIZACIÓN', MARGIN, MARGIN, { width, align: 'right' })
+  doc.font('Helvetica-Bold').fontSize(11).fillColor('black').text(formatOrderNumber(order.number), { width, align: 'right' })
   doc.font('Helvetica').fontSize(9).fillColor(GRAY)
   doc.text(`Fecha: ${longDate.format(now)}`, { width, align: 'right' })
   doc.text(`Válida hasta: ${longDate.format(validUntil)}`, { width, align: 'right' })
@@ -131,6 +136,7 @@ export function renderQuotePdf({
   const afterVehicle = block(MARGIN + half + 20, 'Vehículo', [
     vehicleLabel(v),
     [v.plates && `Placas ${v.plates}`, `${integer.format(order.mileage)} km`].filter(Boolean).join(' · '),
+    ...(v.vin ? [`VIN ${v.vin}`] : []),
   ])
   y = Math.max(afterCustomer, afterVehicle) + 12
 
@@ -143,9 +149,9 @@ export function renderQuotePdf({
   // Tabla de partidas.
   const PAD = 4
   const drawHeader = () => {
-    doc.rect(MARGIN, y, width, 18).fill(LIGHT)
+    doc.rect(MARGIN, y, width, 18).fill(HEADER_BG)
     let x = MARGIN
-    doc.font('Helvetica-Bold').fontSize(8).fillColor('black')
+    doc.font('Helvetica-Bold').fontSize(8).fillColor(ACCENT)
     for (const col of COLUMNS) {
       doc.text(col.title, x + PAD, y + 5, { width: col.width - PAD * 2, align: col.align })
       x += col.width
@@ -197,7 +203,7 @@ export function renderQuotePdf({
   const labelX = right - 230
   for (const [label, value, strong] of rows) {
     if (strong) {
-      doc.moveTo(labelX, y).lineTo(right, y).strokeColor('black').lineWidth(1).stroke()
+      doc.moveTo(labelX, y).lineTo(right, y).strokeColor(ACCENT).lineWidth(1).stroke()
       y += 4
     }
     doc.font(strong ? 'Helvetica-Bold' : 'Helvetica').fontSize(strong ? 11 : 9).fillColor('black')

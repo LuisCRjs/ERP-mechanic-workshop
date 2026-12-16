@@ -219,7 +219,7 @@ export function createOrdersService({
         customerId: r.customerId,
         customer: { id: c.id, name: c.name, phone: c.phone },
         vehicleId: r.vehicleId,
-        vehicle: { id: v.id, make: v.make, model: v.model, year: v.year, plates: v.plates },
+        vehicle: { id: v.id, make: v.make, model: v.model, year: v.year, plates: v.plates, vin: v.vin },
         mileage: r.mileage,
         fuelLevel: r.fuelLevel,
         reason: r.reason,

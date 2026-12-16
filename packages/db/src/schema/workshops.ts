@@ -21,6 +21,8 @@ export const workshops = pgTable('workshops', {
   logo: bytea(),
   logoMimeType: text(),
   logoUpdatedAt: timestamp({ withTimezone: true }),
+  /** Color de marca (`#rrggbb`) con que se pinta la app y la cotización; null = gris por defecto. */
+  brandColor: text(),
   ...timestamps,
 })
 

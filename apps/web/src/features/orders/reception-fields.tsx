@@ -50,7 +50,7 @@ export function ReasonAndMileageFields({ lastMileage }: { lastMileage?: number |
         </Field>
       </div>
       {lower && !errors.mileage ? (
-        <p className="text-sm text-amber-700">
+        <p className="text-sm text-warning">
           Es menor que el último registrado ({formatMileage(lastMileage)}). Revisa que esté bien.
         </p>
       ) : null}

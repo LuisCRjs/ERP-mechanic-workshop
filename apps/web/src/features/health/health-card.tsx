@@ -8,7 +8,7 @@ function Row({ label, ok, text }: { label: string; ok: boolean; text: string }) 
   return (
     <div className="flex items-center justify-between py-2">
       <span className="text-muted-foreground">{label}</span>
-      <span className={`flex items-center gap-1.5 font-medium ${ok ? 'text-emerald-600' : 'text-destructive'}`}>
+      <span className={`flex items-center gap-1.5 font-medium ${ok ? 'text-success' : 'text-destructive'}`}>
         <Icono className="size-4" aria-hidden />
         {text}
       </span>

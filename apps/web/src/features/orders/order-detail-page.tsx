@@ -15,7 +15,7 @@ import { useState } from 'react'
 import { ArrowLeft, Ban, Check, Pencil, X } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { formatDateTime, formatMileage } from './format'
 import { CollapsibleSection, receptionSummary } from './reception-details'
 import { PaymentsSection } from '@/features/payments/payments-section'
@@ -32,10 +32,19 @@ function Details({ rows }: { rows: [string, React.ReactNode][] }) {
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
           <dt className="text-muted-foreground">{label}</dt>
-          <dd className="whitespace-pre-line">{value || dash}</dd>
+          <dd className="min-w-0 whitespace-pre-line wrap-anywhere">{value || dash}</dd>
         </div>
       ))}
     </dl>
+  )
+}
+
+function SummaryColumn({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section aria-label={title} className="grid min-w-0 content-start gap-3 p-6">
+      <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{title}</h2>
+      {children}
+    </section>
   )
 }
 
@@ -70,29 +79,27 @@ export function OrderDetailPage({ order }: { order: OrderDetail }) {
         ) : null}
       </div>
 
-      <Card>
-        <CardContent>
+      {/* Estado, cliente, vehículo y motivo en una sola tarjeta: lo que se ve primero al abrir la orden. */}
+      <Card className="gap-0 py-0">
+        <CardContent className="py-6">
           <StatusBar order={order} />
         </CardContent>
-      </Card>
 
-      {order.status === 'cancelled' ? (
-        <Alert variant="destructive">
-          <Ban aria-hidden />
-          <AlertTitle>
-            Orden cancelada
-            {order.statusBeforeCancel ? ` en ${ORDER_STATUS_LABELS[order.statusBeforeCancel]}` : null}
-          </AlertTitle>
-          {order.cancelReason ? <AlertDescription className="whitespace-pre-line">{order.cancelReason}</AlertDescription> : null}
-        </Alert>
-      ) : null}
+        {order.status === 'cancelled' ? (
+          <div className="px-6 pb-6">
+            <Alert variant="destructive">
+              <Ban aria-hidden />
+              <AlertTitle>
+                Orden cancelada
+                {order.statusBeforeCancel ? ` en ${ORDER_STATUS_LABELS[order.statusBeforeCancel]}` : null}
+              </AlertTitle>
+              {order.cancelReason ? <AlertDescription className="whitespace-pre-line">{order.cancelReason}</AlertDescription> : null}
+            </Alert>
+          </div>
+        ) : null}
 
-      <div className="grid gap-6 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Cliente</CardTitle>
-          </CardHeader>
-          <CardContent>
+        <div className="grid border-t md:grid-cols-3 md:divide-x max-md:divide-y">
+          <SummaryColumn title="Cliente">
             <Details
               rows={[
                 [
@@ -109,35 +116,25 @@ export function OrderDetailPage({ order }: { order: OrderDetail }) {
                 ],
               ]}
             />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Vehículo</CardTitle>
-          </CardHeader>
-          <CardContent>
+          </SummaryColumn>
+          <SummaryColumn title="Vehículo">
             <Details
               rows={[
                 ['Vehículo', vehicleLabel(order.vehicle)],
                 ['Placas', order.vehicle.plates && <span className="font-mono">{order.vehicle.plates}</span>],
+                ['VIN', order.vehicle.vin && <span className="font-mono">{order.vehicle.vin}</span>],
                 ['Kilometraje', <span className="tabular-nums">{formatMileage(order.mileage)}</span>],
               ]}
             />
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-sm font-medium text-muted-foreground">Motivo</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {order.reason ? (
-            <p className="text-lg whitespace-pre-line">{order.reason}</p>
-          ) : (
-            <p className="text-muted-foreground">Sin motivo anotado.</p>
-          )}
-        </CardContent>
+          </SummaryColumn>
+          <SummaryColumn title="Motivo">
+            {order.reason ? (
+              <p className="whitespace-pre-line wrap-anywhere">{order.reason}</p>
+            ) : (
+              <p className="text-sm text-muted-foreground">Sin motivo anotado.</p>
+            )}
+          </SummaryColumn>
+        </div>
       </Card>
 
       <QuoteSection order={order} editable={isQuoteEditable(order.status)} />
@@ -166,7 +163,7 @@ export function OrderDetailPage({ order }: { order: OrderDetail }) {
                 return (
                   <li key={b} className={`flex items-center gap-2 ${present ? '' : 'text-muted-foreground'}`}>
                     {present ? (
-                      <Check className="size-4 text-green-600" aria-label="Sí" />
+                      <Check className="size-4 text-success" aria-label="Sí" />
                     ) : (
                       <X className="size-4" aria-label="No" />
                     )}

@@ -37,9 +37,9 @@ export function VehicleHistoryNotes({ lastOrder, openOrders }: ReturnType<typeof
       {openOrders.length > 0 ? (
         <div
           role="status"
-          className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900"
+          className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2"
         >
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
           <span>
             {openOrders.length === 1 ? 'Este vehículo ya tiene una orden abierta: ' : 'Este vehículo ya tiene órdenes abiertas: '}
             {openOrders.map((o, i) => (

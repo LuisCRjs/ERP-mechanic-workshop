@@ -137,7 +137,7 @@ export function PaymentsSection({ order }: { order: OrderDetail }) {
 }
 
 function Amount({ label, value, tone }: { label: string; value: string; tone?: 'due' | 'ok' }) {
-  const color = tone === 'due' ? 'text-destructive' : tone === 'ok' ? 'text-green-700' : ''
+  const color = tone === 'due' ? 'text-destructive' : tone === 'ok' ? 'text-success' : ''
   return (
     <div className="rounded-md border px-3 py-2">
       <dt className="text-xs text-muted-foreground">{label}</dt>

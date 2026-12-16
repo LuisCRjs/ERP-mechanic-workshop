@@ -124,6 +124,19 @@ describe('datos del taller', () => {
     })
   })
 
+  it('color de marca: solo el admin lo cambia; null regresa al gris', async () => {
+    expect((await call('PUT', '/api/workshop/appearance', { brandColor: '#2563eb' }, receptionCookie)).status).toBe(403)
+    expect((await call('PUT', '/api/workshop/appearance', { brandColor: 'azul' })).status).toBe(400)
+
+    const blue = await json(await call('PUT', '/api/workshop/appearance', { brandColor: '#2563EB' }), 200, workshopSchema)
+    expect(blue).toMatchObject({ brandColor: '#2563eb', name: 'Taller Prueba' })
+    const read = await json(await call('GET', '/api/workshop', undefined, mechanicCookie), 200, workshopSchema)
+    expect(read.brandColor).toBe('#2563eb')
+
+    const gray = await json(await call('PUT', '/api/workshop/appearance', { brandColor: null }), 200, workshopSchema)
+    expect(gray.brandColor).toBeNull()
+  })
+
   it('logo: solo PNG o JPG de verdad, máximo 1 MB', async () => {
     expect((await uploadLogo(PNG, receptionCookie)).status).toBe(403)
     expect((await uploadLogo(Buffer.from('no soy una imagen'))).status).toBe(415)

@@ -194,6 +194,7 @@ export const orderSchema = z.object({
     model: z.string(),
     year: z.number().int().nullable(),
     plates: z.string().nullable(),
+    vin: z.string().nullable(),
   }),
   mileage: z.number().int(),
   fuelLevel: fuelLevelSchema.nullable(),

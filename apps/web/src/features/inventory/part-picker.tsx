@@ -83,7 +83,7 @@ export function PartPicker({
                 >
                   <span>
                     {p.fits ? (
-                      <span className="mr-2 rounded bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-800">✓ Le queda</span>
+                      <span className="mr-2 rounded bg-success/15 px-1.5 py-0.5 text-xs font-medium text-success">✓ Le queda</span>
                     ) : null}
                     <span className="font-medium">{p.name}</span>{' '}
                     <span className="text-muted-foreground">{[p.brand?.name, p.partNumber].filter(Boolean).join(' ')}</span>

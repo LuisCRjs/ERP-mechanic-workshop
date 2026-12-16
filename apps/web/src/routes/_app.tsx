@@ -1,10 +1,14 @@
-import { createFileRoute, Link, Outlet, redirect, useRouter, useRouterState } from '@tanstack/react-router'
-import { Menu, Wrench } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, Outlet, redirect, useRouter, useRouterState } from '@tanstack/react-router'
+import { Menu } from 'lucide-react'
+import { useEffect } from 'react'
 import { isActive, SEARCH_ITEM } from '@/components/app-shell/navigation'
-import { SearchButton, Sidebar } from '@/components/app-shell/sidebar'
+import { SearchButton, Sidebar, WorkshopBrand } from '@/components/app-shell/sidebar'
 import { useSidebar } from '@/components/app-shell/sidebar-store'
 import { sessionQueryOptions, useCurrentUser } from '@/features/auth/session'
+import { workshopQueryOptions } from '@/features/workshop/api'
 import { authClient } from '@/lib/auth-client'
+import { applyBrand } from '@/lib/theme'
 
 /** Layout de las pantallas que requieren sesión. */
 export const Route = createFileRoute('/_app')({
@@ -22,6 +26,13 @@ function AppLayout() {
   const { queryClient } = Route.useRouteContext()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const { mobileOpen, setMobileOpen } = useSidebar()
+  const { data: workshop } = useQuery(workshopQueryOptions)
+
+  // La app toma el color del taller; se recuerda para pintarlo al recargar sin esperar a la API.
+  const brandColor = workshop?.brandColor
+  useEffect(() => {
+    if (brandColor !== undefined) applyBrand(brandColor)
+  }, [brandColor])
 
   async function logout() {
     await authClient.signOut()
@@ -31,7 +42,7 @@ function AppLayout() {
 
   return (
     <div className="min-h-svh bg-muted/40">
-      <Sidebar user={user} onLogout={logout} />
+      <Sidebar user={user} workshop={workshop} onLogout={logout} />
       <div className="md:pl-60">
         {/* En pantallas chicas el menú se abre con este botón. */}
         <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background px-3 md:hidden">
@@ -45,10 +56,7 @@ function AppLayout() {
           >
             <Menu className="size-5" aria-hidden />
           </button>
-          <Link to="/" className="flex items-center gap-2 font-semibold">
-            <Wrench className="size-5" aria-hidden />
-            ERP Taller
-          </Link>
+          <WorkshopBrand workshop={workshop} />
           <SearchButton active={isActive(SEARCH_ITEM.to, pathname)} className="ml-auto" />
         </header>
         <main className="mx-auto max-w-7xl px-4 py-8 md:px-8">
