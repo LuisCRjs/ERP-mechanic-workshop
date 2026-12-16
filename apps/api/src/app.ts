@@ -12,6 +12,9 @@ import { createCustomersService } from './modules/customers/service.ts'
 import { createInventoryRepo } from './modules/inventory/repo.ts'
 import { inventoryRoutes } from './modules/inventory/routes.ts'
 import { createInventoryService, createOrderStock, type InventoryUnit } from './modules/inventory/service.ts'
+import { createSuppliersRepo } from './modules/suppliers/repo.ts'
+import { suppliersRoutes } from './modules/suppliers/routes.ts'
+import { createSuppliersService, type SuppliersUnit } from './modules/suppliers/service.ts'
 import { createServicesRepo } from './modules/services/repo.ts'
 import { servicesRoutes } from './modules/services/routes.ts'
 import { createServicesService } from './modules/services/service.ts'
@@ -58,6 +61,11 @@ function inventoryUnit(conn: DbConn, users: UsersService): InventoryUnit {
   return { repo: createInventoryRepo(conn), audit: createAuditService({ repo: createAuditRepo(conn), users }) }
 }
 
+/** Proveedores y pagos sobre una conexión: el pago y su bitácora en la misma transacción. */
+function suppliersUnit(conn: DbConn, users: UsersService): SuppliersUnit {
+  return { repo: createSuppliersRepo(conn), audit: createAuditService({ repo: createAuditRepo(conn), users }) }
+}
+
 /** Construye la app a partir de sus dependencias (BD y auth), para poder testearla. */
 export function createApp({ db, auth, version, logRequests }: AppDeps) {
   const users = createUsersService({ auth, repo: createUsersRepo(db) })
@@ -76,7 +84,23 @@ export function createApp({ db, auth, version, logRequests }: AppDeps) {
       numbers: (actor, ids) => orders.numbers(actor, ids),
       usageForModel: (actor, modelId) => orders.usageForModel(actor, modelId),
     },
+    suppliers: {
+      get: (actor, id) => suppliers.lookup(actor, id),
+      names: (actor, ids) => suppliers.names(actor, ids),
+      searchIds: (actor, q) => suppliers.searchIds(actor, q),
+      byRfc: async (actor, rfc) => {
+        const s = await suppliers.findByRfc(actor, rfc)
+        return s && { id: s.id, name: s.name, active: s.active, creditDays: s.creditDays }
+      },
+      paidFor: (actor, receiptId) => suppliers.paidFor(actor, receiptId),
+    },
     inTransaction: (fn) => db.transaction((tx) => fn(inventoryUnit(tx, users))),
+  })
+  const suppliers = createSuppliersService({
+    ...suppliersUnit(db, users),
+    users,
+    purchases: { creditReceipts: (actor, opts) => inventory.creditReceipts(actor, opts) },
+    inTransaction: (fn) => db.transaction((tx) => fn(suppliersUnit(tx, users))),
   })
   const services = createServicesService({
     repo: createServicesRepo(db),
@@ -124,6 +148,7 @@ export function createApp({ db, auth, version, logRequests }: AppDeps) {
   app.route('/workshop', workshopRoutes(workshops))
   app.route('/inventory', inventoryRoutes(inventory))
   app.route('/services', servicesRoutes(services))
+  app.route('/suppliers', suppliersRoutes(suppliers))
 
   app.notFound((c) => c.json({ error: 'No encontrado' }, 404))
   app.onError((err, c) => {

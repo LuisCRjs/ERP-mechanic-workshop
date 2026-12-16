@@ -1,7 +1,7 @@
-import { DEFAULT_WORKSHOP_ID, DEFAULT_WORKSHOP_NAME } from '@erp/shared'
-import { eq } from 'drizzle-orm'
+import { COUNTER_SUPPLIER_NAME, DEFAULT_WORKSHOP_ID, DEFAULT_WORKSHOP_NAME } from '@erp/shared'
+import { and, eq } from 'drizzle-orm'
 import type { Db } from './client.ts'
-import { locations, priceLists, workshops } from './schema/index.ts'
+import { locations, priceLists, suppliers, workshops } from './schema/index.ts'
 
 /** Idempotente: crea el taller semilla y sus datos mínimos si no existen. */
 export async function seed(db: Db) {
@@ -29,4 +29,11 @@ export async function seedInventory(db: Db, workshopId: string) {
       { workshopId, name: 'Mayoreo', defaultMarginPercent: '25', position: 1 },
     ])
   }
+
+  // Proveedor genérico para compras sueltas de contado.
+  const [counter] = await db
+    .select({ id: suppliers.id })
+    .from(suppliers)
+    .where(and(eq(suppliers.workshopId, workshopId), eq(suppliers.isCounter, true)))
+  if (!counter) await db.insert(suppliers).values({ workshopId, name: COUNTER_SUPPLIER_NAME, isCounter: true })
 }

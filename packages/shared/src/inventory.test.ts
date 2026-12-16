@@ -9,6 +9,7 @@ import {
 } from './inventory.ts'
 import { costAmount, costSchema, formatQuantity, priceFromCost, removeVat, stockQuantitySchema } from './money.ts'
 import { serviceInputSchema } from './services.ts'
+import { addDays, purchaseTotal, supplierInputSchema } from './suppliers.ts'
 
 const LIST = '11111111-1111-4111-8111-111111111111'
 
@@ -89,16 +90,67 @@ describe('refacciones', () => {
 
 describe('entradas', () => {
   it('exige al menos un renglón y fecha válida', () => {
-    const r = receiptInputSchema.safeParse({ supplierName: null, supplierInvoice: null, receivedOn: '2026-13-01', notes: null, lines: [] })
-    expect(r.error?.issues.map((i) => i.path.join('.'))).toEqual(['receivedOn', 'lines'])
+    const r = receiptInputSchema.safeParse({
+      supplierId: '',
+      supplierInvoice: null,
+      receivedOn: '2026-13-01',
+      paymentTerms: 'cash',
+      dueOn: null,
+      invoiceTotal: null,
+      notes: null,
+      lines: [],
+    })
+    expect(r.error?.issues.map((i) => i.path.join('.'))).toEqual(['supplierId', 'receivedOn', 'lines'])
   })
 
+  it('a crédito exige vencimiento posterior a la recepción; de contado lo descarta', () => {
+    const base = {
+      supplierId: '00000000-0000-4000-8000-000000000001',
+      supplierInvoice: null,
+      receivedOn: '2026-12-10',
+      invoiceTotal: '',
+      notes: null,
+      lines: [{ partId: '00000000-0000-4000-8000-000000000002', quantity: '1', unitCost: '10' }],
+    }
+    const issues = (v: object) => receiptInputSchema.safeParse({ ...base, ...v }).error?.issues.map((i) => i.path.join('.'))
+    expect(issues({ paymentTerms: 'credit', dueOn: null })).toEqual(['dueOn'])
+    expect(issues({ paymentTerms: 'credit', dueOn: '2026-12-01' })).toEqual(['dueOn'])
+    const cash = receiptInputSchema.parse({ ...base, paymentTerms: 'cash', dueOn: '2027-01-01' })
+    expect(cash).toMatchObject({ dueOn: null, invoiceTotal: null })
+  })
   it('folio', () => {
     expect(parseReceiptNumber('EN-000045')).toBe(45)
     expect(parseReceiptNumber('en45')).toBe(45)
     expect(parseReceiptNumber('pistón')).toBeNull()
   })
 })
+
+describe('proveedores', () => {
+  it('total de la compra: el de la factura o subtotal + IVA', () => {
+    expect(purchaseTotal('200.00', null)).toBe('232.00')
+    expect(purchaseTotal('86.21', null)).toBe('100.00')
+    expect(purchaseTotal('86.21', '99.99')).toBe('99.99')
+  })
+  it('vencimiento: suma días cruzando de año', () => {
+    expect(addDays('2026-12-15', 30)).toBe('2027-01-14')
+  })
+  it('alta: RFC en mayúsculas, días de crédito, teléfono opcional', () => {
+    const s = supplierInputSchema.parse({
+      name: ' Refaccionaria ',
+      legalName: '',
+      rfc: 'abc010101ab1',
+      phone: '',
+      email: '',
+      contactName: '',
+      creditDays: '',
+      notes: '',
+      active: true,
+    })
+    expect(s).toMatchObject({ name: 'Refaccionaria', rfc: 'ABC010101AB1', phone: null, creditDays: 0 })
+    expect(supplierInputSchema.safeParse({ ...s, creditDays: '400' }).success).toBe(false)
+  })
+})
+
 
 describe('servicios', () => {
   const base = {

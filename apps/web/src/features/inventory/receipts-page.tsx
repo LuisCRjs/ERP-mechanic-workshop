@@ -88,7 +88,7 @@ export function ReceiptsPage({ filters, onSearch }: { filters: SearchReceiptsInp
               <TableHead>Proveedor</TableHead>
               <TableHead>Factura</TableHead>
               <TableHead>Estado</TableHead>
-              <TableHead className="text-right">Total sin IVA</TableHead>
+              <TableHead className="text-right">Total con IVA</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -107,12 +107,15 @@ export function ReceiptsPage({ filters, onSearch }: { filters: SearchReceiptsInp
                     </Link>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{formatDay(r.receivedOn)}</TableCell>
-                  <TableCell>{r.supplierName ?? '—'}</TableCell>
+                  <TableCell>
+                    {r.supplier.name}
+                    {r.paymentTerms === 'credit' ? <span className="ml-2 text-xs text-muted-foreground">crédito</span> : null}
+                  </TableCell>
                   <TableCell>{r.supplierInvoice ?? '—'}</TableCell>
                   <TableCell>
                     <ReceiptStatusBadge status={r.status} />
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{formatMoney(r.total)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatMoney(r.purchaseTotal)}</TableCell>
                 </TableRow>
               ))
             )}

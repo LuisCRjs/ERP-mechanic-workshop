@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { optional, optionalText } from './fields.ts'
-import { queryBool, satProductKeySchema, satUnitKeySchema } from './inventory.ts'
+import { optional, optionalText, queryBool } from './fields.ts'
+import { satProductKeySchema, satUnitKeySchema } from './inventory.ts'
 import { decimalSchema, moneySchema } from './money.ts'
 import { laborModeSchema } from './quotes.ts'
 

@@ -1,4 +1,6 @@
 import {
+  type CfdiMatchInput,
+  cfdiMatchSchema,
   type AdjustmentInput,
   type BrandInput,
   brandSchema,
@@ -200,3 +202,8 @@ export const useUnlinkEquivalent = () =>
 
 export const useImport = (kind: 'applications' | 'equivalences') =>
   useInventoryMutation(async (rows: unknown[]) => importResultSchema.parse((await api.post(`/inventory/parts/import/${kind}`, { rows })).data))
+
+/** Reconoce proveedor y refacciones del XML de una factura. */
+export async function matchCfdi(data: CfdiMatchInput) {
+  return cfdiMatchSchema.parse((await api.post('/inventory/receipts/cfdi-match', data)).data)
+}

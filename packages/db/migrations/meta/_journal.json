@@ -78,6 +78,20 @@
       "when": 1797434691114,
       "tag": "0010_order_stock_out",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797434692114,
+      "tag": "0011_suppliers_payables",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797434693114,
+      "tag": "0012_receipt_cfdi_uuid",
+      "breakpoints": true
     }
   ]
 }

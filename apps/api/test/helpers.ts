@@ -69,3 +69,17 @@ export const partInput = (data: Record<string, unknown> = {}) => ({
   initialStock: null,
   ...data,
 })
+
+/** Datos de alta de un proveedor; los campos se pueden reemplazar. */
+export const supplierInput = (data: Record<string, unknown> = {}) => ({
+  name: 'Proveedor de prueba',
+  legalName: null,
+  rfc: null,
+  phone: null,
+  email: null,
+  contactName: null,
+  creditDays: '0',
+  notes: null,
+  active: true,
+  ...data,
+})

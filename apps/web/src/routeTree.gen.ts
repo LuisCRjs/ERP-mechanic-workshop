@@ -14,6 +14,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppCatalogsRouteImport } from './routes/_app/catalogs'
 import { Route as AppLookupRouteImport } from './routes/_app/lookup'
+import { Route as AppPayablesRouteImport } from './routes/_app/payables'
 import { Route as AppServicesRouteImport } from './routes/_app/services'
 import { Route as AppUsersRouteImport } from './routes/_app/users'
 import { Route as AppVehiclesRouteImport } from './routes/_app/vehicles'
@@ -26,6 +27,8 @@ import { Route as AppPartsIndexRouteImport } from './routes/_app/parts/index'
 import { Route as AppPartsNewRouteImport } from './routes/_app/parts/new'
 import { Route as AppReceiptsIndexRouteImport } from './routes/_app/receipts/index'
 import { Route as AppReceiptsNewRouteImport } from './routes/_app/receipts/new'
+import { Route as AppSuppliersIndexRouteImport } from './routes/_app/suppliers/index'
+import { Route as AppSuppliersSupplierIdRouteImport } from './routes/_app/suppliers/$supplierId'
 import { Route as AppOrdersOrderIdIndexRouteImport } from './routes/_app/orders/$orderId/index'
 import { Route as AppOrdersOrderIdEditRouteImport } from './routes/_app/orders/$orderId/edit'
 import { Route as AppPartsPartIdIndexRouteImport } from './routes/_app/parts/$partId/index'
@@ -55,6 +58,11 @@ const AppCatalogsRoute = AppCatalogsRouteImport.update({
 const AppLookupRoute = AppLookupRouteImport.update({
   id: '/lookup',
   path: '/lookup',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPayablesRoute = AppPayablesRouteImport.update({
+  id: '/payables',
+  path: '/payables',
   getParentRoute: () => AppRoute,
 } as any)
 const AppServicesRoute = AppServicesRouteImport.update({
@@ -117,6 +125,16 @@ const AppReceiptsNewRoute = AppReceiptsNewRouteImport.update({
   path: '/receipts/new',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSuppliersIndexRoute = AppSuppliersIndexRouteImport.update({
+  id: '/suppliers/',
+  path: '/suppliers/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSuppliersSupplierIdRoute = AppSuppliersSupplierIdRouteImport.update({
+  id: '/suppliers/$supplierId',
+  path: '/suppliers/$supplierId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppOrdersOrderIdIndexRoute = AppOrdersOrderIdIndexRouteImport.update({
   id: '/orders/$orderId/',
   path: '/orders/$orderId/',
@@ -155,6 +173,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/catalogs': typeof AppCatalogsRoute
   '/lookup': typeof AppLookupRoute
+  '/payables': typeof AppPayablesRoute
   '/services': typeof AppServicesRoute
   '/users': typeof AppUsersRoute
   '/vehicles': typeof AppVehiclesRoute
@@ -163,10 +182,12 @@ export interface FileRoutesByFullPath {
   '/orders/new': typeof AppOrdersNewRoute
   '/parts/new': typeof AppPartsNewRoute
   '/receipts/new': typeof AppReceiptsNewRoute
+  '/suppliers/$supplierId': typeof AppSuppliersSupplierIdRoute
   '/customers/': typeof AppCustomersIndexRoute
   '/orders/': typeof AppOrdersIndexRoute
   '/parts/': typeof AppPartsIndexRoute
   '/receipts/': typeof AppReceiptsIndexRoute
+  '/suppliers/': typeof AppSuppliersIndexRoute
   '/orders/$orderId/edit': typeof AppOrdersOrderIdEditRoute
   '/parts/$partId/edit': typeof AppPartsPartIdEditRoute
   '/receipts/$receiptId/edit': typeof AppReceiptsReceiptIdEditRoute
@@ -178,6 +199,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/catalogs': typeof AppCatalogsRoute
   '/lookup': typeof AppLookupRoute
+  '/payables': typeof AppPayablesRoute
   '/services': typeof AppServicesRoute
   '/users': typeof AppUsersRoute
   '/vehicles': typeof AppVehiclesRoute
@@ -187,10 +209,12 @@ export interface FileRoutesByTo {
   '/orders/new': typeof AppOrdersNewRoute
   '/parts/new': typeof AppPartsNewRoute
   '/receipts/new': typeof AppReceiptsNewRoute
+  '/suppliers/$supplierId': typeof AppSuppliersSupplierIdRoute
   '/customers': typeof AppCustomersIndexRoute
   '/orders': typeof AppOrdersIndexRoute
   '/parts': typeof AppPartsIndexRoute
   '/receipts': typeof AppReceiptsIndexRoute
+  '/suppliers': typeof AppSuppliersIndexRoute
   '/orders/$orderId/edit': typeof AppOrdersOrderIdEditRoute
   '/parts/$partId/edit': typeof AppPartsPartIdEditRoute
   '/receipts/$receiptId/edit': typeof AppReceiptsReceiptIdEditRoute
@@ -204,6 +228,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/_app/catalogs': typeof AppCatalogsRoute
   '/_app/lookup': typeof AppLookupRoute
+  '/_app/payables': typeof AppPayablesRoute
   '/_app/services': typeof AppServicesRoute
   '/_app/users': typeof AppUsersRoute
   '/_app/vehicles': typeof AppVehiclesRoute
@@ -213,10 +238,12 @@ export interface FileRoutesById {
   '/_app/orders/new': typeof AppOrdersNewRoute
   '/_app/parts/new': typeof AppPartsNewRoute
   '/_app/receipts/new': typeof AppReceiptsNewRoute
+  '/_app/suppliers/$supplierId': typeof AppSuppliersSupplierIdRoute
   '/_app/customers/': typeof AppCustomersIndexRoute
   '/_app/orders/': typeof AppOrdersIndexRoute
   '/_app/parts/': typeof AppPartsIndexRoute
   '/_app/receipts/': typeof AppReceiptsIndexRoute
+  '/_app/suppliers/': typeof AppSuppliersIndexRoute
   '/_app/orders/$orderId/edit': typeof AppOrdersOrderIdEditRoute
   '/_app/parts/$partId/edit': typeof AppPartsPartIdEditRoute
   '/_app/receipts/$receiptId/edit': typeof AppReceiptsReceiptIdEditRoute
@@ -231,6 +258,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/catalogs'
     | '/lookup'
+    | '/payables'
     | '/services'
     | '/users'
     | '/vehicles'
@@ -239,10 +267,12 @@ export interface FileRouteTypes {
     | '/orders/new'
     | '/parts/new'
     | '/receipts/new'
+    | '/suppliers/$supplierId'
     | '/customers/'
     | '/orders/'
     | '/parts/'
     | '/receipts/'
+    | '/suppliers/'
     | '/orders/$orderId/edit'
     | '/parts/$partId/edit'
     | '/receipts/$receiptId/edit'
@@ -254,6 +284,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/catalogs'
     | '/lookup'
+    | '/payables'
     | '/services'
     | '/users'
     | '/vehicles'
@@ -263,10 +294,12 @@ export interface FileRouteTypes {
     | '/orders/new'
     | '/parts/new'
     | '/receipts/new'
+    | '/suppliers/$supplierId'
     | '/customers'
     | '/orders'
     | '/parts'
     | '/receipts'
+    | '/suppliers'
     | '/orders/$orderId/edit'
     | '/parts/$partId/edit'
     | '/receipts/$receiptId/edit'
@@ -279,6 +312,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/_app/catalogs'
     | '/_app/lookup'
+    | '/_app/payables'
     | '/_app/services'
     | '/_app/users'
     | '/_app/vehicles'
@@ -288,10 +322,12 @@ export interface FileRouteTypes {
     | '/_app/orders/new'
     | '/_app/parts/new'
     | '/_app/receipts/new'
+    | '/_app/suppliers/$supplierId'
     | '/_app/customers/'
     | '/_app/orders/'
     | '/_app/parts/'
     | '/_app/receipts/'
+    | '/_app/suppliers/'
     | '/_app/orders/$orderId/edit'
     | '/_app/parts/$partId/edit'
     | '/_app/receipts/$receiptId/edit'
@@ -340,6 +376,13 @@ declare module '@tanstack/react-router' {
       path: '/lookup'
       fullPath: '/lookup'
       preLoaderRoute: typeof AppLookupRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/payables': {
+      id: '/_app/payables'
+      path: '/payables'
+      fullPath: '/payables'
+      preLoaderRoute: typeof AppPayablesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/services': {
@@ -426,6 +469,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppReceiptsNewRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/suppliers/': {
+      id: '/_app/suppliers/'
+      path: '/suppliers'
+      fullPath: '/suppliers/'
+      preLoaderRoute: typeof AppSuppliersIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/suppliers/$supplierId': {
+      id: '/_app/suppliers/$supplierId'
+      path: '/suppliers/$supplierId'
+      fullPath: '/suppliers/$supplierId'
+      preLoaderRoute: typeof AppSuppliersSupplierIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/orders/$orderId/': {
       id: '/_app/orders/$orderId/'
       path: '/orders/$orderId'
@@ -474,6 +531,7 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppCatalogsRoute: typeof AppCatalogsRoute
   AppLookupRoute: typeof AppLookupRoute
+  AppPayablesRoute: typeof AppPayablesRoute
   AppServicesRoute: typeof AppServicesRoute
   AppUsersRoute: typeof AppUsersRoute
   AppVehiclesRoute: typeof AppVehiclesRoute
@@ -483,10 +541,12 @@ interface AppRouteChildren {
   AppOrdersNewRoute: typeof AppOrdersNewRoute
   AppPartsNewRoute: typeof AppPartsNewRoute
   AppReceiptsNewRoute: typeof AppReceiptsNewRoute
+  AppSuppliersSupplierIdRoute: typeof AppSuppliersSupplierIdRoute
   AppCustomersIndexRoute: typeof AppCustomersIndexRoute
   AppOrdersIndexRoute: typeof AppOrdersIndexRoute
   AppPartsIndexRoute: typeof AppPartsIndexRoute
   AppReceiptsIndexRoute: typeof AppReceiptsIndexRoute
+  AppSuppliersIndexRoute: typeof AppSuppliersIndexRoute
   AppOrdersOrderIdEditRoute: typeof AppOrdersOrderIdEditRoute
   AppPartsPartIdEditRoute: typeof AppPartsPartIdEditRoute
   AppReceiptsReceiptIdEditRoute: typeof AppReceiptsReceiptIdEditRoute
@@ -498,6 +558,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppCatalogsRoute: AppCatalogsRoute,
   AppLookupRoute: AppLookupRoute,
+  AppPayablesRoute: AppPayablesRoute,
   AppServicesRoute: AppServicesRoute,
   AppUsersRoute: AppUsersRoute,
   AppVehiclesRoute: AppVehiclesRoute,
@@ -507,10 +568,12 @@ const AppRouteChildren: AppRouteChildren = {
   AppOrdersNewRoute: AppOrdersNewRoute,
   AppPartsNewRoute: AppPartsNewRoute,
   AppReceiptsNewRoute: AppReceiptsNewRoute,
+  AppSuppliersSupplierIdRoute: AppSuppliersSupplierIdRoute,
   AppCustomersIndexRoute: AppCustomersIndexRoute,
   AppOrdersIndexRoute: AppOrdersIndexRoute,
   AppPartsIndexRoute: AppPartsIndexRoute,
   AppReceiptsIndexRoute: AppReceiptsIndexRoute,
+  AppSuppliersIndexRoute: AppSuppliersIndexRoute,
   AppOrdersOrderIdEditRoute: AppOrdersOrderIdEditRoute,
   AppPartsPartIdEditRoute: AppPartsPartIdEditRoute,
   AppReceiptsReceiptIdEditRoute: AppReceiptsReceiptIdEditRoute,
