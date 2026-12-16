@@ -27,10 +27,11 @@ describe('sectionsFor', () => {
     expect(sections.flatMap((s) => s.items.map((i) => i.label))).toEqual(['Clientes', 'Vehículos', 'Refacciones', 'Servicios'])
   })
 
-  it('recepción cobra pero no ve Por pagar', () => {
+  it('recepción cobra y registra gastos, pero no ve Por pagar', () => {
     const labels = sectionsFor('reception').flatMap((s) => s.items.map((i) => i.label))
     expect(labels).toContain('Cobros')
     expect(labels).toContain('Proveedores')
+    expect(labels).toContain('Gastos')
     expect(labels).not.toContain('Por pagar')
   })
 })

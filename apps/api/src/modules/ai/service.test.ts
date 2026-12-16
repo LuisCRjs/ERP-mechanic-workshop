@@ -14,6 +14,7 @@ const proposal = (data: Partial<LineProposal> = {}): LineProposal => ({
   supplierCode: null,
   category: 'Bujías',
   unit: 'piece',
+  expenseCategory: null,
   applications: [],
   warnings: [],
   confidence: 'high',

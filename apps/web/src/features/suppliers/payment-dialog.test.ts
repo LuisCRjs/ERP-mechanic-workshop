@@ -3,11 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { distribute } from './payment-dialog'
 
 const payable = (balance: string): Payable => ({
-  receiptId: '00000000-0000-4000-8000-000000000001',
-  receiptNumber: 1,
+  kind: 'receipt',
+  documentId: '00000000-0000-4000-8000-000000000001',
+  documentNumber: 1,
   supplier: { id: '00000000-0000-4000-8000-000000000002', name: 'X' },
   supplierInvoice: null,
-  receivedOn: '2026-12-01',
+  date: '2026-12-01',
   dueOn: '2026-12-31',
   total: balance,
   paid: '0.00',

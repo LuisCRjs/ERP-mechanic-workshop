@@ -3,7 +3,7 @@ import {
   canPaySuppliers,
   formatMoney,
   formatPhone,
-  formatReceiptNumber,
+  formatPayableNumber,
   PAYMENT_METHOD_LABELS,
   type Supplier,
   type SupplierPayment,
@@ -139,7 +139,7 @@ function Payments({ supplier }: { supplier: Supplier }) {
                     {p.reference ? <div className="text-xs text-muted-foreground">{p.reference}</div> : null}
                   </TableCell>
                   <TableCell className="text-sm">
-                    {p.allocations.map((a) => `${formatReceiptNumber(a.receiptNumber)} ${formatMoney(a.amount)}`).join(', ')}
+                    {p.allocations.map((a) => `${formatPayableNumber(a.kind, a.documentNumber)} ${formatMoney(a.amount)}`).join(', ')}
                     {p.cancelled ? <div className="text-xs text-destructive">Cancelado: {p.cancelReason}</div> : null}
                   </TableCell>
                   <TableCell>{p.createdBy.name}</TableCell>

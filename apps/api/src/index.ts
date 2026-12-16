@@ -3,7 +3,8 @@ import { DEFAULT_WORKSHOP_ID } from '@erp/shared'
 import { serve } from '@hono/node-server'
 import { createApp } from './app.ts'
 import { loadEnv } from './env.ts'
-import { createAnthropicClient } from './modules/ai/anthropic.ts'
+import { createAnthropicClient, DEFAULT_AI_MODEL } from './modules/ai/anthropic.ts'
+import { createGeminiClient, DEFAULT_GEMINI_MODEL } from './modules/ai/gemini.ts'
 import { createReplayClient } from './modules/ai/replay.ts'
 import { createAuth } from './modules/users/auth.ts'
 
@@ -17,12 +18,16 @@ const auth = createAuth({
   production: env.NODE_ENV === 'production',
 })
 
-const ai = env.ANTHROPIC_API_KEY
-  ? createAnthropicClient({ apiKey: env.ANTHROPIC_API_KEY, model: env.AI_MODEL })
-  : env.AI_REPLAY_DIR
-    ? createReplayClient(env.AI_REPLAY_DIR)
-    : null
-console.log(ai ? `IA: ${env.ANTHROPIC_API_KEY ? 'Anthropic' : `respuestas grabadas (${env.AI_REPLAY_DIR})`}` : 'IA: sin configurar')
+const provider = env.AI_PROVIDER ?? (env.ANTHROPIC_API_KEY ? 'anthropic' : env.GEMINI_API_KEY ? 'gemini' : null)
+const [ai, aiLabel] =
+  provider === 'anthropic' && env.ANTHROPIC_API_KEY
+    ? [createAnthropicClient({ apiKey: env.ANTHROPIC_API_KEY, model: env.AI_MODEL }), `Anthropic (${env.AI_MODEL ?? DEFAULT_AI_MODEL})`]
+    : provider === 'gemini' && env.GEMINI_API_KEY
+      ? [createGeminiClient({ apiKey: env.GEMINI_API_KEY, model: env.AI_MODEL }), `Gemini (${env.AI_MODEL ?? DEFAULT_GEMINI_MODEL})`]
+      : env.AI_REPLAY_DIR
+        ? [createReplayClient(env.AI_REPLAY_DIR), `respuestas grabadas (${env.AI_REPLAY_DIR})`]
+        : [null, 'sin configurar']
+console.log(`IA: ${aiLabel}`)
 
 const { app, users } = createApp({ db, auth, version: env.APP_VERSION, logRequests: env.NODE_ENV !== 'test', ai })
 

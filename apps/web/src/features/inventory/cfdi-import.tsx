@@ -29,16 +29,37 @@ const NOT_A_PURCHASE: Partial<Record<CfdiInvoice['type'], string>> = {
   N: 'es un recibo de nómina, no una compra',
 }
 
+const isPdfFile = (file: File) => file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
+
 /**
- * Botón para cargar la factura: el XML se lee aquí mismo; el PDF lo lee la IA
- * en el servidor. Después el servidor reconoce proveedor y refacciones.
+ * De los archivos elegidos, cuál leer. Las facturas suelen llegar en XML y PDF:
+ * si viene el XML se usa ese (exacto y sin gastar IA); el PDF solo si no hay XML.
+ */
+export function pickInvoiceFile(files: File[]): { file: File } | { error: string } {
+  const xmls = files.filter((f) => !isPdfFile(f))
+  const pdfs = files.filter(isPdfFile)
+  if (xmls.length > 1 || (xmls.length === 0 && pdfs.length > 1)) return { error: 'Carga una factura a la vez (su XML, su PDF o los dos).' }
+  const file = xmls[0] ?? pdfs[0]
+  return file ? { file } : { error: 'Elige el XML o el PDF de la factura.' }
+}
+
+/**
+ * Botón para cargar la factura (XML, PDF o los dos): el XML se lee aquí mismo;
+ * el PDF lo lee la IA en el servidor. Después el servidor reconoce proveedor y refacciones.
  */
 export function CfdiButton({ onLoaded }: { onLoaded: (invoice: CfdiInvoice, match: CfdiMatch) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState<string | null>(null)
 
-  async function load(file: File) {
-    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
+  async function load(files: File[]) {
+    const picked = pickInvoiceFile(files)
+    if ('error' in picked) {
+      toast.warning(picked.error)
+      if (input.current) input.current.value = ''
+      return
+    }
+    const { file } = picked
+    const isPdf = isPdfFile(file)
     setBusy(isPdf ? 'La IA está leyendo el PDF…' : 'Leyendo…')
     try {
       const invoice = isPdf ? await readInvoicePdf(file) : parseCfdi(await file.text())
@@ -64,14 +85,15 @@ export function CfdiButton({ onLoaded }: { onLoaded: (invoice: CfdiInvoice, matc
         type="file"
         accept=".xml,.pdf,text/xml,application/xml,application/pdf"
         className="hidden"
-        aria-label="Factura en XML o PDF"
+        multiple
+        aria-label="Factura en XML, PDF o los dos"
         onChange={(e) => {
-          const file = e.target.files?.[0]
-          if (file) void load(file)
+          const files = Array.from(e.target.files ?? [])
+          if (files.length > 0) void load(files)
         }}
       />
       <Button type="button" variant="outline" disabled={busy !== null} onClick={() => input.current?.click()}>
-        <FileUp aria-hidden /> {busy ?? 'Cargar factura (XML o PDF)'}
+        <FileUp aria-hidden /> {busy ?? 'Cargar factura (XML y/o PDF)'}
       </Button>
     </>
   )
@@ -95,11 +117,15 @@ export function PendingConcepts({
   proposals,
   onLink,
   onSkip,
+  onExpense,
 }: {
   items: PendingConcept[]
   proposals: ProposalsState
   onLink: (index: number, part: PartSummary | Part) => void
+  /** No va al almacén ni es gasto (se descarta de la entrada). */
   onSkip: (index: number) => void
+  /** Es gasto: se registrará en Gastos al guardar la entrada. */
+  onExpense: (index: number) => void
 }) {
   const [creating, setCreating] = useState<{ index: number; defaults: Partial<CreatePartFormValues> } | null>(null)
   const [preparing, setPreparing] = useState<number | null>(null)
@@ -205,8 +231,8 @@ export function PendingConcepts({
 
           {p?.kind === 'expense' ? (
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" onClick={() => onSkip(i)}>
-                No va a inventario
+              <Button type="button" size="sm" onClick={() => onExpense(i)}>
+                <Receipt aria-hidden /> Pasar a gasto
               </Button>
               <Button type="button" variant="outline" size="sm" disabled={preparing === i} onClick={() => void createFromProposal(i)}>
                 <Plus aria-hidden /> Sí es refacción: dar de alta
@@ -243,6 +269,9 @@ export function PendingConcepts({
                   onClick={() => void createFromProposal(i)}
                 >
                   {p ? <Sparkles aria-hidden /> : <Plus aria-hidden />} {preparing === i ? 'Preparando…' : p ? 'Dar de alta así' : 'Nueva refacción'}
+                </Button>
+                <Button type="button" variant="ghost" size="sm" onClick={() => onExpense(i)}>
+                  Es un gasto
                 </Button>
                 <Button type="button" variant="ghost" size="sm" onClick={() => onSkip(i)}>
                   No va a inventario

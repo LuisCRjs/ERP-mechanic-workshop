@@ -1,4 +1,4 @@
-import { AI_CONFIDENCE, CFDI_TYPES, PART_UNITS, PURCHASE_LINE_KINDS } from '@erp/shared'
+import { AI_CONFIDENCE, CFDI_TYPES, EXPENSE_CATEGORIES, PART_UNITS, PURCHASE_LINE_KINDS } from '@erp/shared'
 import { z } from 'zod'
 
 /*
@@ -40,6 +40,7 @@ export const lineProposalSchema = z.object({
   supplierCode: z.string().nullable(),
   category: z.string().nullable(),
   unit: z.enum(PART_UNITS).nullable(),
+  expenseCategory: z.enum(EXPENSE_CATEGORIES).nullable(),
   applications: z
     .object({
       make: z.string(),

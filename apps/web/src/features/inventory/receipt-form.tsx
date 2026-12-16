@@ -21,9 +21,10 @@ import {
   stockQuantitySchema,
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { CheckCircle2, X } from 'lucide-react'
+import { CheckCircle2, Receipt as ReceiptIcon, X } from 'lucide-react'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { Field } from '@/components/field'
@@ -88,6 +89,10 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
   const [pending, setPending] = useState<PendingConcept[]>([])
   const [proposals, setProposals] = useState<ProposalsState>('unavailable')
   const [fromPdf, setFromPdf] = useState(false)
+  // La factura cargada y los conceptos que van a Gastos (índices en la factura).
+  const [invoiceLoaded, setInvoiceLoaded] = useState<CfdiInvoice | null>(null)
+  const [toExpense, setToExpense] = useState<{ at: number; item: PendingConcept }[]>([])
+  const navigate = useNavigate()
   const [newSupplier, setNewSupplier] = useState<Partial<SupplierFormValues> | null>(null)
   const { data: workshop } = useQuery(workshopQueryOptions)
   const cfdiUuid = watch('cfdiUuid')
@@ -130,6 +135,8 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
     })
     setInfo((m) => ({ ...m, ...Object.fromEntries(known.map(({ part }) => [part.id, infoOf(part)])) }))
     replace(known.map(({ l, part }) => ({ partId: part.id, quantity: l.quantity, unitCost: l.unitCost, supplierCode: l.code })))
+    setInvoiceLoaded(invoice)
+    setToExpense([])
     const unknown = invoice.lines.filter((_, i) => !match.lines[i]?.part)
     setPending(unknown.map((line) => ({ line, proposal: null })))
     setFromPdf(invoice.source === 'pdf')
@@ -191,6 +198,27 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
     form.setValue('dueOn', t === 'credit' && valid ? addDays(receivedOn, days || 30) : null)
   }
 
+  /** El concepto es gasto: sale de la entrada y se registrará en Gastos. */
+  function moveToExpense(index: number) {
+    const item = pending[index]!
+    const at = invoiceLoaded?.lines.indexOf(item.line) ?? -1
+    if (at >= 0) setToExpense((xs) => [...xs, { at, item }])
+    setPending((ps) => ps.filter((_, i) => i !== index))
+  }
+
+  /** Abre el gasto llenado con los conceptos que no van al almacén. */
+  function openExpense(lineIndexes: number[]) {
+    if (!invoiceLoaded) return
+    void navigate({ to: '/expenses/new', state: { expenseFromInvoice: { invoice: invoiceLoaded, lineIndexes } } })
+  }
+
+  // Toda la factura es gasto (nada se reconoció y la IA no ve refacciones): no hace falta entrada.
+  const allExpense =
+    invoiceLoaded !== null &&
+    lines.length === 0 &&
+    pending.length + toExpense.length === invoiceLoaded.lines.length &&
+    pending.every((p) => p.proposal?.kind === 'expense')
+
   const onSubmit = form.handleSubmit(async (data) => {
     if (pending.length) {
       toast.error('Liga o descarta los conceptos de la factura que faltan')
@@ -199,6 +227,11 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
     const payload = withVat ? { ...data, lines: data.lines.map((l) => ({ ...l, unitCost: removeVat(l.unitCost, IVA_RATE_PERCENT) })) } : data
     try {
       const saved = await save.mutateAsync({ id: receipt?.id, data: payload })
+      if (toExpense.length) {
+        toast.success(`Entrada ${formatReceiptNumber(saved.number)} guardada en borrador; ahora registra el gasto de la misma factura`)
+        openExpense(toExpense.map((x) => x.at).sort((a, b) => a - b))
+        return
+      }
       toast.success('Entrada guardada en borrador')
       onSaved(saved)
     } catch (err) {
@@ -282,12 +315,41 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
         </p>
       ) : null}
 
+      {allExpense ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand/30 bg-brand-soft p-4">
+          <p className="text-sm">
+            <span className="font-medium">Esta factura es un gasto</span>, no mercancía para el almacén. Regístrala en Gastos.
+          </p>
+          <Button type="button" onClick={() => openExpense(invoiceLoaded.lines.map((_, i) => i))}>
+            <ReceiptIcon aria-hidden /> Registrar como gasto
+          </Button>
+        </div>
+      ) : null}
+
       <PendingConcepts
         items={pending}
         proposals={proposals}
         onLink={linkPending}
         onSkip={(i) => setPending((ps) => ps.filter((_, j) => j !== i))}
+        onExpense={moveToExpense}
       />
+
+      {toExpense.length && !allExpense ? (
+        <p className="rounded-md border px-3 py-2 text-sm text-muted-foreground">
+          {toExpense.length === 1 ? '1 concepto va' : `${toExpense.length} conceptos van`} a Gastos: al guardar la entrada se abre el gasto
+          ya llenado.{' '}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => {
+              setPending((ps) => [...ps, ...toExpense.map((x) => x.item)])
+              setToExpense([])
+            }}
+          >
+            Deshacer
+          </button>
+        </p>
+      ) : null}
 
       <section className="grid gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

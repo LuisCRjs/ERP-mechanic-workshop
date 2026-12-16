@@ -23,8 +23,8 @@ export function proposeLinesPrompt(categories: string[]) {
 un proveedor que no se reconocieron en el catálogo. Para cada uno, en el mismo orden (index desde 0), propón:
 
 - kind: "part" si es refacción, consumible o herramienta que entra al almacén para venderse o usarse en
-  órdenes; "expense" si es un gasto que no entra al almacén: combustible, servicios que le cobraron al
-  taller (alineación, torno, mensajería, renta), papelería, comida. La ClaveProdServ es una pista fuerte
+  órdenes; "expense" si es un gasto que se consume y no entra al almacén: combustible, servicios que le
+  cobraron al taller (alineación, torno, mensajería, renta), herramienta para uso del taller, papelería, comida. La ClaveProdServ es una pista fuerte
   (151015xx combustibles, 78xxxxxx transporte y servicios, 80xxxxxx–81xxxxxx servicios profesionales,
   90xxxxxx alimentos y viajes).
 - name: nombre limpio para el catálogo, en MAYÚSCULAS, sin la marca, sin el número de parte y sin textos
@@ -38,6 +38,11 @@ un proveedor que no se reconocieron en el catálogo. Para cada uno, en el mismo 
   ${categories.join(', ')}.
 - unit: piece, pair, set, kit, liter, meter o kilogram (ClaveUnidad H87 pieza, KT/XKI kit, SET juego,
   LTR litro; "JUEGO" en la descripción → set). null si es gasto.
+- expenseCategory: solo si es gasto, una de: fuel (combustible), food (alimentos), outsourced_services
+  (servicios que le cobraron al taller: alineación, torno, rectificación, grúa), tools (herramienta y equipo
+  para el taller, no para vender), shop_maintenance (mantenimiento del local), rent (renta), utilities (luz,
+  agua, teléfono, internet), supplies (papelería y limpieza), shipping (fletes y mensajería), other.
+  null si es refacción.
 - applications: vehículos que menciona la descripción, con su nombre comercial normal (VW → Volkswagen,
   CHEVY → Chevrolet), años de 4 dígitos y motor si lo dice ("1.6"). Lista vacía si no menciona.
 - warnings: avisos breves en español para quien captura (costo sospechoso como $0.10 en una herramienta,

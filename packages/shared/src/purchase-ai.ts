@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { expenseCategorySchema } from './expenses.ts'
 import { partSummarySchema, partUnitSchema } from './inventory.ts'
 
 /*
@@ -78,6 +79,8 @@ export const partProposalSchema = z.object({
   /** Categoría del catálogo con ese nombre, si ya existe. */
   categoryId: z.uuid().nullable(),
   unit: partUnitSchema,
+  /** Si es gasto: en qué categoría de gastos va. */
+  expenseCategory: expenseCategorySchema.nullable(),
   applications: proposedApplicationSchema.array(),
   /** Refacción del catálogo que parece ser la misma (otro nombre u otro proveedor). */
   existingPart: partSummarySchema.nullable(),

@@ -118,12 +118,19 @@ export function addDays(isoDate: string, days: number): string {
 }
 
 /** Factura (entrada a crédito aplicada) con lo pagado y el saldo. */
+/** Lo que se le puede deber a un proveedor: una entrada (compra) o un gasto, a crédito. */
+export const PAYABLE_KINDS = ['receipt', 'expense'] as const
+export const payableKindSchema = z.enum(PAYABLE_KINDS)
+export type PayableKind = z.infer<typeof payableKindSchema>
+
 export const payableSchema = z.object({
-  receiptId: z.uuid(),
-  receiptNumber: z.number().int(),
+  kind: payableKindSchema,
+  documentId: z.uuid(),
+  documentNumber: z.number().int(),
   supplier: z.object({ id: z.uuid(), name: z.string() }),
   supplierInvoice: z.string().nullable(),
-  receivedOn: z.string(),
+  /** Fecha de la entrada o del gasto. */
+  date: z.string(),
   dueOn: z.string(),
   total: z.string(),
   paid: z.string(),
@@ -159,7 +166,8 @@ export const supplierPaymentInputSchema = z.object({
   /** Un renglón por factura; vacío o 0 = no se abona a esa (se ignora). */
   allocations: z
     .object({
-      receiptId: z.uuid(),
+      kind: payableKindSchema,
+      documentId: z.uuid(),
       amount: z
         .union([z.string(), z.number()])
         .transform((v) => (typeof v === 'string' && v.trim() === '' ? '0' : v))
@@ -184,7 +192,7 @@ export const supplierPaymentSchema = z.object({
   reference: z.string().nullable(),
   notes: z.string().nullable(),
   amount: z.string(),
-  allocations: z.object({ receiptId: z.uuid(), receiptNumber: z.number().int(), amount: z.string() }).array(),
+  allocations: z.object({ kind: payableKindSchema, documentId: z.uuid(), documentNumber: z.number().int(), amount: z.string() }).array(),
   createdBy: z.object({ id: z.uuid(), name: z.string() }),
   createdAt: z.coerce.date(),
   cancelled: z.boolean(),

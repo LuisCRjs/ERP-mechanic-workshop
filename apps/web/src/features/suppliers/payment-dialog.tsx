@@ -18,7 +18,7 @@ import { NativeSelect } from '@/components/native-select'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { formatReceiptNumber } from '@erp/shared'
+import { formatPayableNumber } from '@erp/shared'
 import { formatDay } from '@/features/inventory/receipts-page'
 import { showServerErrors } from '@/features/orders/server-errors'
 import { useCreateSupplierPayment } from './api'
@@ -74,7 +74,7 @@ export function PaymentDialog({
         method: 'transfer',
         reference: '',
         notes: '',
-        allocations: payables.map((p) => ({ receiptId: p.receiptId, amount: '' })),
+        allocations: payables.map((p) => ({ kind: p.kind, documentId: p.documentId, amount: '' })),
       })
     }
   }, [open, supplierId, payables, reset])
@@ -141,16 +141,16 @@ export function PaymentDialog({
             </thead>
             <tbody>
               {payables.map((p, i) => (
-                <tr key={p.receiptId} className="border-t">
+                <tr key={`${p.kind}:${p.documentId}`} className="border-t">
                   <td className="py-1.5">
-                    <span className="font-mono">{formatReceiptNumber(p.receiptNumber)}</span>
+                    <span className="font-mono">{formatPayableNumber(p.kind, p.documentNumber)}</span>
                     {p.supplierInvoice ? <span className="text-muted-foreground"> · {p.supplierInvoice}</span> : null}
                   </td>
                   <td className={p.overdue ? 'text-destructive' : undefined}>{formatDay(p.dueOn)}</td>
                   <td className="text-right tabular-nums">{formatMoney(p.balance)}</td>
                   <td className="py-1.5 pl-2">
                     <Input
-                      aria-label={`Abono a ${formatReceiptNumber(p.receiptNumber)}`}
+                      aria-label={`Abono a ${formatPayableNumber(p.kind, p.documentNumber)}`}
                       inputMode="decimal"
                       autoComplete="off"
                       className="text-right"

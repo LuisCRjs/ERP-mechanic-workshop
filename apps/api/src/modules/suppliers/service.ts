@@ -3,6 +3,7 @@ import {
   canSeePrices,
   fromHundredths,
   type Payable,
+  type PayableKind,
   type SearchPayablesInput,
   type SearchSuppliersInput,
   type Supplier,
@@ -16,7 +17,6 @@ import { mexicoToday } from '../../lib/dates.ts'
 import { BusinessError, notFound, uniqueViolation } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
 import type { AuditService } from '../audit/service.ts'
-import type { CreditReceipt } from '../inventory/service.ts'
 import type { UsersService } from '../users/service.ts'
 import type { SuppliersRepo } from './repo.ts'
 
@@ -26,14 +26,33 @@ export const SUPPLIER_AUDIT_ENTITY = 'supplier'
 /** Servicios ligados a una misma conexión: el pago y su bitácora se guardan juntos. */
 export type SuppliersUnit = { repo: SuppliersRepo; audit: AuditService }
 
-/** Lo que este módulo consulta de las compras (entradas, módulo `inventory`). */
-export type PurchasesLookup = {
-  creditReceipts: (actor: SessionUser, opts: { supplierId?: string; ids?: string[] }) => Promise<CreditReceipt[]>
+/**
+ * Factura por pagar: una entrada (módulo `inventory`) o un gasto (módulo
+ * `expenses`) a crédito, vigente, con lo que se debe pagar por ella.
+ */
+export type CreditDocument = {
+  kind: PayableKind
+  documentId: string
+  documentNumber: number
+  supplierId: string
+  supplierInvoice: string | null
+  date: string
+  dueOn: string
+  total: string
 }
+
+export type DocumentRef = { kind: PayableKind; id: string }
+
+/** Lo que este módulo consulta de las compras y los gastos. */
+export type PayablesLookup = {
+  creditDocuments: (actor: SessionUser, opts: { supplierId?: string; refs?: DocumentRef[] }) => Promise<CreditDocument[]>
+}
+
+const refKey = (kind: PayableKind, id: string) => `${kind}:${id}`
 
 type Deps = SuppliersUnit & {
   users: Pick<UsersService, 'getNames'>
-  purchases: PurchasesLookup
+  documents: PayablesLookup
   inTransaction: <T>(fn: (unit: SuppliersUnit) => Promise<T>) => Promise<T>
   /** Fecha de hoy (AAAA-MM-DD) en la zona del taller; se inyecta para probar vencimientos. */
   today?: () => string
@@ -49,32 +68,46 @@ function translateDuplicate(err: unknown): never {
   throw err
 }
 
-export function createSuppliersService({ repo, audit, users, purchases, inTransaction, today = mexicoToday }: Deps) {
+export function createSuppliersService({ repo, audit, users, documents, inTransaction, today = mexicoToday }: Deps) {
+  /** Lo abonado en pagos vigentes a cada documento, por `kind:id`. */
+  async function paidBy(workshopId: string, refs: DocumentRef[], conn: SuppliersRepo = repo) {
+    const [receipts, expenses] = await Promise.all([
+      conn.paidByDocument(workshopId, 'receipt', refs.filter((r) => r.kind === 'receipt').map((r) => r.id)),
+      conn.paidByDocument(workshopId, 'expense', refs.filter((r) => r.kind === 'expense').map((r) => r.id)),
+    ])
+    return new Map([
+      ...[...receipts].map(([id, v]) => [refKey('receipt', id), v] as const),
+      ...[...expenses].map(([id, v]) => [refKey('expense', id), v] as const),
+    ])
+  }
+
   /** Facturas con lo pagado y el saldo (todas o solo las que deben). */
   async function payables(actor: SessionUser, { supplierId, open = true }: SearchPayablesInput = {}): Promise<Payable[]> {
-    const receipts = await purchases.creditReceipts(actor, { supplierId })
-    const paid = await repo.paidByReceipt(actor.workshopId, receipts.map((r) => r.receiptId))
+    const docs = await documents.creditDocuments(actor, { supplierId })
+    const paid = await paidBy(actor.workshopId, docs.map((d) => ({ kind: d.kind, id: d.documentId })))
     const names = new Map(
-      (await repo.getMany(actor.workshopId, [...new Set(receipts.map((r) => r.supplierId))])).map((s) => [s.id, s.name]),
+      (await repo.getMany(actor.workshopId, [...new Set(docs.map((d) => d.supplierId))])).map((s) => [s.id, s.name]),
     )
     const now = today()
-    return receipts
-      .map((r) => {
-        const p = toHundredths(paid.get(r.receiptId) ?? '0')
-        const balance = toHundredths(r.total) - p
+    return docs
+      .map((d) => {
+        const p = toHundredths(paid.get(refKey(d.kind, d.documentId)) ?? '0')
+        const balance = toHundredths(d.total) - p
         return {
-          receiptId: r.receiptId,
-          receiptNumber: r.receiptNumber,
-          supplier: { id: r.supplierId, name: names.get(r.supplierId) ?? '' },
-          supplierInvoice: r.supplierInvoice,
-          receivedOn: r.receivedOn,
-          dueOn: r.dueOn,
-          total: r.total,
+          kind: d.kind,
+          documentId: d.documentId,
+          documentNumber: d.documentNumber,
+          supplier: { id: d.supplierId, name: names.get(d.supplierId) ?? '' },
+          supplierInvoice: d.supplierInvoice,
+          date: d.date,
+          dueOn: d.dueOn,
+          total: d.total,
           paid: fromHundredths(p),
           balance: fromHundredths(balance),
-          overdue: balance > 0 && r.dueOn < now,
+          overdue: balance > 0 && d.dueOn < now,
         }
       })
+      .sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.documentNumber - b.documentNumber)
       .filter((x) => !open || toHundredths(x.balance) > 0)
   }
 
@@ -130,9 +163,8 @@ export function createSuppliersService({ repo, audit, users, purchases, inTransa
 
   async function toPayments(actor: SessionUser, rows: Awaited<ReturnType<SuppliersRepo['listPayments']>>): Promise<SupplierPayment[]> {
     const allocations = await repo.listAllocations(actor.workshopId, rows.map((r) => r.id))
-    const receipts = new Map(
-      (await purchases.creditReceipts(actor, { ids: [...new Set(allocations.map((a) => a.receiptId))] })).map((r) => [r.receiptId, r]),
-    )
+    const refs = allocations.map((a) => (a.expenseId ? { kind: 'expense' as const, id: a.expenseId } : { kind: 'receipt' as const, id: a.receiptId! }))
+    const numbers = new Map((await documents.creditDocuments(actor, { refs })).map((d) => [refKey(d.kind, d.documentId), d.documentNumber]))
     const names = new Map((await users.getNames(actor, rows.map((r) => r.createdById))).map((u) => [u.id, u.name]))
     return rows.map((r) => ({
       id: r.id,
@@ -144,7 +176,11 @@ export function createSuppliersService({ repo, audit, users, purchases, inTransa
       amount: r.amount,
       allocations: allocations
         .filter((a) => a.paymentId === r.id)
-        .map((a) => ({ receiptId: a.receiptId, receiptNumber: receipts.get(a.receiptId)?.receiptNumber ?? 0, amount: a.amount })),
+        .map((a) => {
+          const kind = a.expenseId ? ('expense' as const) : ('receipt' as const)
+          const documentId = (a.expenseId ?? a.receiptId)!
+          return { kind, documentId, documentNumber: numbers.get(refKey(kind, documentId)) ?? 0, amount: a.amount }
+        }),
       createdBy: { id: r.createdById, name: names.get(r.createdById) ?? 'Usuario eliminado' },
       createdAt: r.createdAt,
       cancelled: r.cancelledAt !== null,
@@ -203,8 +239,9 @@ export function createSuppliersService({ repo, audit, users, purchases, inTransa
       return repo.findByRfc(actor.workshopId, rfc)
     },
 
-    async paidFor(actor: SessionUser, receiptId: string) {
-      return (await repo.paidByReceipt(actor.workshopId, [receiptId])).get(receiptId) ?? '0.00'
+    /** Lo abonado a una entrada o un gasto en pagos vigentes ("0.00" si nada). */
+    async paidFor(actor: SessionUser, kind: PayableKind, id: string) {
+      return (await repo.paidByDocument(actor.workshopId, kind, [id])).get(id) ?? '0.00'
     },
 
     // ── Cuentas por pagar ───────────────────────────────────────────────────
@@ -227,14 +264,16 @@ export function createSuppliersService({ repo, audit, users, purchases, inTransa
         if (!supplier) throw fieldError('supplierId', 'Proveedor no encontrado')
         // Los renglones en cero no abonan; los errores se reportan con el índice original (el del formulario).
         const used = input.allocations.map((a, i) => ({ ...a, i })).filter((a) => toHundredths(a.amount) > 0)
-        const ids = used.map((a) => a.receiptId)
-        if (new Set(ids).size !== ids.length) throw fieldError('allocations', 'Una factura aparece dos veces')
-        const receipts = new Map((await purchases.creditReceipts(actor, { ids })).map((r) => [r.receiptId, r]))
-        const paid = await unit.repo.paidByReceipt(actor.workshopId, ids)
+        const refs = used.map((a) => ({ kind: a.kind, id: a.documentId }))
+        const keys = refs.map((r) => refKey(r.kind, r.id))
+        if (new Set(keys).size !== keys.length) throw fieldError('allocations', 'Una factura aparece dos veces')
+        const docs = new Map((await documents.creditDocuments(actor, { refs })).map((d) => [refKey(d.kind, d.documentId), d]))
+        const paid = await paidBy(actor.workshopId, refs, unit.repo)
         used.forEach(({ i, ...a }) => {
-          const r = receipts.get(a.receiptId)
-          if (!r || r.supplierId !== supplier.id) throw fieldError(`allocations.${i}.amount`, 'La factura no es de este proveedor o no es a crédito')
-          const balance = toHundredths(r.total) - toHundredths(paid.get(a.receiptId) ?? '0')
+          const key = refKey(a.kind, a.documentId)
+          const d = docs.get(key)
+          if (!d || d.supplierId !== supplier.id) throw fieldError(`allocations.${i}.amount`, 'La factura no es de este proveedor o no es a crédito')
+          const balance = toHundredths(d.total) - toHundredths(paid.get(key) ?? '0')
           if (toHundredths(a.amount) > balance) {
             throw fieldError(`allocations.${i}.amount`, `Excede el saldo de la factura (${fromHundredths(balance)})`)
           }
@@ -248,7 +287,9 @@ export function createSuppliersService({ repo, audit, users, purchases, inTransa
           notes: input.notes,
           amount,
           createdById: actor.id,
-          allocations: used.map(({ receiptId, amount }) => ({ receiptId, amount })),
+          allocations: used.map(({ kind, documentId, amount }) =>
+            kind === 'expense' ? { expenseId: documentId, amount } : { receiptId: documentId, amount },
+          ),
         })
         await unit.audit.record(actor, {
           entityType: SUPPLIER_AUDIT_ENTITY,

@@ -12,7 +12,7 @@ export function PayablesPage() {
     <div className="grid gap-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Cuentas por pagar</h1>
-        <p className="text-muted-foreground">Entradas a crédito con saldo, de la que vence primero a la última. Para pagar, entra al proveedor.</p>
+        <p className="text-muted-foreground">Entradas y gastos a crédito con saldo, de lo que vence primero a lo último. Para pagar, entra al proveedor.</p>
       </div>
       <div className="flex flex-wrap gap-4">
         <Stat label="Por pagar" value={formatMoney(sum(() => true))} />

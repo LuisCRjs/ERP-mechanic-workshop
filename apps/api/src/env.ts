@@ -23,6 +23,10 @@ const envSchema = z
     ADMIN_NAME: z.string().default('Administrador'),
     /** IA para leer facturas y proponer refacciones. Sin clave, el ERP funciona sin propuestas. */
     ANTHROPIC_API_KEY: z.string().optional(),
+    GEMINI_API_KEY: z.string().optional(),
+    /** Qué IA usar si hay más de una clave; sin esto, la que tenga clave (Claude si están las dos). */
+    AI_PROVIDER: z.enum(['anthropic', 'gemini']).optional(),
+    /** Modelo; sin esto, el predeterminado del proveedor (claude-haiku-5-5 o gemini-3.5-flash-lite). */
     AI_MODEL: z.string().optional(),
     /** Solo desarrollo: carpeta con respuestas grabadas de la IA, para probar sin clave. */
     AI_REPLAY_DIR: z.string().optional(),
