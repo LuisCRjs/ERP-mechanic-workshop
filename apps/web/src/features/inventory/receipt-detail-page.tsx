@@ -60,8 +60,13 @@ export function ReceiptDetailPage({ receipt }: { receipt: Receipt }) {
           </h1>
           <p className="text-muted-foreground">
             {formatDay(receipt.receivedOn)}
-            {receipt.supplierName ? ` · ${receipt.supplierName}` : ''}
+            {' · '}
+            <Link to="/suppliers/$supplierId" params={{ supplierId: receipt.supplier.id }} className="hover:underline">
+              {receipt.supplier.name}
+            </Link>
             {receipt.supplierInvoice ? ` · factura ${receipt.supplierInvoice}` : ''}
+            {' · '}
+            {receipt.paymentTerms === 'credit' && receipt.dueOn ? `Crédito, vence el ${formatDay(receipt.dueOn)}` : 'Contado'}
           </p>
         </div>
         <div className="flex gap-2">
@@ -120,6 +125,12 @@ export function ReceiptDetailPage({ receipt }: { receipt: Receipt }) {
                 Total sin IVA
               </TableCell>
               <TableCell className="text-right font-semibold tabular-nums">{formatMoney(receipt.total)}</TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell colSpan={3} className="text-right font-medium">
+                {receipt.invoiceTotal ? 'Total de la factura' : 'Total con IVA'}
+              </TableCell>
+              <TableCell className="text-right font-semibold tabular-nums">{formatMoney(receipt.purchaseTotal)}</TableCell>
             </TableRow>
           </TableBody>
         </Table>

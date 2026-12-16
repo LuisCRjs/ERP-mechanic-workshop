@@ -1,0 +1,2 @@
+ALTER TABLE "stock_receipts" ADD COLUMN "cfdi_uuid" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "stock_receipts_workshop_id_cfdi_uuid_unique" ON "stock_receipts" USING btree ("workshop_id","cfdi_uuid") WHERE "stock_receipts"."cfdi_uuid" is not null and "stock_receipts"."status" <> 'cancelled';

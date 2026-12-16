@@ -33,6 +33,7 @@ import { useCurrentUser } from '@/features/auth/session'
 import { showServerErrors } from '@/features/orders/server-errors'
 import { ApplicationsSection } from './applications-section'
 import { EquivalentsSection } from './equivalents-section'
+import { PartSuppliersSection } from '@/features/suppliers/part-suppliers-section'
 import { movementsQueryOptions, useAdjustStock } from './api'
 import { MessageRow, StockCell } from './parts-page'
 import { canEditInventory, canManageInventory, canSeePrices } from './permissions'
@@ -130,6 +131,7 @@ export function PartDetailPage({ part }: { part: Part }) {
       ) : null}
 
       <ApplicationsSection part={part} canEdit={canEditInventory(me.role)} />
+      {canEditInventory(me.role) ? <PartSuppliersSection part={part} showPrices={showPrices} /> : null}
       <EquivalentsSection part={part} showPrices={showPrices} canEdit={canEditInventory(me.role)} />
       {canEditInventory(me.role) ? <Movements part={part} showPrices={showPrices} /> : null}
       {part.notes ? <p className="text-sm whitespace-pre-line text-muted-foreground">{part.notes}</p> : null}

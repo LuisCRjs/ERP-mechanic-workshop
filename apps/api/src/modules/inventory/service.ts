@@ -1,4 +1,4 @@
-import type { PartRow, PriceListRow } from '@erp/db'
+import type { PartRow, PriceListRow, StockReceiptRow } from '@erp/db'
 import {
   type AdjustmentInput,
   applicationLabel,
@@ -41,6 +41,11 @@ import {
   type SearchPartsInput,
   type SearchReceiptsInput,
   type StockMovement,
+  type PartSupplier,
+  type PartSupplierInput,
+  type CfdiMatch,
+  type CfdiMatchInput,
+  purchaseTotal,
 } from '@erp/shared'
 import { BusinessError, notFound, uniqueViolation } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
@@ -71,10 +76,32 @@ export type OrderLookup = {
   usageForModel: (actor: SessionUser, modelId: string) => Promise<({ partId: string } & PartUsage)[]>
 }
 
+/** Lo que el inventario consulta de los proveedores (módulo `suppliers`). */
+export type SupplierLookup = {
+  get: (actor: SessionUser, id: string) => Promise<{ id: string; name: string; active: boolean } | null>
+  names: (actor: SessionUser, ids: string[]) => Promise<{ id: string; name: string }[]>
+  searchIds: (actor: SessionUser, q: string) => Promise<string[]>
+  byRfc: (actor: SessionUser, rfc: string) => Promise<{ id: string; name: string; active: boolean; creditDays: number } | null>
+  /** Lo abonado a la entrada en pagos vigentes ("0.00" si nada). */
+  paidFor: (actor: SessionUser, receiptId: string) => Promise<string>
+}
+
+/** Factura por pagar: entrada a crédito aplicada, con lo que se debe pagar por ella. */
+export type CreditReceipt = {
+  receiptId: string
+  receiptNumber: number
+  supplierId: string
+  supplierInvoice: string | null
+  receivedOn: string
+  dueOn: string
+  total: string
+}
+
 type Deps = InventoryUnit & {
   users: Pick<UsersService, 'getNames'>
   vehicles: VehicleCatalog
   orders: OrderLookup
+  suppliers: SupplierLookup
   inTransaction: <T>(fn: (unit: InventoryUnit) => Promise<T>) => Promise<T>
 }
 
@@ -158,7 +185,7 @@ function normalizeReferences(refs: PartInput['references']) {
     .filter((r) => (seen.has(r.numberKey) ? false : (seen.add(r.numberKey), true)))
 }
 
-export function createInventoryService({ repo, audit, users, vehicles, orders, inTransaction }: Deps) {
+export function createInventoryService({ repo, audit, users, vehicles, orders, suppliers, inTransaction }: Deps) {
   async function defaultPriceList(workshopId: string) {
     const lists = await repo.listPriceLists(workshopId)
     return lists.find((l) => l.isDefault) ?? lists[0]!
@@ -303,6 +330,31 @@ export function createInventoryService({ repo, audit, users, vehicles, orders, i
     return q.categoryId ? all.filter((p) => p.category?.id === q.categoryId) : all
   }
 
+  async function supplierNamesOf(actor: SessionUser, ids: string[]) {
+    return new Map((await suppliers.names(actor, [...new Set(ids)])).map((x) => [x.id, x.name]))
+  }
+
+  /** Un mismo CFDI (folio fiscal) no se captura en dos entradas vigentes. */
+  async function checkCfdi(actor: SessionUser, unit: InventoryUnit, uuid: string | null | undefined, excludeId?: string) {
+    if (!uuid) return
+    const dup = await unit.repo.receiptByCfdiUuid(actor.workshopId, uuid, excludeId)
+    if (dup) throw fieldError('cfdiUuid', `Esa factura ya se capturó en la entrada ${formatReceiptNumber(dup.number)}`, 409)
+  }
+
+  /** Recuerda la clave del proveedor de cada refacción que la trae (vino de su XML). */
+  async function rememberSupplierCodes(actor: SessionUser, unit: InventoryUnit, input: ReceiptInput) {
+    for (const l of input.lines) {
+      if (l.supplierCode) await unit.repo.upsertPartSupplier(actor.workshopId, l.partId, { supplierId: input.supplierId, supplierCode: l.supplierCode })
+    }
+  }
+
+  /** El proveedor debe existir; si es nuevo en la entrada, además estar activo. */
+  async function checkSupplier(actor: SessionUser, supplierId: string, previous: string | null) {
+    const found = await suppliers.get(actor, supplierId)
+    if (!found) throw fieldError('supplierId', 'Proveedor no encontrado')
+    if (!found.active && supplierId !== previous) throw fieldError('supplierId', `${found.name} está inactivo`)
+  }
+
   async function namesOf(actor: SessionUser, ids: (string | null)[]) {
     const list = await users.getNames(actor, ids.filter((x): x is string => Boolean(x)))
     return new Map(list.map((u) => [u.id, u.name]))
@@ -312,13 +364,14 @@ export function createInventoryService({ repo, audit, users, vehicles, orders, i
     const row = await unit.repo.getReceipt(actor.workshopId, id)
     if (!row) throw notFound('Entrada')
     const r = row.receipt
-    const [lines, names] = await Promise.all([
+    const [lines, names, supplierNames] = await Promise.all([
       unit.repo.listReceiptLines(actor.workshopId, id),
       namesOf(actor, [r.createdById, r.appliedById, r.cancelledById]),
+      supplierNamesOf(actor, [r.supplierId]),
     ])
     const who = (userId: string | null) => (userId ? { id: userId, name: names.get(userId) ?? 'Usuario eliminado' } : null)
     return {
-      ...toReceiptSummary(row),
+      ...toReceiptSummary(row, supplierNames),
       notes: r.notes,
       lines: lines.map(({ line, part, brandName }) => ({
         id: line.id,
@@ -745,16 +798,19 @@ export function createInventoryService({ repo, audit, users, vehicles, orders, i
 
     // ── Entradas ──────────────────────────────────────────────────────────────
 
-    async searchReceipts(actor: SessionUser, { q, status, page = 1 }: SearchReceiptsInput) {
+    async searchReceipts(actor: SessionUser, { q, status, supplierId, page = 1 }: SearchReceiptsInput) {
       const perPage = RECEIPTS_PER_PAGE
       const { items, total } = await repo.searchReceipts(actor.workshopId, {
         q: q || undefined,
         number: q ? parseReceiptNumber(q) : null,
+        matchSupplierIds: q ? await suppliers.searchIds(actor, q) : [],
+        supplierId,
         status,
         limit: perPage,
         offset: (page - 1) * perPage,
       })
-      return { items: items.map(toReceiptSummary), total, page, perPage }
+      const names = await supplierNamesOf(actor, items.map((i) => i.receipt.supplierId))
+      return { items: items.map((i) => toReceiptSummary(i, names)), total, page, perPage }
     },
 
     async getReceipt(actor: SessionUser, id: string) {
@@ -763,8 +819,10 @@ export function createInventoryService({ repo, audit, users, vehicles, orders, i
 
     /** Crea la entrada en borrador: todavía no afecta existencias. */
     async createReceipt(actor: SessionUser, input: ReceiptInput) {
+      await checkSupplier(actor, input.supplierId, null)
       const id = await inTransaction(async (unit) => {
         await validateLines(actor, unit, input)
+        await checkCfdi(actor, unit, input.cfdiUuid)
         const w = actor.workshopId
         const { lines, ...header } = input
         const row = await unit.repo.insertReceipt(w, {
@@ -774,6 +832,7 @@ export function createInventoryService({ repo, audit, users, vehicles, orders, i
           createdById: actor.id,
         })
         await unit.repo.replaceReceiptLines(w, row.id, lines)
+        await rememberSupplierCodes(actor, unit, input)
         return row.id
       })
       return toReceipt(actor, id)
@@ -781,11 +840,14 @@ export function createInventoryService({ repo, audit, users, vehicles, orders, i
 
     async updateReceipt(actor: SessionUser, id: string, input: ReceiptInput) {
       await inTransaction(async (unit) => {
-        await lockReceipt(actor, unit, id, 'draft')
+        const before = await lockReceipt(actor, unit, id, 'draft')
+        await checkSupplier(actor, input.supplierId, before.supplierId)
         await validateLines(actor, unit, input)
+        await checkCfdi(actor, unit, input.cfdiUuid, id)
         const { lines, ...header } = input
         await unit.repo.updateReceiptHeader(actor.workshopId, id, header)
         await unit.repo.replaceReceiptLines(actor.workshopId, id, lines)
+        await rememberSupplierCodes(actor, unit, input)
       })
       return toReceipt(actor, id)
     },
@@ -822,6 +884,8 @@ export function createInventoryService({ repo, audit, users, vehicles, orders, i
         const lastCostByPart = new Map(lines.map(({ line }) => [line.partId, line.unitCost]))
         for (const [partId, cost] of lastCostByPart) await changeCost(actor, unit, partId, cost, id)
         await unit.repo.setReceiptStatus(actor.workshopId, id, { status: 'applied', appliedById: actor.id, appliedAt: new Date() })
+        // Ya aplicada: cuenta para el último costo con este proveedor.
+        for (const partId of lastCostByPart.keys()) await unit.repo.refreshPartSupplier(actor.workshopId, partId, receipt.supplierId)
         await unit.audit.record(actor, { entityType: RECEIPT_AUDIT_ENTITY, entityId: id, action: 'applied', data: {} })
       })
       return toReceipt(actor, id)
@@ -835,6 +899,9 @@ export function createInventoryService({ repo, audit, users, vehicles, orders, i
     async cancelReceipt(actor: SessionUser, id: string, reason: string) {
       await inTransaction(async (unit) => {
         const receipt = await lockReceipt(actor, unit, id, 'applied')
+        if (toHundredthsSafe(await suppliers.paidFor(actor, id)) > 0) {
+          throw new BusinessError(409, 'La entrada ya tiene pagos: cancela primero los pagos al proveedor')
+        }
         const lines = await unit.repo.listReceiptLines(actor.workshopId, id)
         for (const { line } of lines) {
           await unit.repo.recordMovement(actor.workshopId, {
@@ -863,9 +930,103 @@ export function createInventoryService({ repo, audit, users, vehicles, orders, i
           const current = (await unit.repo.getPart(actor.workshopId, partId, { lock: true }))!
           if (set && current.lastCost === set.to) await changeCost(actor, unit, partId, set.from, id)
         }
+        for (const partId of new Set(lines.map(({ line }) => line.partId))) {
+          await unit.repo.refreshPartSupplier(actor.workshopId, partId, receipt.supplierId)
+        }
         await unit.audit.record(actor, { entityType: RECEIPT_AUDIT_ENTITY, entityId: id, action: 'cancelled', data: { reason } })
       })
       return toReceipt(actor, id)
+    },
+
+    /**
+     * Reconoce lo que trae el XML de una factura: el proveedor por su RFC, si
+     * ya se capturó, y cada concepto por la clave de ese proveedor (aprendida
+     * de compras anteriores) o por número de parte / código, si es único.
+     */
+    async cfdiMatch(actor: SessionUser, input: CfdiMatchInput): Promise<CfdiMatch> {
+      const w = actor.workshopId
+      const supplier = await suppliers.byRfc(actor, input.issuerRfc)
+      const duplicate = input.uuid ? await repo.receiptByCfdiUuid(w, input.uuid) : null
+      const codes = [...new Set(input.codes.filter((c): c is string => !!c))]
+      const bySupplierCode = new Map(
+        supplier ? (await repo.partsBySupplierCode(w, supplier.id, codes)).map((r) => [r.supplierCode.toUpperCase(), r.partId]) : [],
+      )
+      const matched = await Promise.all(
+        input.codes.map(async (code) => {
+          if (!code) return { partId: null, matchedBy: null }
+          const own = bySupplierCode.get(code.toUpperCase())
+          if (own) return { partId: own, matchedBy: 'supplier_code' as const }
+          const found = await repo.findByCodeOrNumber(w, code)
+          return found.length === 1 ? { partId: found[0]!.id, matchedBy: 'part_number' as const } : { partId: null, matchedBy: null }
+        }),
+      )
+      const listId = (await defaultPriceList(w)).id
+      const summaries = new Map(
+        (await repo.getPartSummaries(w, [...new Set(matched.flatMap((m) => (m.partId ? [m.partId] : [])))], listId)).map((r) => [
+          r.part.id,
+          toSummary(r, canSeePrices(actor.role)),
+        ]),
+      )
+      return {
+        supplier,
+        duplicate,
+        lines: matched.map((m) => {
+          const part = m.partId ? (summaries.get(m.partId) ?? null) : null
+          return { part, matchedBy: part ? m.matchedBy : null }
+        }),
+      }
+    },
+
+    /** Facturas por pagar: entradas a crédito aplicadas (de un proveedor o por id). */
+    async creditReceipts(actor: SessionUser, opts: { supplierId?: string; ids?: string[] }): Promise<CreditReceipt[]> {
+      const rows = await repo.creditReceipts(actor.workshopId, opts)
+      return rows.map(({ receipt: r, total }) => ({
+        receiptId: r.id,
+        receiptNumber: r.number,
+        supplierId: r.supplierId,
+        supplierInvoice: r.supplierInvoice,
+        receivedOn: r.receivedOn,
+        dueOn: r.dueOn!,
+        total: purchaseTotal(total, r.invoiceTotal),
+      }))
+    },
+
+    // ── Proveedores de cada refacción ───────────────────────────────────────
+
+    /** Quién vende la refacción: el preferido primero, luego el que vendió más reciente. */
+    async listPartSuppliers(actor: SessionUser, partId: string): Promise<PartSupplier[]> {
+      await getPartRow(actor, partId)
+      const rows = await repo.listPartSuppliers(actor.workshopId, partId)
+      const names = await supplierNamesOf(actor, rows.map((r) => r.supplierId))
+      const show = canSeePrices(actor.role)
+      return rows
+        .map((r) => ({
+          supplier: { id: r.supplierId, name: names.get(r.supplierId) ?? '' },
+          supplierCode: r.supplierCode,
+          lastCost: show ? r.lastCost : null,
+          lastReceivedOn: r.lastReceivedOn,
+          preferred: r.preferred,
+        }))
+        .sort(
+          (a, b) =>
+            Number(b.preferred) - Number(a.preferred) ||
+            (b.lastReceivedOn ?? '').localeCompare(a.lastReceivedOn ?? '') ||
+            a.supplier.name.localeCompare(b.supplier.name, 'es'),
+        )
+    },
+
+    /** Liga un proveedor a la refacción (o cambia su clave o si es el preferido). */
+    async setPartSupplier(actor: SessionUser, partId: string, input: PartSupplierInput) {
+      await getPartRow(actor, partId)
+      const found = await suppliers.get(actor, input.supplierId)
+      if (!found) throw fieldError('supplierId', 'Proveedor no encontrado')
+      await inTransaction((unit) => unit.repo.upsertPartSupplier(actor.workshopId, partId, input))
+      return this.listPartSuppliers(actor, partId)
+    },
+
+    async removePartSupplier(actor: SessionUser, partId: string, supplierId: string) {
+      if (!(await repo.deletePartSupplier(actor.workshopId, partId, supplierId))) throw notFound('Proveedor de la refacción')
+      return this.listPartSuppliers(actor, partId)
     },
 
     /** Refacciones cuyo saldo no cuadra con la suma del libro (pruebas y mantenimiento). */
@@ -877,32 +1038,31 @@ export function createInventoryService({ repo, audit, users, vehicles, orders, i
   }
 }
 
-function toReceiptSummary(row: {
-  receipt: {
-    id: string
-    number: number
-    status: ReceiptSummary['status']
-    supplierName: string | null
-    supplierInvoice: string | null
-    receivedOn: string
-    createdAt: Date
-  }
-  lineCount: number
-  total: string
-}): ReceiptSummary {
+function toReceiptSummary(
+  row: { receipt: StockReceiptRow; lineCount: number; total: string },
+  supplierNames: Map<string, string>,
+): ReceiptSummary {
   const r = row.receipt
   return {
     id: r.id,
     number: r.number,
     status: r.status,
-    supplierName: r.supplierName,
+    supplier: { id: r.supplierId, name: supplierNames.get(r.supplierId) ?? '' },
     supplierInvoice: r.supplierInvoice,
     receivedOn: r.receivedOn,
+    paymentTerms: r.paymentTerms,
+    dueOn: r.dueOn,
     lineCount: row.lineCount,
     total: row.total,
+    invoiceTotal: r.invoiceTotal,
+    purchaseTotal: purchaseTotal(row.total, r.invoiceTotal),
+    cfdiUuid: r.cfdiUuid,
     createdAt: r.createdAt,
   }
 }
+
+/** "0.00" → 0; texto inválido cuenta como 0. */
+const toHundredthsSafe = (v: string) => Math.round(Number(v) * 100) || 0
 
 export type InventoryService = ReturnType<typeof createInventoryService>
 

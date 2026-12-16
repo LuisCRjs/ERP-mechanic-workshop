@@ -1,7 +1,8 @@
 import { z } from 'zod'
-import { optional, optionalText } from './fields.ts'
+import { optional, optionalText, queryBool } from './fields.ts'
 import { costSchema, marginSchema, moneySchema, stockQuantitySchema } from './money.ts'
 import type { Role } from './users.ts'
+import { paymentTermsSchema } from './suppliers.ts'
 import { vehicleYearSchema } from './vehicles.ts'
 
 /*
@@ -253,10 +254,6 @@ export type CreatePartInput = z.output<typeof createPartSchema>
 export const PARTS_PER_PAGE = 20
 
 /** Booleano de búsqueda: "true"/"false" en la API (query string) o booleano en la URL del front. */
-export const queryBool = z
-  .union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')])
-  .optional()
-  .catch(undefined)
 
 export const searchPartsSchema = z.object({
   q: z.string().trim().max(100).optional().catch(undefined),
@@ -381,21 +378,77 @@ export type StockMovementList = z.infer<typeof stockMovementListSchema>
 
 // ── Entradas ────────────────────────────────────────────────────────────────
 
+/** Folio fiscal (UUID) del CFDI, en mayúsculas. */
+export const cfdiUuidSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/, 'Folio fiscal inválido')
+
+/** Lo que el servidor necesita del XML para reconocer proveedor y refacciones. */
+export const cfdiMatchInputSchema = z.object({
+  issuerRfc: z.string().trim().toUpperCase().min(12).max(13),
+  uuid: cfdiUuidSchema.nullable(),
+  /** `NoIdentificacion` de cada concepto, en orden (null si no trae). */
+  codes: z.string().trim().max(100).nullable().array().max(300),
+})
+export type CfdiMatchInput = z.output<typeof cfdiMatchInputSchema>
+
+export const cfdiMatchSchema = z.object({
+  /** Proveedor con ese RFC, si ya existe. */
+  supplier: z.object({ id: z.uuid(), name: z.string(), active: z.boolean(), creditDays: z.number().int() }).nullable(),
+  /** Entrada vigente (no cancelada) con el mismo folio fiscal. */
+  duplicate: z.object({ id: z.uuid(), number: z.number().int() }).nullable(),
+  /** Por concepto, en orden: la refacción reconocida y cómo. */
+  lines: z
+    .object({
+      part: partSummarySchema.nullable(),
+      matchedBy: z.enum(['supplier_code', 'part_number']).nullable(),
+    })
+    .array(),
+})
+export type CfdiMatch = z.infer<typeof cfdiMatchSchema>
+
 export const receiptLineInputSchema = z.object({
   partId: z.uuid('Elige la refacción'),
   quantity: stockQuantitySchema(),
   /** Por unidad, sin IVA. */
   unitCost: costSchema(),
+  /**
+   * Clave con que el proveedor vende la refacción (de su XML). No se guarda en
+   * el renglón: se recuerda en los proveedores de la refacción para reconocerla la próxima vez.
+   */
+  supplierCode: optionalText(60).optional(),
 })
 export type ReceiptLineInput = z.output<typeof receiptLineInputSchema>
 
-export const receiptInputSchema = z.object({
-  supplierName: optionalText(150),
-  supplierInvoice: optionalText(60),
-  receivedOn: z.iso.date('Fecha inválida'),
-  notes: optionalText(1000),
-  lines: receiptLineInputSchema.array().min(1, 'Agrega al menos una refacción').max(300, 'Máximo 300 renglones'),
-})
+export const receiptInputSchema = z
+  .object({
+    supplierId: z.uuid('Elige el proveedor'),
+    supplierInvoice: optionalText(60),
+    receivedOn: z.iso.date('Fecha inválida'),
+    /** A crédito queda como factura por pagar hasta `dueOn`. */
+    paymentTerms: paymentTermsSchema,
+    dueOn: z.iso.date('Fecha inválida').nullable(),
+    /** Total de la factura con IVA; vacío = subtotal + IVA. Sirve para cuadrar centavos con el proveedor. */
+    invoiceTotal: z
+      .union([z.string(), z.number(), z.null()])
+      .transform((v) => (v === null || (typeof v === 'string' && v.trim() === '') ? null : v))
+      .pipe(z.union([z.null(), moneySchema()])),
+    notes: optionalText(1000),
+    /** Folio fiscal del CFDI si la entrada se llenó desde el XML. */
+    cfdiUuid: cfdiUuidSchema.nullable().optional(),
+    lines: receiptLineInputSchema.array().min(1, 'Agrega al menos una refacción').max(300, 'Máximo 300 renglones'),
+  })
+  .superRefine((v, ctx) => {
+    if (v.paymentTerms === 'credit' && !v.dueOn) {
+      ctx.addIssue({ code: 'custom', path: ['dueOn'], message: 'Escribe la fecha de vencimiento' })
+    }
+    if (v.dueOn && v.dueOn < v.receivedOn) {
+      ctx.addIssue({ code: 'custom', path: ['dueOn'], message: 'Vence antes de recibirse' })
+    }
+  })
+  .transform((v) => (v.paymentTerms === 'cash' ? { ...v, dueOn: null } : v))
 export type ReceiptFormValues = z.input<typeof receiptInputSchema>
 export type ReceiptInput = z.output<typeof receiptInputSchema>
 
@@ -410,6 +463,7 @@ export const searchReceiptsSchema = z.object({
   /** Folio, proveedor o factura. */
   q: z.string().trim().max(100).optional().catch(undefined),
   status: stockReceiptStatusSchema.optional().catch(undefined),
+  supplierId: z.uuid().optional().catch(undefined),
   page: z.coerce.number().int().min(1).optional().catch(undefined),
 })
 export type SearchReceiptsInput = z.infer<typeof searchReceiptsSchema>
@@ -435,12 +489,19 @@ export const receiptSummarySchema = z.object({
   id: z.uuid(),
   number: z.number().int(),
   status: stockReceiptStatusSchema,
-  supplierName: z.string().nullable(),
+  supplier: z.object({ id: z.uuid(), name: z.string() }),
   supplierInvoice: z.string().nullable(),
   receivedOn: z.string(),
+  paymentTerms: paymentTermsSchema,
+  dueOn: z.string().nullable(),
   lineCount: z.number().int(),
   /** Suma de importes, sin IVA. */
   total: z.string(),
+  /** Total de la factura capturado (con IVA), si se capturó. */
+  invoiceTotal: z.string().nullable(),
+  /** Lo que se paga: el total de la factura o subtotal + IVA. */
+  purchaseTotal: z.string(),
+  cfdiUuid: z.string().nullable(),
   createdAt: z.coerce.date(),
 })
 export type ReceiptSummary = z.infer<typeof receiptSummarySchema>

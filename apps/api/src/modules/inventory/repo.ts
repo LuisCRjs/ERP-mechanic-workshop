@@ -15,6 +15,7 @@ import {
   partCategories,
   partPrices,
   partReferences,
+  partSuppliers,
   parts,
   priceLists,
   spanishOrder,
@@ -647,16 +648,26 @@ export function createInventoryRepo(db: DbConn) {
 
     async searchReceipts(
       workshopId: string,
-      opts: { q?: string; number: number | null; status?: StockReceiptStatus; limit: number; offset: number },
+      opts: {
+        q?: string
+        number: number | null
+        /** Proveedores cuyo nombre coincide con `q`. */
+        matchSupplierIds: string[]
+        supplierId?: string
+        status?: StockReceiptStatus
+        limit: number
+        offset: number
+      },
     ) {
       const pattern = opts.q ? `%${escapeLike(opts.q)}%` : null
       const filter = and(
         eq(stockReceipts.workshopId, workshopId),
         opts.status ? eq(stockReceipts.status, opts.status) : undefined,
+        opts.supplierId ? eq(stockReceipts.supplierId, opts.supplierId) : undefined,
         pattern
           ? or(
               opts.number !== null ? eq(stockReceipts.number, opts.number) : undefined,
-              sql`unaccent(${stockReceipts.supplierName}) ilike unaccent(${pattern})`,
+              opts.matchSupplierIds.length ? inArray(stockReceipts.supplierId, opts.matchSupplierIds) : undefined,
               sql`${stockReceipts.supplierInvoice} ilike ${pattern}`,
             )
           : undefined,
@@ -719,8 +730,121 @@ export function createInventoryRepo(db: DbConn) {
       if (lines.length > 0) {
         await db
           .insert(stockReceiptLines)
-          .values(lines.map((l, i) => ({ ...l, workshopId, receiptId, position: i + 1 })))
+          .values(lines.map(({ partId, quantity, unitCost }, i) => ({ partId, quantity, unitCost, workshopId, receiptId, position: i + 1 })))
       }
+    },
+
+    /** Entrada vigente (no cancelada) con ese folio fiscal. */
+    async receiptByCfdiUuid(workshopId: string, uuid: string, excludeId?: string) {
+      const [row] = await db
+        .select({ id: stockReceipts.id, number: stockReceipts.number })
+        .from(stockReceipts)
+        .where(
+          and(
+            eq(stockReceipts.workshopId, workshopId),
+            eq(stockReceipts.cfdiUuid, uuid),
+            ne(stockReceipts.status, 'cancelled'),
+            excludeId ? ne(stockReceipts.id, excludeId) : undefined,
+          ),
+        )
+      return row ?? null
+    },
+
+    /** Entradas a crédito aplicadas (facturas por pagar), con su subtotal. */
+    creditReceipts(workshopId: string, opts: { supplierId?: string; ids?: string[] }) {
+      if (opts.ids && opts.ids.length === 0) return Promise.resolve([])
+      return db
+        .select({ receipt: stockReceipts, ...receiptTotals })
+        .from(stockReceipts)
+        .where(
+          and(
+            eq(stockReceipts.workshopId, workshopId),
+            eq(stockReceipts.status, 'applied'),
+            eq(stockReceipts.paymentTerms, 'credit'),
+            opts.supplierId ? eq(stockReceipts.supplierId, opts.supplierId) : undefined,
+            opts.ids ? inArray(stockReceipts.id, opts.ids) : undefined,
+          ),
+        )
+        .orderBy(asc(stockReceipts.dueOn), asc(stockReceipts.number))
+    },
+
+    // ── Proveedores de cada refacción ───────────────────────────────────────
+
+    listPartSuppliers(workshopId: string, partId: string) {
+      return db
+        .select()
+        .from(partSuppliers)
+        .where(and(eq(partSuppliers.workshopId, workshopId), eq(partSuppliers.partId, partId)))
+    },
+
+    /** Por clave del proveedor (para reconocer los renglones de su factura). */
+    partsBySupplierCode(workshopId: string, supplierId: string, codes: string[]) {
+      if (codes.length === 0) return Promise.resolve([])
+      return db
+        .select({ partId: partSuppliers.partId, supplierCode: sql<string>`${partSuppliers.supplierCode}` })
+        .from(partSuppliers)
+        .where(
+          and(
+            eq(partSuppliers.workshopId, workshopId),
+            eq(partSuppliers.supplierId, supplierId),
+            inArray(sql`upper(${partSuppliers.supplierCode})`, codes.map((c) => c.toUpperCase())),
+          ),
+        )
+    },
+
+    async upsertPartSupplier(
+      workshopId: string,
+      partId: string,
+      data: { supplierId: string; supplierCode?: string | null; preferred?: boolean },
+    ) {
+      if (data.preferred) {
+        await db
+          .update(partSuppliers)
+          .set({ preferred: false })
+          .where(and(eq(partSuppliers.partId, partId), eq(partSuppliers.preferred, true), ne(partSuppliers.supplierId, data.supplierId)))
+      }
+      const set = {
+        ...(data.supplierCode !== undefined ? { supplierCode: data.supplierCode } : {}),
+        ...(data.preferred !== undefined ? { preferred: data.preferred } : {}),
+      }
+      await db
+        .insert(partSuppliers)
+        .values({ workshopId, partId, supplierId: data.supplierId, supplierCode: data.supplierCode ?? null, preferred: data.preferred ?? false })
+        .onConflictDoUpdate({ target: [partSuppliers.partId, partSuppliers.supplierId], set: Object.keys(set).length ? set : { supplierId: data.supplierId } })
+    },
+
+    async deletePartSupplier(workshopId: string, partId: string, supplierId: string) {
+      const rows = await db
+        .delete(partSuppliers)
+        .where(and(eq(partSuppliers.workshopId, workshopId), eq(partSuppliers.partId, partId), eq(partSuppliers.supplierId, supplierId)))
+        .returning()
+      return rows.length > 0
+    },
+
+    /**
+     * Recalcula el último costo y fecha de compra de la refacción con ese
+     * proveedor a partir de sus entradas aplicadas (al aplicar o cancelar una).
+     */
+    async refreshPartSupplier(workshopId: string, partId: string, supplierId: string) {
+      const [last] = await db
+        .select({ unitCost: stockReceiptLines.unitCost, receivedOn: stockReceipts.receivedOn })
+        .from(stockReceiptLines)
+        .innerJoin(stockReceipts, eq(stockReceipts.id, stockReceiptLines.receiptId))
+        .where(
+          and(
+            eq(stockReceiptLines.workshopId, workshopId),
+            eq(stockReceiptLines.partId, partId),
+            eq(stockReceipts.supplierId, supplierId),
+            eq(stockReceipts.status, 'applied'),
+          ),
+        )
+        .orderBy(desc(stockReceipts.receivedOn), desc(stockReceipts.number), desc(stockReceiptLines.position))
+        .limit(1)
+      const values = { lastCost: last?.unitCost ?? null, lastReceivedOn: last?.receivedOn ?? null }
+      await db
+        .insert(partSuppliers)
+        .values({ workshopId, partId, supplierId, ...values })
+        .onConflictDoUpdate({ target: [partSuppliers.partId, partSuppliers.supplierId], set: values })
     },
 
     async deleteReceipt(workshopId: string, id: string) {

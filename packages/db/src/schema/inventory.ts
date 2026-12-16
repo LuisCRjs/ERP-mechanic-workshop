@@ -1,6 +1,7 @@
 import {
   ADJUSTMENT_REASONS,
   INVENTORY_SEQUENCE_KINDS,
+  PAYMENT_TERMS,
   PART_ORIGINS,
   PART_REFERENCE_KINDS,
   PART_UNITS,
@@ -23,6 +24,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import { timestamps } from './_columns.ts'
+import { suppliers } from './suppliers.ts'
 import { users } from './users.ts'
 import { vehicleModels } from './vehicles.ts'
 import { workshops } from './workshops.ts'
@@ -223,7 +225,10 @@ export const partPrices = pgTable(
 
 export type PartPriceRow = typeof partPrices.$inferSelect
 
-/** Entradas de mercancía: borrador → aplicada → cancelada. En el slice 9 serán la compra. */
+/**
+ * Entradas de mercancía (la compra): borrador → aplicada → cancelada. A crédito,
+ * la entrada aplicada es una factura por pagar (pagos en `payables.ts`).
+ */
 export const stockReceipts = pgTable(
   'stock_receipts',
   {
@@ -234,10 +239,18 @@ export const stockReceipts = pgTable(
     /** Folio consecutivo por taller (`EN-000045`). */
     number: integer().notNull(),
     status: text({ enum: STOCK_RECEIPT_STATUSES }).notNull().default('draft'),
-    /** Texto libre hasta que exista el catálogo de proveedores (slice 9). */
-    supplierName: text(),
+    supplierId: uuid()
+      .notNull()
+      .references(() => suppliers.id),
     supplierInvoice: text(),
     receivedOn: date().notNull(),
+    paymentTerms: text({ enum: PAYMENT_TERMS }).notNull().default('cash'),
+    /** Solo a crédito. */
+    dueOn: date(),
+    /** Total de la factura con IVA; null = subtotal + IVA. */
+    invoiceTotal: numeric({ precision: 12, scale: 2 }),
+    /** Folio fiscal (UUID) si se capturó desde el XML del CFDI: evita capturar dos veces la misma factura. */
+    cfdiUuid: text(),
     locationId: uuid()
       .notNull()
       .references(() => locations.id),
@@ -256,6 +269,11 @@ export const stockReceipts = pgTable(
     uniqueIndex('stock_receipts_workshop_id_number_unique').on(t.workshopId, t.number),
     index().on(t.workshopId, t.status),
     index().on(t.workshopId, t.receivedOn),
+    index().on(t.workshopId, t.supplierId),
+    uniqueIndex('stock_receipts_workshop_id_cfdi_uuid_unique')
+      .on(t.workshopId, t.cfdiUuid)
+      .where(sql`${t.cfdiUuid} is not null and ${t.status} <> 'cancelled'`),
+    check('stock_receipts_due_on', sql`(${t.paymentTerms} = 'credit') = (${t.dueOn} IS NOT NULL)`),
     check(
       'stock_receipts_status_fields',
       sql`(${t.status} = 'draft' OR ${t.appliedAt} IS NOT NULL) AND (${t.status} <> 'cancelled' OR ${t.cancelledAt} IS NOT NULL)`,
@@ -409,3 +427,36 @@ export const partApplications = pgTable(
 )
 
 export type PartApplicationRow = typeof partApplications.$inferSelect
+
+/**
+ * Proveedores que venden la refacción: su clave para ella, el preferido y el
+ * último costo y fecha de compra. Estos dos se recalculan de las entradas
+ * aplicadas cada vez que se aplica o cancela una.
+ */
+export const partSuppliers = pgTable(
+  'part_suppliers',
+  {
+    workshopId: uuid()
+      .notNull()
+      .references(() => workshops.id),
+    partId: uuid()
+      .notNull()
+      .references(() => parts.id, { onDelete: 'cascade' }),
+    supplierId: uuid()
+      .notNull()
+      .references(() => suppliers.id),
+    /** Clave o número con que el proveedor la vende (para reconocerla en su factura). */
+    supplierCode: text(),
+    preferred: boolean().notNull().default(false),
+    lastCost: cost(),
+    lastReceivedOn: date(),
+    ...timestamps,
+  },
+  (t) => [
+    primaryKey({ columns: [t.partId, t.supplierId] }),
+    index().on(t.workshopId, t.supplierId),
+    uniqueIndex('part_suppliers_preferred_unique').on(t.partId).where(sql`${t.preferred}`),
+  ],
+)
+
+export type PartSupplierRow = typeof partSuppliers.$inferSelect

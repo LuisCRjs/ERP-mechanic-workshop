@@ -195,7 +195,15 @@ function PartFormInner({
 
   return (
     <FormProvider {...form}>
-      <form onSubmit={onSubmit} noValidate aria-label={part ? 'Editar refacción' : 'Nueva refacción'} className="grid gap-6">
+      <form
+        // En el alta rápida el formulario vive dentro de otro (la partida): en React el submit
+        // atraviesa el portal del diálogo y llegaría al de afuera.
+        onSubmit={(e) => {
+          e.stopPropagation()
+          void onSubmit(e)
+        }}
+        noValidate
+        aria-label={part ? 'Editar refacción' : 'Nueva refacción'} className="grid gap-6">
         <section className="grid gap-4 sm:grid-cols-6">
           <div className="sm:col-span-4">
             <Field id="part-name" label="Nombre" error={errors.name?.message}>

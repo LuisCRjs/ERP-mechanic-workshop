@@ -41,6 +41,7 @@ apps/
       payments/
       appointments/
       users/
+      suppliers/       # proveedores y cuentas por pagar
 packages/
   db/                   # esquema Drizzle + migraciones
   shared/               # tipos y esquemas Zod compartidos front/back
@@ -108,7 +109,7 @@ Monorepo pnpm, Docker Compose local (Postgres), Hono con `/health`, Vite + React
 **Después del MVP**
 7. Catálogo de refacciones y entradas de inventario.
 8. Salidas de inventario desde partidas de orden.
-9. Proveedores y compras.
+9. Proveedores, cuentas por pagar y entrada desde XML.
 10. Cobros: pagos parciales y anticipos.
 11. Facturación CFDI vía PAC.
 12. Agenda de citas.
@@ -117,7 +118,10 @@ Monorepo pnpm, Docker Compose local (Postgres), Hono con `/health`, Vite + React
 
 ## Siguiente paso
 
-**Slice 9**: proveedores y compras. Slice 8 cerrado en local.
+**Slice 10**: cobros (pagos parciales y anticipos). Slices 8 y 9 cerrados en local.
+
+> **Decisiones del slice 9 (2026-12-15):** módulo `suppliers` (proveedores + cuentas por pagar). Las **entradas son la compra**: proveedor del catálogo **obligatorio** (hay un proveedor "Mostrador" por taller para compras sueltas, que no se renombra ni desactiva); la migración convirtió los nombres escritos a mano en proveedores. Entrada **de contado o a crédito** (vencimiento propuesto con los días de crédito del proveedor); lo que se debe = total de la factura capturado o subtotal + IVA (`purchaseTotal`). **Cuentas por pagar** derivadas: entradas a crédito aplicadas menos pagos vigentes; un **pago se reparte entre facturas** (`supplier_payment_allocations`), no se edita, solo el Administrador lo cancela (con motivo); una entrada con pagos no se cancela. Pagan y ven saldos Administrador y Caja; Recepción captura proveedores. **Costo por proveedor** en `part_suppliers` (módulo `inventory`): último costo y fecha se recalculan de las entradas aplicadas; clave del proveedor y un preferido (★) por refacción. **Entrada desde XML (CFDI)**: el navegador lee el XML (`features/inventory/cfdi.ts`, sin librerías), `POST /api/inventory/receipts/cfdi-match` reconoce proveedor por RFC y conceptos por la clave del proveedor (aprendida al guardar) o número de parte si es único; `cfdi_uuid` evita capturar dos veces la misma factura. Sin órdenes de compra.
+> Los formularios que se abren en un diálogo dentro de otro formulario detienen la propagación del submit (React lo pasa a través del portal).
 
 > **Decisiones del slice 8 (2026-12-15):** las refacciones del catálogo **salen al llegar a terminada o entregada** (`order_out`, al último costo) y **se reponen** si la orden regresa a en proceso (`order_return`, al costo con que salieron). Al **cancelar una terminada** se marca pieza por pieza cuáles regresan (`returnItemIds`, obligatorio aunque vaya vacío); las demás se quedan como salida, y si se reabre solo vuelven a salir las que regresaron. Regla en `stockEffect` (`packages/shared/src/order-status.ts`); el módulo `orders` compara lo que debe haber salido por partida con lo que ya salió y le pide al almacén la diferencia (`createOrderStock` en `inventory/service.ts`, en la misma transacción que el cambio de estado). `stock_movements` guarda `order_id` y `order_item_id` sin llave foránea. Con la orden terminada o entregada **la cotización (partidas y descuento) queda bloqueada** (`isQuoteEditable`); la recepción sigue editable mientras no esté cerrada. La existencia puede quedar negativa (el diálogo lo avisa). La bitácora del cambio de estado guarda lo que salió y regresó. Las órdenes terminadas antes del slice 8 no tienen salidas. **"Usadas en este modelo"**: refacciones de órdenes terminadas/entregadas de vehículos del mismo modelo (`fit: 'used'`, con veces y años), calculado de las órdenes sin tabla extra.
 

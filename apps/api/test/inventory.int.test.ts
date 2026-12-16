@@ -17,11 +17,13 @@ import {
   receiptSchema,
   serviceSchema,
   stockMovementListSchema,
+  supplierListSchema,
+  supplierSchema,
   vehicleSchema,
 } from '@erp/shared'
 import { DEFAULT_WORKSHOP_ID } from '@erp/shared'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { ADMIN, createTestEnv, partInput } from './helpers.ts'
+import { ADMIN, createTestEnv, partInput, supplierInput } from './helpers.ts'
 
 let env: Awaited<ReturnType<typeof createTestEnv>>
 let adminCookie: string
@@ -231,14 +233,22 @@ describe('refacciones', () => {
 
 describe('entradas', () => {
   let receiptId: string
+  let pistonId: string
+  let counterId: string
+  const terms = { paymentTerms: 'cash', dueOn: null, invoiceTotal: null }
 
   it('el borrador no toca existencias y se puede editar', async () => {
+    const piston = await json(await call('POST', '/api/suppliers', supplierInput({ name: 'Refaccionaria El Pistón' })), 201, supplierSchema)
+    pistonId = piston.id
+    const all = await json(await call('GET', '/api/suppliers?q=mostrador'), 200, supplierListSchema)
+    counterId = all.items.find((x) => x.isCounter)!.id
     const draft = await json(
       await call(
         'POST',
         '/api/inventory/receipts',
         {
-          supplierName: 'Refaccionaria El Pistón',
+          supplierId: pistonId,
+          ...terms,
           supplierInvoice: 'A-1234',
           receivedOn: '2026-12-15',
           notes: null,
@@ -258,7 +268,8 @@ describe('entradas', () => {
         'PUT',
         `/api/inventory/receipts/${receiptId}`,
         {
-          supplierName: 'Refaccionaria El Pistón',
+          supplierId: pistonId,
+          ...terms,
           supplierInvoice: 'A-1234',
           receivedOn: '2026-12-15',
           notes: null,
@@ -291,7 +302,7 @@ describe('entradas', () => {
 
     const again = await call('POST', `/api/inventory/receipts/${receiptId}/apply`)
     expect(again.status).toBe(409)
-    expect((await call('PUT', `/api/inventory/receipts/${receiptId}`, { receivedOn: '2026-12-15', supplierName: null, supplierInvoice: null, notes: null, lines: [{ partId: gp153, quantity: '1', unitCost: '1' }] })).status).toBe(409)
+    expect((await call('PUT', `/api/inventory/receipts/${receiptId}`, { receivedOn: '2026-12-15', supplierId: pistonId, ...terms, supplierInvoice: null, notes: null, lines: [{ partId: gp153, quantity: '1', unitCost: '1' }] })).status).toBe(409)
   })
 
   it('movimientos con la existencia después de cada uno', async () => {
@@ -321,7 +332,8 @@ describe('entradas', () => {
   it('un borrador se puede borrar; una aplicada o cancelada no', async () => {
     const draft = await json(
       await call('POST', '/api/inventory/receipts', {
-        supplierName: null,
+        supplierId: counterId,
+        ...terms,
         supplierInvoice: null,
         receivedOn: '2026-12-15',
         notes: null,
@@ -338,7 +350,7 @@ describe('entradas', () => {
     const byInvoice = await json(await call('GET', '/api/inventory/receipts?q=a-1234'), 200, receiptListSchema)
     expect(byInvoice.items).toHaveLength(1)
     const bySupplier = await json(await call('GET', '/api/inventory/receipts?q=piston'), 200, receiptListSchema)
-    expect(bySupplier.items[0]?.supplierName).toBe('Refaccionaria El Pistón')
+    expect(bySupplier.items[0]?.supplier.name).toBe('Refaccionaria El Pistón')
     expect((await call('GET', '/api/inventory/receipts', undefined, mechanicCookie)).status).toBe(403)
   })
 })

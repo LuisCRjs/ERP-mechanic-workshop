@@ -2,6 +2,7 @@ import {
   adjustmentInputSchema,
   brandInputSchema,
   cancelReceiptSchema,
+  cfdiMatchInputSchema,
   categoryInputSchema,
   createPartSchema,
   byNumberQuerySchema,
@@ -13,6 +14,7 @@ import {
   partApplicationsInputSchema,
   partsForVehicleQuerySchema,
   partInputSchema,
+  partSupplierInputSchema,
   priceListInputSchema,
   receiptInputSchema,
   searchPartsSchema,
@@ -27,6 +29,7 @@ import type { InventoryService } from './service.ts'
 const idParam = z.object({ id: z.uuid('Id inválido') })
 const appParam = z.object({ id: z.uuid('Id inválido'), applicationId: z.uuid('Id inválido') })
 const otherParam = z.object({ id: z.uuid('Id inválido'), otherId: z.uuid('Id inválido') })
+const supplierParam = z.object({ id: z.uuid('Id inválido'), supplierId: z.uuid('Id inválido') })
 const priceListQuery = z.object({ priceListId: z.uuid().optional().catch(undefined) })
 
 /**
@@ -118,6 +121,16 @@ export function inventoryRoutes(service: InventoryService) {
     .put('/:id', counter, validate('param', idParam), validate('json', partInputSchema), async (c) =>
       c.json(await service.updatePart(c.var.user, c.req.valid('param').id, c.req.valid('json'))),
     )
+    .get('/:id/suppliers', counter, validate('param', idParam), async (c) =>
+      c.json(await service.listPartSuppliers(c.var.user, c.req.valid('param').id)),
+    )
+    .put('/:id/suppliers', counter, validate('param', idParam), validate('json', partSupplierInputSchema), async (c) =>
+      c.json(await service.setPartSupplier(c.var.user, c.req.valid('param').id, c.req.valid('json'))),
+    )
+    .delete('/:id/suppliers/:supplierId', counter, validate('param', supplierParam), async (c) => {
+      const { id, supplierId } = c.req.valid('param')
+      return c.json(await service.removePartSupplier(c.var.user, id, supplierId))
+    })
     .post('/:id/adjustments', admin, validate('param', idParam), validate('json', adjustmentInputSchema), async (c) =>
       c.json(await service.adjust(c.var.user, c.req.valid('param').id, c.req.valid('json')), 201),
     )
@@ -126,6 +139,9 @@ export function inventoryRoutes(service: InventoryService) {
     .use(counter)
     .get('/', validate('query', searchReceiptsSchema), async (c) =>
       c.json(await service.searchReceipts(c.var.user, c.req.valid('query'))),
+    )
+    .post('/cfdi-match', validate('json', cfdiMatchInputSchema), async (c) =>
+      c.json(await service.cfdiMatch(c.var.user, c.req.valid('json'))),
     )
     .get('/:id', validate('param', idParam), async (c) => c.json(await service.getReceipt(c.var.user, c.req.valid('param').id)))
     .post('/', validate('json', receiptInputSchema), async (c) =>

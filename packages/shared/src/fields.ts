@@ -14,3 +14,9 @@ export const optional = (valor: z.ZodType<string, string>) =>
     .transform((v) => v || null)
 
 export const optionalText = (max: number) => optional(z.string().max(max, `Máximo ${max} caracteres`))
+
+/** Booleano en la URL o el query string: `true`/`false` (texto o ya convertido). Inválido = sin filtro. */
+export const queryBool = z
+  .union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')])
+  .optional()
+  .catch(undefined)
