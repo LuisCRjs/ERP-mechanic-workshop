@@ -39,6 +39,7 @@ export function checkProposal(
       supplierCode: line.code,
       categoryName: null,
       unit: 'piece',
+      expenseCategory: null,
       applications: [],
       warnings: ['La IA no propuso nada para este concepto'],
       confidence: 'low',
@@ -63,6 +64,7 @@ export function checkProposal(
     supplierCode,
     categoryName: proposal.kind === 'part' ? category : null,
     unit: proposal.unit ?? 'piece',
+    expenseCategory: proposal.kind === 'expense' ? (proposal.expenseCategory ?? 'other') : null,
     applications: proposal.applications
       .filter((a) => a.make.trim() && a.model.trim())
       .map((a) => ({ ...a, yearFrom: year(a.yearFrom), yearTo: year(a.yearTo) })),

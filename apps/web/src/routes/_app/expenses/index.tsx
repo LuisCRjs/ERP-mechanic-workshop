@@ -1,0 +1,23 @@
+import { searchExpensesSchema } from '@erp/shared'
+import { createFileRoute } from '@tanstack/react-router'
+import { useCallback } from 'react'
+import { expensesQueryOptions } from '@/features/expenses/api'
+import { currentMonth, ExpensesPage } from '@/features/expenses/expenses-page'
+import { requireExpenseUser } from '@/features/expenses/route-guard'
+
+export const Route = createFileRoute('/_app/expenses/')({
+  beforeLoad: ({ context }) => requireExpenseUser(context.user),
+  validateSearch: searchExpensesSchema,
+  // Sin mes en la URL se ven los del mes actual.
+  loaderDeps: ({ search }) => ({ ...search, month: search.month ?? currentMonth() }),
+  loader: ({ context, deps }) => context.queryClient.ensureQueryData(expensesQueryOptions(deps)),
+  component: Expenses,
+})
+
+function Expenses() {
+  const search = Route.useSearch()
+  const filters = { ...search, month: search.month ?? currentMonth() }
+  const navigate = Route.useNavigate()
+  const onSearch = useCallback((s: typeof search) => navigate({ search: s, replace: true }), [navigate])
+  return <ExpensesPage filters={filters} onSearch={onSearch} />
+}

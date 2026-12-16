@@ -1,6 +1,7 @@
-import { COLLECT_ROLES, PAYMENT_ROLES, type Role, SUPPLIER_ROLES } from '@erp/shared'
+import { COLLECT_ROLES, EXPENSE_ROLES, PAYMENT_ROLES, type Role, SUPPLIER_ROLES } from '@erp/shared'
 import {
   Building2,
+  Banknote,
   Car,
   ClipboardList,
   HandCoins,
@@ -65,6 +66,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: 'Compras',
     items: [
       { to: '/suppliers', label: 'Proveedores', icon: Truck, roles: SUPPLIER_ROLES },
+      { to: '/expenses', label: 'Gastos', icon: Banknote, roles: EXPENSE_ROLES },
       { to: '/payables', label: 'Por pagar', icon: Wallet, roles: PAYMENT_ROLES },
     ],
   },

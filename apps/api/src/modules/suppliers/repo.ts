@@ -15,7 +15,7 @@ import {
   supplierPayments,
   suppliers,
 } from '@erp/db'
-import type { PaymentMethod, SupplierInput } from '@erp/shared'
+import type { PayableKind, PaymentMethod, SupplierInput } from '@erp/shared'
 
 /** Escapa los comodines de LIKE para buscar el texto tal cual. */
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, '\\$&')
@@ -124,25 +124,17 @@ export function createSuppliersRepo(db: DbConn) {
 
     // ── Pagos ───────────────────────────────────────────────────────────────
 
-    /** Lo abonado a cada entrada en pagos vigentes (no cancelados). */
-    async paidByReceipt(workshopId: string, receiptIds: string[]) {
-      if (receiptIds.length === 0) return new Map<string, string>()
+    /** Lo abonado a cada entrada o gasto en pagos vigentes (no cancelados). */
+    async paidByDocument(workshopId: string, kind: PayableKind, ids: string[]) {
+      if (ids.length === 0) return new Map<string, string>()
+      const column = kind === 'expense' ? supplierPaymentAllocations.expenseId : supplierPaymentAllocations.receiptId
       const rows = await db
-        .select({
-          receiptId: supplierPaymentAllocations.receiptId,
-          paid: sql<string>`sum(${supplierPaymentAllocations.amount})::numeric(14,2)`,
-        })
+        .select({ id: column, paid: sql<string>`sum(${supplierPaymentAllocations.amount})::numeric(14,2)` })
         .from(supplierPaymentAllocations)
         .innerJoin(supplierPayments, eq(supplierPayments.id, supplierPaymentAllocations.paymentId))
-        .where(
-          and(
-            eq(supplierPaymentAllocations.workshopId, workshopId),
-            inArray(supplierPaymentAllocations.receiptId, receiptIds),
-            isNull(supplierPayments.cancelledAt),
-          ),
-        )
-        .groupBy(supplierPaymentAllocations.receiptId)
-      return new Map(rows.map((r) => [r.receiptId, r.paid]))
+        .where(and(eq(supplierPaymentAllocations.workshopId, workshopId), inArray(column, ids), isNull(supplierPayments.cancelledAt)))
+        .groupBy(column)
+      return new Map(rows.map((r) => [r.id!, r.paid]))
     },
 
     listPayments(workshopId: string, supplierId: string) {
@@ -185,7 +177,7 @@ export function createSuppliersRepo(db: DbConn) {
         notes: string | null
         amount: string
         createdById: string
-        allocations: { receiptId: string; amount: string }[]
+        allocations: ({ receiptId: string; amount: string } | { expenseId: string; amount: string })[]
       },
     ) {
       const { allocations, ...payment } = data

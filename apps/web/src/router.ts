@@ -1,6 +1,7 @@
 import { createRouter } from '@tanstack/react-router'
 import { isAxiosError } from 'axios'
 import { sessionQueryOptions } from '@/features/auth/session'
+import type { ExpenseFromInvoice } from '@/features/expenses/expense-form'
 import { api } from '@/lib/api'
 import { queryClient } from '@/lib/query-client'
 import { routeTree } from './routeTree.gen'
@@ -17,6 +18,11 @@ export const router = createRouter({
 declare module '@tanstack/react-router' {
   interface Register {
     router: typeof router
+  }
+  /** Datos que una pantalla le pasa a otra al navegar (no van en la URL). */
+  interface HistoryState {
+    /** Factura (o parte) que la entrada manda a registrar como gasto. */
+    expenseFromInvoice?: ExpenseFromInvoice
   }
 }
 

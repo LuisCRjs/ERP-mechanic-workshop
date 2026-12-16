@@ -33,6 +33,7 @@ const fakeAi: AiClient = {
         supplierCode: '96596',
         category: 'Bujías',
         unit: 'piece',
+        expenseCategory: null,
         applications: [{ make: 'Volkswagen', model: 'Virtus', yearFrom: null, yearTo: null, engine: '1.6' }],
         warnings: [],
         confidence: 'high',
@@ -46,6 +47,7 @@ const fakeAi: AiClient = {
         supplierCode: null,
         category: 'Bujías',
         unit: 'liter',
+        expenseCategory: 'fuel',
         applications: [],
         warnings: [],
         confidence: 'high',
@@ -97,7 +99,7 @@ describe('propuestas de la IA', () => {
       applications: [{ make: 'Volkswagen', model: 'Virtus' }],
     })
     // Gasto: sin categoría de refacciones, y el número inventado se quita con aviso.
-    expect(proposals[1]).toMatchObject({ kind: 'expense', categoryName: null, partNumber: null, existingPart: null })
+    expect(proposals[1]).toMatchObject({ kind: 'expense', expenseCategory: 'fuel', categoryName: null, partNumber: null, existingPart: null })
     expect(proposals[1]!.warnings.join(' ')).toContain('INVENTADO123')
   })
 

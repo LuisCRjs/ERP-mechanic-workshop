@@ -1,10 +1,10 @@
-import { formatMoney, formatReceiptNumber, type Payable } from '@erp/shared'
+import { formatMoney, formatPayableNumber, type Payable } from '@erp/shared'
 import { Link } from '@tanstack/react-router'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { MessageRow } from '@/features/inventory/parts-page'
 import { formatDay } from '@/features/inventory/receipts-page'
 
-/** Facturas por pagar: entrada, factura del proveedor, vencimiento, total, pagado y saldo. */
+/** Facturas por pagar (entradas y gastos a crédito): documento, factura del proveedor, vencimiento, total, pagado y saldo. */
 export function PayablesTable({ payables, showSupplier = false, empty }: { payables: Payable[]; showSupplier?: boolean; empty: string }) {
   const columns = showSupplier ? 7 : 6
   return (
@@ -13,7 +13,7 @@ export function PayablesTable({ payables, showSupplier = false, empty }: { payab
         <TableHeader>
           <TableRow>
             {showSupplier ? <TableHead>Proveedor</TableHead> : null}
-            <TableHead>Entrada</TableHead>
+            <TableHead>Documento</TableHead>
             <TableHead>Factura</TableHead>
             <TableHead>Vence</TableHead>
             <TableHead className="text-right">Total</TableHead>
@@ -26,7 +26,7 @@ export function PayablesTable({ payables, showSupplier = false, empty }: { payab
             <MessageRow columns={columns}>{empty}</MessageRow>
           ) : (
             payables.map((p) => (
-              <TableRow key={p.receiptId}>
+              <TableRow key={`${p.kind}:${p.documentId}`}>
                 {showSupplier ? (
                   <TableCell>
                     <Link to="/suppliers/$supplierId" params={{ supplierId: p.supplier.id }} className="font-medium hover:underline">
@@ -35,10 +35,18 @@ export function PayablesTable({ payables, showSupplier = false, empty }: { payab
                   </TableCell>
                 ) : null}
                 <TableCell>
-                  <Link to="/receipts/$receiptId" params={{ receiptId: p.receiptId }} className="font-mono hover:underline">
-                    {formatReceiptNumber(p.receiptNumber)}
-                  </Link>
-                  <div className="text-xs text-muted-foreground">recibida {formatDay(p.receivedOn)}</div>
+                  {p.kind === 'expense' ? (
+                    <Link to="/expenses/$expenseId" params={{ expenseId: p.documentId }} className="font-mono hover:underline">
+                      {formatPayableNumber(p.kind, p.documentNumber)}
+                    </Link>
+                  ) : (
+                    <Link to="/receipts/$receiptId" params={{ receiptId: p.documentId }} className="font-mono hover:underline">
+                      {formatPayableNumber(p.kind, p.documentNumber)}
+                    </Link>
+                  )}
+                  <div className="text-xs text-muted-foreground">
+                    {p.kind === 'expense' ? 'gasto del' : 'recibida'} {formatDay(p.date)}
+                  </div>
                 </TableCell>
                 <TableCell>{p.supplierInvoice ?? '—'}</TableCell>
                 <TableCell className={`whitespace-nowrap ${p.overdue ? 'font-medium text-destructive' : ''}`}>

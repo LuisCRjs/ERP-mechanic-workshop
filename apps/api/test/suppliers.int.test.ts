@@ -72,8 +72,20 @@ async function appliedReceipt(
 const payables = async (supplierId: string, open = true) =>
   json(await call('GET', `/api/suppliers/payables?supplierId=${supplierId}&open=${open}`, undefined, cashierCookie), 200, payableSchema.array())
 
-const pay = (supplierId: string, allocations: { receiptId: string; amount: string }[], cookie = cashierCookie) =>
-  call('POST', '/api/suppliers/payments', { supplierId, paidOn: '2026-12-15', method: 'transfer', reference: 'SPEI 123', notes: null, allocations }, cookie)
+const pay = (supplierId: string, receipts: { receiptId: string; amount: string }[], cookie = cashierCookie) =>
+  call(
+    'POST',
+    '/api/suppliers/payments',
+    {
+      supplierId,
+      paidOn: '2026-12-15',
+      method: 'transfer',
+      reference: 'SPEI 123',
+      notes: null,
+      allocations: receipts.map((r) => ({ kind: 'receipt', documentId: r.receiptId, amount: r.amount })),
+    },
+    cookie,
+  )
 
 beforeAll(async () => {
   env = await createTestEnv()
@@ -132,7 +144,7 @@ describe('cuentas por pagar', () => {
     await appliedReceipt(s.id, [{ partId: partA, quantity: '1', unitCost: '50' }])
 
     const open = await payables(s.id)
-    expect(open.map((p) => [p.receiptId, p.total, p.balance])).toEqual([
+    expect(open.map((p) => [p.documentId, p.total, p.balance])).toEqual([
       [r1.id, '232.00', '232.00'],
       [r2.id, '100.00', '100.00'],
     ])
@@ -169,13 +181,13 @@ describe('cuentas por pagar', () => {
       supplierPaymentSchema,
     )
     expect(payment).toMatchObject({ amount: '1240.00', method: 'transfer', cancelled: false })
-    expect(payment.allocations.map((a) => [a.receiptNumber, a.amount])).toEqual([
+    expect(payment.allocations.map((a) => [a.documentNumber, a.amount])).toEqual([
       [old.number, '1160.00'],
       [recent.number, '80.00'],
     ])
 
     const after = await payables(s.id)
-    expect(after.map((p) => [p.receiptId, p.paid, p.balance])).toEqual([[recent.id, '80.00', '500.00']])
+    expect(after.map((p) => [p.documentId, p.paid, p.balance])).toEqual([[recent.id, '80.00', '500.00']])
     expect((await payables(s.id, false)).map((p) => p.balance)).toEqual(['0.00', '500.00'])
     supplier = await json(await call('GET', `/api/suppliers/${s.id}`, undefined, cashierCookie), 200, supplierSchema)
     expect(supplier).toMatchObject({ balance: '500.00', overdue: '0.00' })

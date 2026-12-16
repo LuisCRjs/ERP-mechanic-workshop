@@ -39,7 +39,10 @@ export function createReplayClient(dir: string): AiClient {
     async proposeLines({ lines }: ProposeLinesRequest) {
       return Promise.all(
         lines.map(async (line, index) => ({
-          ...lineProposalSchema.omit({ index: true }).parse(await load(join('lines', `${lineReplayKey(line)}.json`))),
+          // Las respuestas grabadas antes de que existiera `expenseCategory` no lo traen.
+          ...lineProposalSchema
+            .omit({ index: true })
+            .parse({ expenseCategory: null, ...(await load(join('lines', `${lineReplayKey(line)}.json`))) as object }),
           index,
         })),
       )
