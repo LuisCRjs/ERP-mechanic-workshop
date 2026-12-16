@@ -11,13 +11,13 @@ import {
   vehicleLabel,
 } from '@erp/shared'
 import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
-import { ArrowLeft, Ban, Check, Pencil, X } from 'lucide-react'
+import { ArrowLeft, Ban, Check, FileText, Pencil, X } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { quotePdfUrl } from './api'
 import { formatDateTime, formatMileage } from './format'
-import { CollapsibleSection, receptionSummary } from './reception-details'
 import { PaymentsSection } from '@/features/payments/payments-section'
 import { OrderHistory } from './order-history'
 import { QuoteSection } from './quote-section'
@@ -48,10 +48,44 @@ function SummaryColumn({ title, children }: { title: string; children: React.Rea
   )
 }
 
+/** Gasolina, golpes y otros objetos en un grid de 3; abajo, los objetos de la lista fija. */
+function ReceptionDetails({ order }: { order: OrderDetail }) {
+  const fields: [string, React.ReactNode][] = [
+    ['Gasolina', order.fuelLevel && FUEL_LEVEL_LABELS[order.fuelLevel]],
+    ['Golpes y daños', order.damageNotes],
+    ['Otros objetos', order.otherBelongings],
+  ]
+  return (
+    <div className="grid gap-6">
+      <dl className="grid gap-6 sm:grid-cols-3">
+        {fields.map(([label, value]) => (
+          <div key={label} className="grid min-w-0 content-start gap-1">
+            <dt className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</dt>
+            <dd className="text-sm whitespace-pre-line wrap-anywhere">{value || dash}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="grid gap-2">
+        <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Objetos en el vehículo</h3>
+        <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-3 lg:grid-cols-4" aria-label="Objetos en el vehículo">
+          {BELONGINGS.map((b) => {
+            const present = order.belongings.includes(b)
+            return (
+              <li key={b} className={`flex items-center gap-2 ${present ? '' : 'text-muted-foreground'}`}>
+                {present ? <Check className="size-4 text-success" aria-label="Sí" /> : <X className="size-4" aria-label="No" />}
+                {BELONGING_LABELS[b]}
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+    </div>
+  )
+}
+
 /** Detalle de la orden de servicio: estado, cliente, vehículo, recepción, cotización e historial. */
 export function OrderDetailPage({ order }: { order: OrderDetail }) {
   const editable = isOrderEditable(order.status)
-  const [detailsOpen, setDetailsOpen] = useState(false)
 
   return (
     <div className="grid gap-6">
@@ -60,27 +94,38 @@ export function OrderDetailPage({ order }: { order: OrderDetail }) {
           <ArrowLeft className="size-4" aria-hidden /> Órdenes
         </Link>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="font-mono text-2xl font-semibold tracking-tight">{formatOrderNumber(order.number)}</h1>
-            <OrderStatusBadge status={order.status} />
-          </div>
-          <p className="text-muted-foreground">
-            Recibido por {order.receivedBy.name} el {formatDateTime(order.createdAt)}
-          </p>
-        </div>
-        {editable ? (
-          <Button variant="outline" asChild>
-            <Link to="/orders/$orderId/edit" params={{ orderId: order.id }}>
-              <Pencil aria-hidden /> Editar recepción
-            </Link>
-          </Button>
-        ) : null}
-      </div>
-
       {/* Estado, cliente, vehículo y motivo en una sola tarjeta: lo que se ve primero al abrir la orden. */}
       <Card className="gap-0 py-0">
+        <div className="flex flex-wrap items-start justify-between gap-4 px-6 pt-6">
+          <div className="min-w-0">
+            <div className="flex items-center gap-3">
+              <h1 className="font-mono text-2xl font-semibold tracking-tight">{formatOrderNumber(order.number)}</h1>
+              <OrderStatusBadge status={order.status} />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Recibido por {order.receivedBy.name} el {formatDateTime(order.createdAt)}
+            </p>
+          </div>
+          <div className="flex gap-1">
+            <Button variant="ghost" size="icon" asChild>
+              <a href={quotePdfUrl(order.id)} target="_blank" rel="noreferrer" aria-label="Cotización en PDF" title="Cotización en PDF">
+                <FileText aria-hidden />
+              </a>
+            </Button>
+            {editable ? (
+              <Button variant="ghost" size="icon" asChild>
+                <Link
+                  to="/orders/$orderId/edit"
+                  params={{ orderId: order.id }}
+                  aria-label="Editar recepción"
+                  title="Editar recepción"
+                >
+                  <Pencil aria-hidden />
+                </Link>
+              </Button>
+            ) : null}
+          </div>
+        </div>
         <CardContent className="py-6">
           <StatusBar order={order} />
         </CardContent>
@@ -137,46 +182,35 @@ export function OrderDetailPage({ order }: { order: OrderDetail }) {
         </div>
       </Card>
 
-      <QuoteSection order={order} editable={isQuoteEditable(order.status)} />
-
-      <PaymentsSection order={order} />
-
-      <CollapsibleSection
-        title="Gasolina, inventario y daños"
-        summary={receptionSummary(order)}
-        open={detailsOpen}
-        onOpenChange={setDetailsOpen}
-      >
-        <div className="grid gap-6">
-          <Details
-            rows={[
-              ['Gasolina', order.fuelLevel && FUEL_LEVEL_LABELS[order.fuelLevel]],
-              ['Golpes y daños', order.damageNotes],
-              ['Otros objetos', order.otherBelongings],
-            ]}
-          />
-          <div>
-            <h3 className="mb-2 text-sm font-medium">Objetos en el vehículo</h3>
-            <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-3" aria-label="Objetos en el vehículo">
-              {BELONGINGS.map((b) => {
-                const present = order.belongings.includes(b)
-                return (
-                  <li key={b} className={`flex items-center gap-2 ${present ? '' : 'text-muted-foreground'}`}>
-                    {present ? (
-                      <Check className="size-4 text-success" aria-label="Sí" />
-                    ) : (
-                      <X className="size-4" aria-label="No" />
-                    )}
-                    {BELONGING_LABELS[b]}
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        </div>
-      </CollapsibleSection>
-
-      <OrderHistory orderId={order.id} />
+      {/* Secciones de la orden en pestañas: se ve una a la vez para no alargar la pantalla. */}
+      <Tabs defaultValue="quote">
+        <TabsList aria-label="Secciones de la orden">
+          <TabsTrigger value="quote">Cotización</TabsTrigger>
+          <TabsTrigger value="payments">Cobros</TabsTrigger>
+          <TabsTrigger value="reception">Gasolina e inventario</TabsTrigger>
+          <TabsTrigger value="history">Historial</TabsTrigger>
+        </TabsList>
+        <TabsContent value="quote">
+          <QuoteSection order={order} editable={isQuoteEditable(order.status)} />
+        </TabsContent>
+        <TabsContent value="payments">
+          <PaymentsSection order={order} />
+        </TabsContent>
+        <TabsContent value="reception">
+          <Card>
+            <CardContent>
+              <ReceptionDetails order={order} />
+            </CardContent>
+          </Card>
+        </TabsContent>
+        <TabsContent value="history">
+          <Card>
+            <CardContent>
+              <OrderHistory orderId={order.id} />
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

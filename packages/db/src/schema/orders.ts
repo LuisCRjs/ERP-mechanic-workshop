@@ -67,7 +67,8 @@ export const serviceOrders = pgTable(
     uniqueIndex('service_orders_workshop_id_number_unique').on(t.workshopId, t.number),
     index().on(t.workshopId, t.vehicleId),
     index().on(t.workshopId, t.customerId),
-    index().on(t.workshopId, t.status),
+    // Filtrar por estado y ordenar por folio sin recorrer todas las órdenes del estado.
+    index().on(t.workshopId, t.status, t.number),
   ],
 )
 

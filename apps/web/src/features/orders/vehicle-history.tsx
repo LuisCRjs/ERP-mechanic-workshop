@@ -10,7 +10,8 @@ import { formatDateTime, formatMileage } from './format'
  * que siguen abiertas. `current` es la orden que se edita, que no cuenta.
  */
 export function useVehicleHistory(vehicleId: string | undefined, current?: Pick<Order, 'id' | 'number'>) {
-  const { data } = useQuery({ ...ordersQueryOptions({ vehicleId }), enabled: !!vehicleId })
+  // Las 100 más recientes: de sobra para la última y las abiertas de un vehículo.
+  const { data } = useQuery({ ...ordersQueryOptions({ vehicleId, perPage: 100 }), enabled: !!vehicleId })
   // keepPreviousData puede traer, por un momento, las órdenes del vehículo anterior.
   const items = (data?.items ?? []).filter((o) => o.vehicleId === vehicleId && o.id !== current?.id)
   const previous = current ? items.filter((o) => o.number < current.number) : items

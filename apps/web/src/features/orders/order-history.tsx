@@ -19,43 +19,33 @@ import {
   type StockLineSnapshot,
 } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { orderHistoryQueryOptions } from './api'
 import { formatDateTime } from './format'
 
-/** Bitácora de la orden: quién hizo qué y cuándo, del más reciente al más antiguo. */
+/** Bitácora de la orden: quién hizo qué y cuándo, del más reciente al más antiguo. Se carga al abrir su pestaña. */
 export function OrderHistory({ orderId }: { orderId: string }) {
   const { data, isPending, isError } = useQuery(orderHistoryQueryOptions(orderId))
 
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Historial</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {isPending ? (
-          <p className="text-sm text-muted-foreground">Cargando…</p>
-        ) : isError ? (
-          <p className="text-sm text-destructive">No se pudo cargar el historial.</p>
-        ) : data.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Sin movimientos registrados.</p>
-        ) : (
-          <ol aria-label="Historial" className="grid gap-4">
-            {[...data].reverse().map((event) => (
-              <li key={event.id} className="grid gap-1 border-l-2 pl-4 text-sm">
-                <p>
-                  <span className="font-medium">{event.actor.name}</span> {summary(event)}
-                </p>
-                <Details event={event} />
-                <time className="text-xs text-muted-foreground" dateTime={event.at.toISOString()}>
-                  {formatDateTime(event.at)}
-                </time>
-              </li>
-            ))}
-          </ol>
-        )}
-      </CardContent>
-    </Card>
+  return isPending ? (
+    <p className="text-sm text-muted-foreground">Cargando…</p>
+  ) : isError ? (
+    <p className="text-sm text-destructive">No se pudo cargar el historial.</p>
+  ) : data.length === 0 ? (
+    <p className="text-sm text-muted-foreground">Sin movimientos registrados.</p>
+  ) : (
+    <ol aria-label="Historial" className="grid gap-4">
+      {[...data].reverse().map((event) => (
+        <li key={event.id} className="grid gap-1 border-l-2 pl-4 text-sm">
+          <p>
+            <span className="font-medium">{event.actor.name}</span> {summary(event)}
+          </p>
+          <Details event={event} />
+          <time className="text-xs text-muted-foreground" dateTime={event.at.toISOString()}>
+            {formatDateTime(event.at)}
+          </time>
+        </li>
+      ))}
+    </ol>
   )
 }
 

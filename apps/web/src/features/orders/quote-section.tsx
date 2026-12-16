@@ -13,7 +13,7 @@ import {
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
-import { FileText, Lock, Pencil, Plus, Trash2, Wrench, Package, PackageCheck } from 'lucide-react'
+import { Lock, Pencil, Plus, Trash2, Wrench, Package, PackageCheck } from 'lucide-react'
 import { Fragment, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -22,7 +22,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { readApiError } from '@/lib/api'
-import { orderStockQueryOptions, quotePdfUrl, useDeleteOrderItem, useSetOrderDiscount } from './api'
+import { orderStockQueryOptions, useDeleteOrderItem, useSetOrderDiscount } from './api'
 import { ItemForm } from './item-form'
 import { showServerErrors } from './server-errors'
 
@@ -30,7 +30,7 @@ type Editing = { mode: 'new'; kind: OrderItem['kind'] } | { mode: 'edit'; itemId
 
 const COLUMNS = 6
 
-/** Cotización de la orden: partidas (refacciones y mano de obra), descuentos, IVA y PDF. */
+/** Cotización de la orden: partidas (refacciones y mano de obra), descuentos e IVA. El PDF está en el encabezado de la orden. */
 export function QuoteSection({ order, editable }: { order: OrderDetail; editable: boolean }) {
   const [editing, setEditing] = useState<Editing>(null)
   const { items } = order.quote
@@ -54,11 +54,6 @@ export function QuoteSection({ order, editable }: { order: OrderDetail; editable
               </Button>
             </>
           ) : null}
-          <Button size="sm" asChild>
-            <a href={quotePdfUrl(order.id)} target="_blank" rel="noreferrer">
-              <FileText aria-hidden /> PDF
-            </a>
-          </Button>
         </div>
       </CardHeader>
       <CardContent className="grid gap-6">

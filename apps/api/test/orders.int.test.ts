@@ -135,6 +135,22 @@ describe('/api/orders', () => {
     expect(numbers).toEqual([...numbers].sort((a, b) => b - a))
   })
 
+  it('pagina con 20, 50 o 100 por página; otro valor usa 20', async () => {
+    const all = await search({ perPage: '100' })
+    expect(all.perPage).toBe(100)
+    expect(all.total).toBeGreaterThan(1)
+
+    const first = await search({ perPage: '20', page: '1' })
+    expect(first.items.map((o) => o.id)).toEqual(all.items.slice(0, 20).map((o) => o.id))
+    expect((await search({ perPage: '7' })).perPage).toBe(20)
+
+    // Por cliente también pagina (antes traía todo su historial).
+    const customerId = all.items[0]!.customer.id
+    const byCustomer = await search({ customerId, perPage: '20' })
+    expect(byCustomer.perPage).toBe(20)
+    expect(byCustomer.items.every((o) => o.customer.id === customerId)).toBe(true)
+  })
+
   it('corrige los datos de recepción', async () => {
     const res = await env.request(`/api/orders/${first.id}`, {
       method: 'PUT',

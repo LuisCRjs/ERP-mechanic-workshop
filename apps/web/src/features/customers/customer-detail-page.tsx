@@ -1,8 +1,9 @@
-import { type Customer, formatPhone, type Vehicle } from '@erp/shared'
+import { type Customer, formatPhone, ORDER_PAGE_SIZES, ORDERS_PER_PAGE, type Vehicle } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
+import { Pager } from '@/components/pager'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { useCurrentUser } from '@/features/auth/session'
@@ -27,7 +28,8 @@ export function CustomerDetailPage({ customer }: { customer: Customer }) {
   const navigate = useNavigate()
   const vehicles = useQuery(vehiclesQueryOptions({ customerId: customer.id }))
   const showOrders = canUseOrders(me.role)
-  const orders = useQuery({ ...ordersQueryOptions({ customerId: customer.id }), enabled: showOrders })
+  const [ordersPage, setOrdersPage] = useState({ page: 1, perPage: ORDERS_PER_PAGE })
+  const orders = useQuery({ ...ordersQueryOptions({ customerId: customer.id, ...ordersPage }), enabled: showOrders })
   const [dialog, setDialog] = useState<DialogState>(null)
   const editVehicles = canEditVehicles(me.role)
 
@@ -91,8 +93,20 @@ export function CustomerDetailPage({ customer }: { customer: Customer }) {
             items={orders.data?.items}
             status={orders.status}
             showCustomer={false}
+            dimmed={orders.isPlaceholderData}
             emptyMessage="Este cliente todavía no tiene órdenes."
           />
+          {orders.data ? (
+            <Pager
+              total={orders.data.total}
+              page={orders.data.page}
+              perPage={orders.data.perPage}
+              noun={['orden', 'órdenes']}
+              onPage={(page) => setOrdersPage((s) => ({ ...s, page }))}
+              perPageOptions={ORDER_PAGE_SIZES}
+              onPerPage={(perPage) => setOrdersPage({ page: 1, perPage })}
+            />
+          ) : null}
         </>
       ) : null}
 
