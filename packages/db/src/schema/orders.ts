@@ -1,6 +1,6 @@
 import { BELONGINGS, DISCOUNT_TYPES, FUEL_LEVELS, ITEM_KINDS, LABOR_MODES, ORDER_STATUSES } from '@erp/shared'
 import { sql } from 'drizzle-orm'
-import { index, integer, numeric, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { index, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { timestamps } from './_columns.ts'
 import { customers } from './customers.ts'
 import { parts } from './inventory.ts'
@@ -51,6 +51,13 @@ export const serviceOrders = pgTable(
     /** Descuento global de la cotización: null = sin descuento. */
     discountType: text({ enum: DISCOUNT_TYPES }),
     discountValue: numeric({ precision: 12, scale: 2 }).notNull().default('0'),
+    /**
+     * Total de la cotización con IVA (`computeTotals`). Se recalcula en la misma
+     * transacción que cambia partidas o descuento; de aquí salen saldos y cuentas por cobrar.
+     */
+    total: numeric({ precision: 12, scale: 2 }).notNull().default('0'),
+    /** Cuándo se entregó; vacío si no está entregada (al reabrirla se limpia). */
+    deliveredAt: timestamp({ withTimezone: true }),
     receivedById: uuid()
       .notNull()
       .references(() => users.id),

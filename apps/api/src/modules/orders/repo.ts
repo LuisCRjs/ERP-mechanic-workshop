@@ -68,7 +68,12 @@ export function createOrdersRepo(db: DbConn) {
     async setStatus(
       workshopId: string,
       id: string,
-      patch: { status: OrderStatus; statusBeforeCancel: OrderStatus | null; cancelReason: string | null },
+      patch: {
+        status: OrderStatus
+        statusBeforeCancel: OrderStatus | null
+        cancelReason: string | null
+        deliveredAt: Date | null
+      },
     ) {
       const [row] = await db
         .update(serviceOrders)
@@ -76,6 +81,38 @@ export function createOrdersRepo(db: DbConn) {
         .where(and(eq(serviceOrders.workshopId, workshopId), eq(serviceOrders.id, id)))
         .returning()
       return row ?? null
+    },
+
+    /** Guarda el total de la cotización (se recalcula al cambiar partidas o descuento). */
+    async setTotal(workshopId: string, id: string, total: string) {
+      const [row] = await db
+        .update(serviceOrders)
+        .set({ total })
+        .where(and(eq(serviceOrders.workshopId, workshopId), eq(serviceOrders.id, id)))
+        .returning()
+      return row ?? null
+    },
+
+    /** Entregadas con total mayor que cero: las que pueden tener saldo por cobrar. */
+    deliveredWithTotal(workshopId: string) {
+      return db
+        .select({ id: serviceOrders.id, status: serviceOrders.status, total: serviceOrders.total })
+        .from(serviceOrders)
+        .where(
+          and(
+            eq(serviceOrders.workshopId, workshopId),
+            eq(serviceOrders.status, 'delivered'),
+            sql`${serviceOrders.total} > 0`,
+          ),
+        )
+    },
+
+    getMany(workshopId: string, ids: string[]) {
+      if (ids.length === 0) return Promise.resolve([])
+      return db
+        .select()
+        .from(serviceOrders)
+        .where(and(eq(serviceOrders.workshopId, workshopId), inArray(serviceOrders.id, ids)))
     },
 
     async getItem(workshopId: string, orderId: string, itemId: string) {

@@ -13,8 +13,10 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppCatalogsRouteImport } from './routes/_app/catalogs'
+import { Route as AppCollectionsRouteImport } from './routes/_app/collections'
 import { Route as AppLookupRouteImport } from './routes/_app/lookup'
 import { Route as AppPayablesRouteImport } from './routes/_app/payables'
+import { Route as AppReceivablesRouteImport } from './routes/_app/receivables'
 import { Route as AppServicesRouteImport } from './routes/_app/services'
 import { Route as AppUsersRouteImport } from './routes/_app/users'
 import { Route as AppVehiclesRouteImport } from './routes/_app/vehicles'
@@ -55,6 +57,11 @@ const AppCatalogsRoute = AppCatalogsRouteImport.update({
   path: '/catalogs',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCollectionsRoute = AppCollectionsRouteImport.update({
+  id: '/collections',
+  path: '/collections',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppLookupRoute = AppLookupRouteImport.update({
   id: '/lookup',
   path: '/lookup',
@@ -63,6 +70,11 @@ const AppLookupRoute = AppLookupRouteImport.update({
 const AppPayablesRoute = AppPayablesRouteImport.update({
   id: '/payables',
   path: '/payables',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppReceivablesRoute = AppReceivablesRouteImport.update({
+  id: '/receivables',
+  path: '/receivables',
   getParentRoute: () => AppRoute,
 } as any)
 const AppServicesRoute = AppServicesRouteImport.update({
@@ -172,8 +184,10 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
   '/catalogs': typeof AppCatalogsRoute
+  '/collections': typeof AppCollectionsRoute
   '/lookup': typeof AppLookupRoute
   '/payables': typeof AppPayablesRoute
+  '/receivables': typeof AppReceivablesRoute
   '/services': typeof AppServicesRoute
   '/users': typeof AppUsersRoute
   '/vehicles': typeof AppVehiclesRoute
@@ -198,8 +212,10 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/catalogs': typeof AppCatalogsRoute
+  '/collections': typeof AppCollectionsRoute
   '/lookup': typeof AppLookupRoute
   '/payables': typeof AppPayablesRoute
+  '/receivables': typeof AppReceivablesRoute
   '/services': typeof AppServicesRoute
   '/users': typeof AppUsersRoute
   '/vehicles': typeof AppVehiclesRoute
@@ -227,8 +243,10 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/_app/catalogs': typeof AppCatalogsRoute
+  '/_app/collections': typeof AppCollectionsRoute
   '/_app/lookup': typeof AppLookupRoute
   '/_app/payables': typeof AppPayablesRoute
+  '/_app/receivables': typeof AppReceivablesRoute
   '/_app/services': typeof AppServicesRoute
   '/_app/users': typeof AppUsersRoute
   '/_app/vehicles': typeof AppVehiclesRoute
@@ -257,8 +275,10 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/catalogs'
+    | '/collections'
     | '/lookup'
     | '/payables'
+    | '/receivables'
     | '/services'
     | '/users'
     | '/vehicles'
@@ -283,8 +303,10 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/catalogs'
+    | '/collections'
     | '/lookup'
     | '/payables'
+    | '/receivables'
     | '/services'
     | '/users'
     | '/vehicles'
@@ -311,8 +333,10 @@ export interface FileRouteTypes {
     | '/_app'
     | '/login'
     | '/_app/catalogs'
+    | '/_app/collections'
     | '/_app/lookup'
     | '/_app/payables'
+    | '/_app/receivables'
     | '/_app/services'
     | '/_app/users'
     | '/_app/vehicles'
@@ -371,6 +395,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCatalogsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/collections': {
+      id: '/_app/collections'
+      path: '/collections'
+      fullPath: '/collections'
+      preLoaderRoute: typeof AppCollectionsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/lookup': {
       id: '/_app/lookup'
       path: '/lookup'
@@ -383,6 +414,13 @@ declare module '@tanstack/react-router' {
       path: '/payables'
       fullPath: '/payables'
       preLoaderRoute: typeof AppPayablesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/receivables': {
+      id: '/_app/receivables'
+      path: '/receivables'
+      fullPath: '/receivables'
+      preLoaderRoute: typeof AppReceivablesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/services': {
@@ -530,8 +568,10 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppCatalogsRoute: typeof AppCatalogsRoute
+  AppCollectionsRoute: typeof AppCollectionsRoute
   AppLookupRoute: typeof AppLookupRoute
   AppPayablesRoute: typeof AppPayablesRoute
+  AppReceivablesRoute: typeof AppReceivablesRoute
   AppServicesRoute: typeof AppServicesRoute
   AppUsersRoute: typeof AppUsersRoute
   AppVehiclesRoute: typeof AppVehiclesRoute
@@ -557,8 +597,10 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppCatalogsRoute: AppCatalogsRoute,
+  AppCollectionsRoute: AppCollectionsRoute,
   AppLookupRoute: AppLookupRoute,
   AppPayablesRoute: AppPayablesRoute,
+  AppReceivablesRoute: AppReceivablesRoute,
   AppServicesRoute: AppServicesRoute,
   AppUsersRoute: AppUsersRoute,
   AppVehiclesRoute: AppVehiclesRoute,

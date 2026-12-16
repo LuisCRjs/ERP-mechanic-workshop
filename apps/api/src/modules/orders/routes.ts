@@ -28,6 +28,7 @@ export function ordersRoutes(service: OrdersService) {
     .get('/', validate('query', searchOrdersSchema), async (c) =>
       c.json(await service.search(c.var.user, c.req.valid('query'))),
     )
+    .get('/receivables', async (c) => c.json(await service.receivables(c.var.user)))
     .get('/:id', validate('param', idParam), async (c) =>
       c.json(await service.get(c.var.user, c.req.valid('param').id)),
     )

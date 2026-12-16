@@ -41,6 +41,9 @@ function makeOrder(status: OrderStatus, extra: Partial<OrderDetail> = {}): Order
     otherBelongings: null,
     damageNotes: null,
     receivedBy: { id: '00000000-0000-4000-8000-0000000000c3', name: 'Recepción' },
+    total: '0.00',
+    balance: '0.00',
+    deliveredAt: null,
     createdAt: now,
     updatedAt: now,
     quote: { items: [], discount: { type: 'none' }, totals: computeTotals([], { type: 'none' }) },
@@ -113,6 +116,30 @@ describe('StatusBar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reabrir orden' }))
     expect(await screen.findByText('La orden dejará de estar entregada y volverá a Terminada.')).toBeTruthy()
     expect(screen.getByLabelText('Motivo')).toBeTruthy()
+  })
+
+  it('con saldo pendiente, recepción no puede entregar', async () => {
+    renderBar(makeOrder('finished', { total: '1160.00', balance: '960.00' }))
+    fireEvent.click(screen.getByRole('button', { name: /Pasar a Entregada/ }))
+    expect(await screen.findByText('Saldo pendiente de $960.00')).toBeTruthy()
+    expect(screen.getByText(/Solo el Administrador puede entregarla a crédito/)).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Entregar a crédito' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('el administrador entrega a crédito con motivo', async () => {
+    session.role = 'admin'
+    http.post.mockResolvedValue(respond(makeOrder('delivered')))
+    renderBar(makeOrder('finished', { total: '1160.00', balance: '960.00' }))
+    fireEvent.click(screen.getByRole('button', { name: /Pasar a Entregada/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Entregar a crédito' }))
+    expect(await screen.findByText('Escribe el motivo para entregar con saldo pendiente')).toBeTruthy()
+    expect(http.post).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'Paga el viernes' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Entregar a crédito' }))
+    await waitFor(() =>
+      expect(http.post).toHaveBeenCalledWith(expect.any(String), { from: 'finished', to: 'delivered', reason: 'Paga el viernes' }),
+    )
   })
 
   it('el carrito avanza hacia adelante y se echa de reversa al regresar', () => {

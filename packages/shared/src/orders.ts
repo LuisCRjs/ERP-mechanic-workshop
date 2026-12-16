@@ -203,6 +203,12 @@ export const orderSchema = z.object({
   damageNotes: z.string().nullable(),
   /** Quién recibió el vehículo. */
   receivedBy: z.object({ id: z.uuid(), name: z.string() }),
+  /** Total de la cotización con IVA. */
+  total: z.string(),
+  /** Positivo: lo que debe el cliente; negativo: lo que se le debe devolver (ver `orderBalance`). */
+  balance: z.string(),
+  /** Cuándo se entregó (solo en entregadas). */
+  deliveredAt: z.coerce.date().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 })

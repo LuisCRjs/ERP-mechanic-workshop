@@ -92,6 +92,13 @@
       "when": 1797434693114,
       "tag": "0012_receipt_cfdi_uuid",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797434694114,
+      "tag": "0013_customer_payments",
+      "breakpoints": true
     }
   ]
 }

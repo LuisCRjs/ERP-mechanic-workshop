@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { FUEL_LEVEL_LABELS, BELONGING_LABELS, type Belonging, type FuelLevel, orderStatusSchema } from './orders.ts'
+import { customerPaymentKindSchema } from './payments.ts'
 import { discountTypeSchema, itemKindSchema, laborModeSchema } from './quotes.ts'
+import { paymentMethodSchema } from './suppliers.ts'
 
 /*
  * Historial de la orden: lo que la bitácora de auditoría (`audit_log`) guarda de
@@ -34,6 +36,15 @@ export type StockLineSnapshot = z.infer<typeof stockLineSnapshotSchema>
 export const discountSnapshotSchema = z.object({ type: z.union([z.literal('none'), discountTypeSchema]), value: z.string().optional() })
 export type DiscountSnapshot = z.infer<typeof discountSnapshotSchema>
 
+/** Cobro o devolución al momento del evento. */
+export const paymentSnapshotSchema = z.object({
+  paymentId: z.uuid(),
+  kind: customerPaymentKindSchema,
+  method: paymentMethodSchema,
+  amount: z.string(),
+})
+export type PaymentSnapshot = z.infer<typeof paymentSnapshotSchema>
+
 /** Acción y datos de un evento, sin quién ni cuándo: lo que el módulo de órdenes registra. */
 export const orderEventDataSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('created'), data: z.object({}) }),
@@ -46,6 +57,8 @@ export const orderEventDataSchema = z.discriminatedUnion('action', [
       reason: z.string().nullable(),
       /** Refacciones que salieron del almacén o regresaron con el cambio. */
       stock: z.object({ out: stockLineSnapshotSchema.array(), returned: stockLineSnapshotSchema.array() }).optional(),
+      /** Solo al entregar con saldo pendiente (a crédito): lo que quedó a deber. */
+      creditBalance: z.string().optional(),
     }),
   }),
   z.object({ action: z.literal('item_added'), data: z.object({ item: itemSnapshotSchema }) }),
@@ -55,6 +68,9 @@ export const orderEventDataSchema = z.discriminatedUnion('action', [
     action: z.literal('discount_changed'),
     data: z.object({ from: discountSnapshotSchema, to: discountSnapshotSchema }),
   }),
+  /** Cobros y devoluciones (los registra el módulo `payments`). */
+  z.object({ action: z.literal('payment_created'), data: paymentSnapshotSchema }),
+  z.object({ action: z.literal('payment_cancelled'), data: paymentSnapshotSchema.extend({ reason: z.string() }) }),
 ])
 export type OrderEventData = z.infer<typeof orderEventDataSchema>
 export type OrderEventAction = OrderEventData['action']
