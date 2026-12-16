@@ -162,12 +162,20 @@ export const updateOrderSchema = orderReceptionSchema
 export type UpdateOrderInput = OrderReceptionInput
 
 export const ORDERS_PER_PAGE = 20
+/** Filas por página que se pueden elegir en las tablas de órdenes. */
+export const ORDER_PAGE_SIZES = [20, 50, 100] as const
 
 export const searchOrdersSchema = z.object({
   /** Folio ("123", "OS-000123"), placas, vehículo o cliente. */
   q: z.string().trim().max(100).optional().catch(undefined),
   status: orderStatusSchema.optional().catch(undefined),
   page: z.coerce.number().int().min(1).optional().catch(undefined),
+  /** Filas por página (20, 50 o 100); sin valor, `ORDERS_PER_PAGE`. */
+  perPage: z.coerce
+    .number()
+    .refine((n) => (ORDER_PAGE_SIZES as readonly number[]).includes(n))
+    .optional()
+    .catch(undefined),
   /** Solo las órdenes de este vehículo. */
   vehicleId: z.uuid().optional().catch(undefined),
   /** Solo las órdenes de este cliente. */
@@ -194,6 +202,7 @@ export const orderSchema = z.object({
     model: z.string(),
     year: z.number().int().nullable(),
     plates: z.string().nullable(),
+    vin: z.string().nullable(),
   }),
   mileage: z.number().int(),
   fuelLevel: fuelLevelSchema.nullable(),

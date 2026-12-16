@@ -1,5 +1,5 @@
 import { type DbConn, eq, workshops } from '@erp/db'
-import type { WorkshopSettingsInput } from '@erp/shared'
+import type { WorkshopAppearanceInput, WorkshopSettingsInput } from '@erp/shared'
 
 /** Todo menos los bytes del logo, que solo se leen al servirlo o al armar el PDF. */
 const columns = {
@@ -12,6 +12,7 @@ const columns = {
   quoteValidityDays: workshops.quoteValidityDays,
   quoteTerms: workshops.quoteTerms,
   logoUpdatedAt: workshops.logoUpdatedAt,
+  brandColor: workshops.brandColor,
 }
 
 export function createWorkshopsRepo(db: DbConn) {
@@ -21,7 +22,7 @@ export function createWorkshopsRepo(db: DbConn) {
       return row ?? null
     },
 
-    async update(workshopId: string, data: WorkshopSettingsInput) {
+    async update(workshopId: string, data: WorkshopSettingsInput | WorkshopAppearanceInput) {
       const [row] = await db.update(workshops).set(data).where(eq(workshops.id, workshopId)).returning(columns)
       return row ?? null
     },

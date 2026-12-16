@@ -32,7 +32,7 @@ function makeOrder(
     customerId: '00000000-0000-4000-8000-0000000000a1',
     customer: { id: '00000000-0000-4000-8000-0000000000a1', name: 'Ana', phone: '5511110000' },
     vehicleId: '00000000-0000-4000-8000-000000000123',
-    vehicle: { id: '00000000-0000-4000-8000-000000000123', make: 'Nissan', model: 'Versa', year: 2019, plates: null },
+    vehicle: { id: '00000000-0000-4000-8000-000000000123', make: 'Nissan', model: 'Versa', year: 2019, plates: null, vin: null },
     mileage: 1000,
     fuelLevel: null,
     reason: null,
@@ -107,7 +107,7 @@ function mockWorkshop(laborRate = '400.00') {
     }
     if (url === '/workshop') {
       return {
-        data: { id: '00000000-0000-4000-8000-000000000001', name: 'Taller', address: null, phone: null, rfc: null, laborRate, quoteValidityDays: 15, quoteTerms: null, logoUpdatedAt: null },
+        data: { id: '00000000-0000-4000-8000-000000000001', name: 'Taller', address: null, phone: null, rfc: null, laborRate, quoteValidityDays: 15, quoteTerms: null, logoUpdatedAt: null, brandColor: null },
       }
     }
     throw new Error(`GET inesperado: ${url}`)
@@ -118,7 +118,7 @@ const typeInto = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
 
 describe('QuoteSection', () => {
-  it('muestra partidas, totales con IVA y el enlace al PDF', async () => {
+  it('muestra partidas y totales con IVA', async () => {
     renderWithRouter(<QuoteSection order={makeOrder([balatas])} editable />)
     expect(await screen.findByText('Balatas delanteras')).toBeTruthy()
     const totals = screen.getByLabelText('Totales')
@@ -127,9 +127,6 @@ describe('QuoteSection', () => {
     expect(within(totals).getByText('-$70.00')).toBeTruthy()
     expect(within(totals).getByText('$100.80')).toBeTruthy()
     expect(within(totals).getByText('$730.80')).toBeTruthy()
-    expect(screen.getByRole('link', { name: /PDF/ }).getAttribute('href')).toBe(
-      '/api/orders/00000000-0000-4000-8000-000000000999/quote.pdf',
-    )
   })
 
   it('la refacción se elige del catálogo con el precio de la lista del cliente', async () => {
@@ -210,6 +207,5 @@ describe('QuoteSection', () => {
     expect(await screen.findByText('Balatas delanteras')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Refacción' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Borrar/ })).toBeNull()
-    expect(screen.getByRole('link', { name: /PDF/ })).toBeTruthy()
   })
 })

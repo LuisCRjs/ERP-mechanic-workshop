@@ -48,8 +48,6 @@ import type { WorkshopsService } from '../workshops/service.ts'
 import { renderQuotePdf } from './quote-pdf.ts'
 import type { OrdersRepo } from './repo.ts'
 
-/** Con filtro por vehículo o cliente se muestra todo su historial en una sola página. */
-const HISTORY_LIMIT = 200
 /** Máximo de vehículos/clientes que una búsqueda de texto considera. */
 const MATCH_LIMIT = 500
 
@@ -219,7 +217,7 @@ export function createOrdersService({
         customerId: r.customerId,
         customer: { id: c.id, name: c.name, phone: c.phone },
         vehicleId: r.vehicleId,
-        vehicle: { id: v.id, make: v.make, model: v.model, year: v.year, plates: v.plates },
+        vehicle: { id: v.id, make: v.make, model: v.model, year: v.year, plates: v.plates, vin: v.vin },
         mileage: r.mileage,
         fuelLevel: r.fuelLevel,
         reason: r.reason,
@@ -360,8 +358,7 @@ export function createOrdersService({
   }
 
   return {
-    async search(actor: SessionUser, { q, status, page = 1, vehicleId, customerId }: SearchOrdersInput) {
-      const perPage = vehicleId || customerId ? HISTORY_LIMIT : ORDERS_PER_PAGE
+    async search(actor: SessionUser, { q, status, page = 1, perPage = ORDERS_PER_PAGE, vehicleId, customerId }: SearchOrdersInput) {
       let match
       if (q) {
         const [vehicleIds, customerIds] = await Promise.all([

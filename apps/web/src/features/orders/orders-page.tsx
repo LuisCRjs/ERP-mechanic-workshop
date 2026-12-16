@@ -1,8 +1,9 @@
-import { ORDER_STATUS_LABELS, ORDER_STATUSES, type SearchOrdersInput } from '@erp/shared'
+import { ORDER_PAGE_SIZES, ORDER_STATUS_LABELS, ORDER_STATUSES, ORDERS_PER_PAGE, type SearchOrdersInput } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react'
+import { Plus, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Pager } from '@/components/pager'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -29,8 +30,6 @@ export function OrdersPage({
     return () => clearTimeout(t)
   }, [text, filters, onSearch])
 
-  const page = data?.page ?? 1
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.perPage)) : 1
   const filtered = !!(filters.q || filters.status)
 
   return (
@@ -38,11 +37,11 @@ export function OrdersPage({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Órdenes de servicio</h1>
-          <p className="text-muted-foreground">Busca por folio, placas, vehículo o cliente.</p>
+          <p className="text-muted-foreground">Busca por folio, placas, número de serie, vehículo o cliente.</p>
         </div>
         <Button asChild>
           <Link to="/orders/new">
-            <Plus aria-hidden /> Recibir vehículo
+            <Plus aria-hidden /> Nuevo
           </Link>
         </Button>
       </div>
@@ -87,33 +86,16 @@ export function OrdersPage({
         emptyMessage={filtered ? 'Ninguna orden coincide con la búsqueda.' : 'Todavía no hay órdenes.'}
       />
 
-      {data && data.total > 0 ? (
-        <div className="flex items-center justify-between gap-4 text-sm text-muted-foreground">
-          <span>
-            {data.total === 1 ? '1 orden' : `${data.total} órdenes`}
-            {totalPages > 1 ? ` · página ${page} de ${totalPages}` : null}
-          </span>
-          {totalPages > 1 ? (
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1}
-                onClick={() => onSearch({ ...filters, page: page - 1 > 1 ? page - 1 : undefined })}
-              >
-                <ChevronLeft aria-hidden /> Anterior
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= totalPages}
-                onClick={() => onSearch({ ...filters, page: page + 1 })}
-              >
-                Siguiente <ChevronRight aria-hidden />
-              </Button>
-            </div>
-          ) : null}
-        </div>
+      {data ? (
+        <Pager
+          total={data.total}
+          page={data.page}
+          perPage={data.perPage}
+          noun={['orden', 'órdenes']}
+          onPage={(p) => onSearch({ ...filters, page: p > 1 ? p : undefined })}
+          perPageOptions={ORDER_PAGE_SIZES}
+          onPerPage={(n) => onSearch({ ...filters, perPage: n === ORDERS_PER_PAGE ? undefined : n, page: undefined })}
+        />
       ) : null}
     </div>
   )

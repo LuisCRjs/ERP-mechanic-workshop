@@ -1,4 +1,4 @@
-import { LOGO_MAX_BYTES, type Workshop, type WorkshopSettingsInput } from '@erp/shared'
+import { LOGO_MAX_BYTES, type Workshop, type WorkshopAppearanceInput, type WorkshopSettingsInput } from '@erp/shared'
 import { BusinessError, notFound } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
 import type { WorkshopRow, WorkshopsRepo } from './repo.ts'
@@ -22,7 +22,7 @@ export function createWorkshopsService({ repo }: { repo: WorkshopsRepo }) {
       return toWorkshop(row)
     },
 
-    async update(actor: Actor, data: WorkshopSettingsInput) {
+    async update(actor: Actor, data: WorkshopSettingsInput | WorkshopAppearanceInput) {
       const row = await repo.update(actor.workshopId, data)
       if (!row) throw notFound('Taller')
       return toWorkshop(row)

@@ -1,4 +1,4 @@
-import { LOGO_MAX_BYTES, workshopSettingsSchema } from '@erp/shared'
+import { LOGO_MAX_BYTES, workshopAppearanceSchema, workshopSettingsSchema } from '@erp/shared'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { validate } from '../../lib/validate.ts'
@@ -13,6 +13,10 @@ export function workshopRoutes(service: WorkshopsService) {
     .use(requireSession)
     .get('/', async (c) => c.json(await service.get(c.var.user)))
     .put('/', admin, validate('json', workshopSettingsSchema), async (c) =>
+      c.json(await service.update(c.var.user, c.req.valid('json'))),
+    )
+    /** Color de marca; aparte de los datos para guardarse sin tocar el formulario. */
+    .put('/appearance', admin, validate('json', workshopAppearanceSchema), async (c) =>
       c.json(await service.update(c.var.user, c.req.valid('json'))),
     )
     .get('/logo', async (c) => {

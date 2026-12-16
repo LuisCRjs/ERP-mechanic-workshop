@@ -1,4 +1,4 @@
-import { type WorkshopSettingsInput, workshopSchema } from '@erp/shared'
+import { type WorkshopAppearanceInput, type WorkshopSettingsInput, workshopSchema } from '@erp/shared'
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 
@@ -21,6 +21,9 @@ function useWorkshopMutation<V>(request: (vars: V) => Promise<{ data: unknown }>
 
 export const useSaveWorkshop = () =>
   useWorkshopMutation((data: WorkshopSettingsInput) => api.put('/workshop', data))
+
+export const useSaveAppearance = () =>
+  useWorkshopMutation((data: WorkshopAppearanceInput) => api.put('/workshop/appearance', data))
 
 export const useUploadLogo = () =>
   useWorkshopMutation((file: File) => api.put('/workshop/logo', file, { headers: { 'content-type': file.type } }))

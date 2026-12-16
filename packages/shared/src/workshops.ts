@@ -38,6 +38,8 @@ export const workshopSchema = z.object({
   quoteTerms: z.string().nullable(),
   /** Si hay logo, su fecha sirve para que el navegador no muestre uno viejo de caché. */
   logoUpdatedAt: z.coerce.date().nullable(),
+  /** Color de marca `#rrggbb`; null = gris por defecto. Ver `brand-theme.ts`. */
+  brandColor: z.string().nullable(),
 })
 export type Workshop = z.infer<typeof workshopSchema>
 

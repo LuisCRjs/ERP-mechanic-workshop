@@ -1,7 +1,7 @@
 import { formatMoney, formatOrderNumber, fromHundredths, type Order, toHundredths, vehicleLabel } from '@erp/shared'
 import { Link } from '@tanstack/react-router'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { formatDateTime } from './format'
+import { formatDateTime, formatMileage } from './format'
 import { OrderStatusBadge } from './status-badge'
 
 /** Tabla de órdenes, usada en la página de órdenes y en la ficha del cliente. */
@@ -18,19 +18,18 @@ export function OrdersTable({
   showCustomer?: boolean
   dimmed?: boolean
 }) {
-  const columns = 6 + (showCustomer ? 1 : 0)
+  const columns = 5 + (showCustomer ? 1 : 0)
   return (
     <div className="rounded-lg border bg-background">
       <Table className={dimmed ? 'opacity-60 transition-opacity' : undefined}>
         <TableHeader>
           <TableRow>
             <TableHead>Folio</TableHead>
-            <TableHead>Recibido</TableHead>
             <TableHead>Vehículo</TableHead>
+            <TableHead>Motivo</TableHead>
             {showCustomer ? <TableHead>Cliente</TableHead> : null}
             <TableHead>Estado</TableHead>
             <TableHead className="text-right">Total</TableHead>
-            <TableHead className="text-right">Saldo</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -45,17 +44,35 @@ export function OrdersTable({
           ) : (
             items.map((o) => (
               <TableRow key={o.id}>
-                <TableCell className="font-mono font-medium">
-                  <Link to="/orders/$orderId" params={{ orderId: o.id }} className="hover:underline">
+                {/* Folio con la fecha de recepción debajo. */}
+                <TableCell>
+                  <Link to="/orders/$orderId" params={{ orderId: o.id }} className="font-mono font-medium hover:underline">
                     {formatOrderNumber(o.number)}
                   </Link>
+                  <div className="text-xs text-muted-foreground">{formatDateTime(o.createdAt)}</div>
                 </TableCell>
-                <TableCell className="text-muted-foreground">{formatDateTime(o.createdAt)}</TableCell>
-                <TableCell>
-                  {vehicleLabel(o.vehicle)}
-                  {o.vehicle.plates ? (
-                    <span className="ml-2 font-mono text-xs text-muted-foreground">{o.vehicle.plates}</span>
-                  ) : null}
+                {/* Vehículo completo: marca, modelo y año; debajo placas, número de serie y kilometraje. */}
+                <TableCell className="whitespace-normal">
+                  <div className="font-medium">{vehicleLabel(o.vehicle)}</div>
+                  <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                    <span>
+                      Placas <span className="font-mono text-foreground">{o.vehicle.plates ?? '—'}</span>
+                    </span>
+                    <span>
+                      Serie <span className="font-mono text-foreground">{o.vehicle.vin ?? '—'}</span>
+                    </span>
+                    <span className="tabular-nums text-foreground">{formatMileage(o.mileage)}</span>
+                  </div>
+                </TableCell>
+                {/* Motivo en máximo dos renglones; completo al pasar el mouse. */}
+                <TableCell className="max-w-64 whitespace-normal">
+                  {o.reason ? (
+                    <p className="line-clamp-2 text-sm wrap-anywhere" title={o.reason}>
+                      {o.reason}
+                    </p>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
                 </TableCell>
                 {showCustomer ? (
                   <TableCell>
@@ -67,9 +84,12 @@ export function OrdersTable({
                 <TableCell>
                   <OrderStatusBadge status={o.status} />
                 </TableCell>
-                <TableCell className="text-right tabular-nums">{formatMoney(o.total)}</TableCell>
+                {/* Total con el saldo debajo. */}
                 <TableCell className="text-right tabular-nums">
-                  <BalanceText balance={o.balance} />
+                  <div className="font-medium">{formatMoney(o.total)}</div>
+                  <div className="text-xs">
+                    <BalanceText balance={o.balance} />
+                  </div>
                 </TableCell>
               </TableRow>
             ))
@@ -90,10 +110,10 @@ function MessageRow({ columns, className, children }: { columns: number; classNa
   )
 }
 
-/** Saldo de la orden: lo que debe (rojo), pagada (—) o lo que se le debe devolver. */
+/** Saldo de la orden: lo que debe (rojo), pagada o lo que se le debe devolver. */
 function BalanceText({ balance }: { balance: string }) {
   const n = toHundredths(balance)
-  if (n === 0) return <span className="text-muted-foreground">—</span>
-  if (n > 0) return <span className="font-medium text-destructive">{formatMoney(balance)}</span>
-  return <span className="text-amber-700">A favor {formatMoney(fromHundredths(-n))}</span>
+  if (n === 0) return <span className="text-muted-foreground">Sin saldo</span>
+  if (n > 0) return <span className="font-medium text-destructive">Debe {formatMoney(balance)}</span>
+  return <span className="text-warning">A favor {formatMoney(fromHundredths(-n))}</span>
 }

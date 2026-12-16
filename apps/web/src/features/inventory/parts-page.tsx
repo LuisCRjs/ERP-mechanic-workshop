@@ -26,7 +26,7 @@ export function StockCell({ stock, minStock }: { stock: string; minStock: string
           Negativa
         </Badge>
       ) : isBelowMin({ stock, minStock }) ? (
-        <Badge variant="outline" className="ml-2 border-amber-500 text-amber-700">
+        <Badge variant="outline" className="ml-2 border-warning text-warning">
           Bajo mínimo
         </Badge>
       ) : null}

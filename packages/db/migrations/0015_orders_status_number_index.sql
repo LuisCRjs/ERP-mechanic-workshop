@@ -1,0 +1,2 @@
+DROP INDEX "service_orders_workshop_id_status_index";--> statement-breakpoint
+CREATE INDEX "service_orders_workshop_id_status_number_index" ON "service_orders" USING btree ("workshop_id","status","number");
