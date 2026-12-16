@@ -97,18 +97,31 @@ export function PartForm({
   part,
   compact,
   defaultName,
+  defaults,
   onSaved,
   onCancel,
 }: {
   part?: Part
   compact?: boolean
   defaultName?: string
+  /** Datos propuestos para el alta (por ejemplo, por la IA desde una factura). */
+  defaults?: Partial<CreatePartFormValues>
   onSaved: (p: Part) => void
   onCancel: () => void
 }) {
   const { data: lists } = useQuery(priceListsQueryOptions)
   if (!lists) return <p className="text-muted-foreground">Cargando…</p>
-  return <PartFormInner lists={lists} part={part} compact={compact} defaultName={defaultName} onSaved={onSaved} onCancel={onCancel} />
+  return (
+    <PartFormInner
+      lists={lists}
+      part={part}
+      compact={compact}
+      defaultName={defaultName}
+      defaults={defaults}
+      onSaved={onSaved}
+      onCancel={onCancel}
+    />
+  )
 }
 
 function PartFormInner({
@@ -116,6 +129,7 @@ function PartFormInner({
   part,
   compact,
   defaultName,
+  defaults,
   onSaved,
   onCancel,
 }: {
@@ -123,13 +137,14 @@ function PartFormInner({
   part?: Part
   compact?: boolean
   defaultName?: string
+  defaults?: Partial<CreatePartFormValues>
   onSaved: (p: Part) => void
   onCancel: () => void
 }) {
   const save = useSavePart()
   const form = useForm<CreatePartFormValues, unknown, CreatePartInput>({
     resolver: zodResolver(createPartSchema),
-    defaultValues: part ? toFormValues(part, lists) : { ...blank(lists), name: defaultName ?? '' },
+    defaultValues: part ? toFormValues(part, lists) : { ...blank(lists), name: defaultName ?? '', ...defaults },
   })
   const {
     register,

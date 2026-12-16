@@ -18,22 +18,32 @@ const xml = (type = 'I') => `<?xml version="1.0" encoding="UTF-8"?>
 describe('parseCfdi', () => {
   it('lee folio fiscal, serie-folio, fecha, emisor, total y conceptos con su costo neto', () => {
     expect(parseCfdi(xml())).toEqual({
+      type: 'I',
       uuid: 'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE',
       invoice: 'A-1234',
       issuedOn: '2026-12-14',
       issuer: { rfc: 'DXM010101AA1', name: 'DISTRIBUIDORA XML' },
       receiverRfc: 'TAL010101AB1',
       total: '765.60',
+      relatedUuids: [],
+      source: 'xml',
       lines: [
-        { code: 'BKR6E', description: 'BUJIA NGK', quantity: '4', unitCost: '40.0000', unit: 'PZA' },
-        { code: null, description: 'ACEITE 5W30', quantity: '1.5', unitCost: '333.3333', unit: null },
+        { code: 'BKR6E', description: 'BUJIA NGK', quantity: '4', unitCost: '40.0000', unit: 'PZA', satUnitKey: 'H87', satProductKey: '25174004' },
+        { code: null, description: 'ACEITE 5W30', quantity: '1.5', unitCost: '333.3333', unit: null, satUnitKey: 'LTR', satProductKey: '25174004' },
       ],
     })
   })
 
-  it('rechaza lo que no es una factura de ingreso', () => {
+  it('rechaza lo que no es un CFDI', () => {
     expect(() => parseCfdi('no es xml <')).toThrow('XML válido')
     expect(() => parseCfdi('<a/>')).toThrow('no es un CFDI')
-    expect(() => parseCfdi(xml('E'))).toThrow('ingreso')
+  })
+
+  it('lee las notas de crédito con la factura que cancelan', () => {
+    const note = xml('E').replace(
+      '<cfdi:Emisor',
+      '<cfdi:CfdiRelacionados TipoRelacion="01"><cfdi:CfdiRelacionado UUID="66666666-7777-4888-9999-aaaaaaaaaaaa"/></cfdi:CfdiRelacionados>\n  <cfdi:Emisor',
+    )
+    expect(parseCfdi(note)).toMatchObject({ type: 'E', relatedUuids: ['66666666-7777-4888-9999-AAAAAAAAAAAA'] })
   })
 })

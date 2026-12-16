@@ -1,0 +1,48 @@
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import {
+  type AiClient,
+  AiUnavailableError,
+  invoiceReadingSchema,
+  lineProposalSchema,
+  type ProposeLinesRequest,
+} from './client.ts'
+
+/*
+ * Cliente de IA que repite respuestas grabadas, para desarrollar y probar sin
+ * clave (AI_REPLAY_DIR). Estructura de la carpeta:
+ *   pdf/<sha256 del PDF>.json         lectura de la factura (InvoiceReading)
+ *   lines/<lineReplayKey>.json        propuesta para un concepto (sin `index`)
+ */
+
+const sha256 = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex')
+
+/** Llave de un concepto grabado: su clave y descripción, sin espacios ni mayúsculas. */
+export function lineReplayKey(line: { code: string | null; description: string }) {
+  return sha256(`${line.code ?? ''}|${line.description}`.toUpperCase().replace(/\s+/g, ''))
+}
+
+export function createReplayClient(dir: string): AiClient {
+  async function load(path: string) {
+    try {
+      return JSON.parse(await readFile(join(dir, path), 'utf8')) as unknown
+    } catch {
+      throw new AiUnavailableError('La IA no está configurada y no hay respuesta grabada para este documento')
+    }
+  }
+
+  return {
+    async readInvoicePdf(pdf) {
+      return invoiceReadingSchema.parse(await load(join('pdf', `${sha256(pdf)}.json`)))
+    },
+    async proposeLines({ lines }: ProposeLinesRequest) {
+      return Promise.all(
+        lines.map(async (line, index) => ({
+          ...lineProposalSchema.omit({ index: true }).parse(await load(join('lines', `${lineReplayKey(line)}.json`))),
+          index,
+        })),
+      )
+    },
+  }
+}

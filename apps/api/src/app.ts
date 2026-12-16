@@ -9,6 +9,8 @@ import { createAuditService } from './modules/audit/service.ts'
 import { customersRoutes } from './modules/customers/routes.ts'
 import { createCustomersRepo } from './modules/customers/repo.ts'
 import { createCustomersService } from './modules/customers/service.ts'
+import type { AiClient } from './modules/ai/client.ts'
+import { createAiService } from './modules/ai/service.ts'
 import { createInventoryRepo } from './modules/inventory/repo.ts'
 import { inventoryRoutes } from './modules/inventory/routes.ts'
 import { createInventoryService, createOrderStock, type InventoryUnit } from './modules/inventory/service.ts'
@@ -41,6 +43,8 @@ export type AppDeps = {
   auth: Auth
   version: string
   logRequests?: boolean
+  /** Modelo de IA (Anthropic o respuestas grabadas); null = sin IA, el ERP funciona sin propuestas. */
+  ai?: AiClient | null
 }
 
 type UsersService = ReturnType<typeof createUsersService>
@@ -80,7 +84,7 @@ function paymentsUnit(conn: DbConn, users: UsersService): PaymentsUnit {
 }
 
 /** Construye la app a partir de sus dependencias (BD y auth), para poder testearla. */
-export function createApp({ db, auth, version, logRequests }: AppDeps) {
+export function createApp({ db, auth, version, logRequests, ai = null }: AppDeps) {
   const users = createUsersService({ auth, repo: createUsersRepo(db) })
   const workshops = createWorkshopsService({ repo: createWorkshopsRepo(db) })
   // `vehicles` y `orders` se crean después (dependen de clientes, que usa las
@@ -107,6 +111,7 @@ export function createApp({ db, auth, version, logRequests }: AppDeps) {
       },
       paidFor: (actor, receiptId) => suppliers.paidFor(actor, receiptId),
     },
+    ai: createAiService({ client: ai }),
     inTransaction: (fn) => db.transaction((tx) => fn(inventoryUnit(tx, users))),
   })
   const suppliers = createSuppliersService({

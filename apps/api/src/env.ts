@@ -21,6 +21,11 @@ const envSchema = z
     ADMIN_EMAIL: z.email().optional(),
     ADMIN_PASSWORD: z.string().min(8).optional(),
     ADMIN_NAME: z.string().default('Administrador'),
+    /** IA para leer facturas y proponer refacciones. Sin clave, el ERP funciona sin propuestas. */
+    ANTHROPIC_API_KEY: z.string().optional(),
+    AI_MODEL: z.string().optional(),
+    /** Solo desarrollo: carpeta con respuestas grabadas de la IA, para probar sin clave. */
+    AI_REPLAY_DIR: z.string().optional(),
   })
   .refine((e) => !e.ADMIN_EMAIL === !e.ADMIN_PASSWORD, {
     message: 'ADMIN_EMAIL y ADMIN_PASSWORD van juntos',

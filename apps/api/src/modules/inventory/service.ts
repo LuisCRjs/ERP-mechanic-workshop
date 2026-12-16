@@ -2,9 +2,11 @@ import { createApplications } from './applications.ts'
 import { createCatalogs } from './catalogs.ts'
 import { createInventoryContext } from './context.ts'
 import { createParts } from './parts.ts'
+import { createPurchaseAi } from './purchase-ai.ts'
 import { createReceipts } from './receipts.ts'
 import type { PartUsage } from '@erp/shared'
 import type { SessionUser } from '../../middleware/auth.ts'
+import type { AiService } from '../ai/service.ts'
 import type { AuditService } from '../audit/service.ts'
 import type { UsersService } from '../users/service.ts'
 import type { InventoryRepo } from './repo.ts'
@@ -57,6 +59,8 @@ export type InventoryDeps = InventoryUnit & {
   vehicles: VehicleCatalog
   orders: OrderLookup
   suppliers: SupplierLookup
+  /** Lectura de facturas y propuestas (módulo `ai`). */
+  ai: Pick<AiService, 'readInvoicePdf' | 'proposeLines'>
   inTransaction: <T>(fn: (unit: InventoryUnit) => Promise<T>) => Promise<T>
 }
 
@@ -72,6 +76,7 @@ export function createInventoryService(deps: InventoryDeps) {
     ...createParts(ctx),
     ...createApplications(ctx),
     ...createReceipts(ctx),
+    ...createPurchaseAi(ctx),
   }
 }
 

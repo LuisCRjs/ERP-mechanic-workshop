@@ -3,6 +3,8 @@ import {
   brandInputSchema,
   cancelReceiptSchema,
   cfdiMatchInputSchema,
+  MAX_INVOICE_PDF_BYTES,
+  proposePartsInputSchema,
   categoryInputSchema,
   createPartSchema,
   byNumberQuerySchema,
@@ -22,6 +24,7 @@ import {
 } from '@erp/shared'
 import { Hono } from 'hono'
 import { z } from 'zod'
+import { BusinessError } from '../../lib/errors.ts'
 import { validate } from '../../lib/validate.ts'
 import { type AuthedEnv, requireRole, requireSession } from '../../middleware/auth.ts'
 import type { InventoryService } from './service.ts'
@@ -142,6 +145,15 @@ export function inventoryRoutes(service: InventoryService) {
     )
     .post('/cfdi-match', validate('json', cfdiMatchInputSchema), async (c) =>
       c.json(await service.cfdiMatch(c.var.user, c.req.valid('json'))),
+    )
+    .post('/read-pdf', async (c) => {
+      const file = (await c.req.parseBody())['file']
+      if (!(file instanceof File) || file.type !== 'application/pdf') throw new BusinessError(400, 'Sube el PDF de la factura')
+      if (file.size > MAX_INVOICE_PDF_BYTES) throw new BusinessError(400, 'El PDF pesa más de 5 MB')
+      return c.json(await service.readInvoicePdf(c.var.user, new Uint8Array(await file.arrayBuffer())))
+    })
+    .post('/propose', validate('json', proposePartsInputSchema), async (c) =>
+      c.json(await service.proposeParts(c.var.user, c.req.valid('json'))),
     )
     .get('/:id', validate('param', idParam), async (c) => c.json(await service.getReceipt(c.var.user, c.req.valid('param').id)))
     .post('/', validate('json', receiptInputSchema), async (c) =>

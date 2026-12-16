@@ -7,3 +7,12 @@ dist/
 .DS_Store
 coverage/
 *.tsbuildinfo
+
+# Datos reales del taller (facturas de proveedores, exportaciones de otros sistemas):
+# tienen RFCs, costos y clientes, nunca van al repositorio.
+examples_xml/
+/*.csv
+/*.xls
+/*.xlsx
+# Salidas de scripts locales (limpiezas, pruebas de IA)
+scripts/**/out/
