@@ -35,9 +35,9 @@ import { showServerErrors } from '@/features/orders/server-errors'
 import { SupplierDialog } from '@/features/suppliers/supplier-dialog'
 import { SupplierPicker } from '@/features/suppliers/supplier-picker'
 import { workshopQueryOptions } from '@/features/workshop/api'
-import type { CfdiInvoice, CfdiLine } from './cfdi'
-import { CfdiButton, PendingConcepts } from './cfdi-import'
-import { useSaveReceipt } from './api'
+import type { CfdiInvoice } from './cfdi'
+import { CfdiButton, type PendingConcept, PendingConcepts, type ProposalsState } from './cfdi-import'
+import { proposeParts, useSaveReceipt } from './api'
 import { PartPicker } from './part-picker'
 
 /** Datos de la refacción para mostrar en el renglón (no se mandan a la API). */
@@ -85,7 +85,9 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
   } = form
   const { fields, append, remove, replace } = useFieldArray({ control, name: 'lines' })
   // Del XML: conceptos que falta ligar a una refacción, y el proveedor por dar de alta.
-  const [pending, setPending] = useState<CfdiLine[]>([])
+  const [pending, setPending] = useState<PendingConcept[]>([])
+  const [proposals, setProposals] = useState<ProposalsState>('unavailable')
+  const [fromPdf, setFromPdf] = useState(false)
   const [newSupplier, setNewSupplier] = useState<Partial<SupplierFormValues> | null>(null)
   const { data: workshop } = useQuery(workshopQueryOptions)
   const cfdiUuid = watch('cfdiUuid')
@@ -128,7 +130,10 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
     })
     setInfo((m) => ({ ...m, ...Object.fromEntries(known.map(({ part }) => [part.id, infoOf(part)])) }))
     replace(known.map(({ l, part }) => ({ partId: part.id, quantity: l.quantity, unitCost: l.unitCost, supplierCode: l.code })))
-    setPending(invoice.lines.filter((_, i) => !match.lines[i]?.part))
+    const unknown = invoice.lines.filter((_, i) => !match.lines[i]?.part)
+    setPending(unknown.map((line) => ({ line, proposal: null })))
+    setFromPdf(invoice.source === 'pdf')
+    void loadProposals(invoice, unknown)
     if (match.supplier) {
       if (!match.supplier.active) toast.warning(`${match.supplier.name} está inactivo: actívalo o elige otro proveedor`)
       pickSupplier(match.supplier)
@@ -137,11 +142,36 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
       form.setValue('supplierId', '')
       setNewSupplier({ name: invoice.issuer.name ?? invoice.issuer.rfc, legalName: invoice.issuer.name ?? '', rfc: invoice.issuer.rfc })
     }
-    toast.success(`XML leído: ${known.length} de ${invoice.lines.length} conceptos reconocidos`)
+    toast.success(
+      `${invoice.source === 'pdf' ? 'PDF leído por la IA' : 'XML leído'}: ${known.length} de ${invoice.lines.length} conceptos reconocidos`,
+    )
+  }
+
+  /** Pide a la IA qué es cada concepto que no se reconoció; sin IA, se ligan a mano como siempre. */
+  async function loadProposals(invoice: CfdiInvoice, unknown: CfdiInvoice['lines']) {
+    if (unknown.length === 0) return
+    setProposals('loading')
+    try {
+      const result = await proposeParts({
+        issuer: invoice.issuer,
+        lines: unknown.map((l) => ({
+          code: l.code,
+          description: l.description,
+          unit: l.unit,
+          satUnitKey: l.satUnitKey,
+          satProductKey: l.satProductKey,
+        })),
+      })
+      // Solo si siguen siendo los mismos conceptos (pudo cargarse otra factura mientras).
+      setPending((ps) => (ps.length === unknown.length && ps.every((p, i) => p.line === unknown[i]) ? ps.map((p, i) => ({ ...p, proposal: result[i] ?? null })) : ps))
+      setProposals('ready')
+    } catch {
+      setProposals('unavailable')
+    }
   }
 
   function linkPending(index: number, part: PartSummary | Part) {
-    const l = pending[index]!
+    const { line: l } = pending[index]!
     setInfo((m) => ({ ...m, [part.id]: infoOf(part) }))
     append({ partId: part.id, quantity: l.quantity, unitCost: l.unitCost, supplierCode: l.code })
     setPending((ps) => ps.filter((_, i) => i !== index))
@@ -163,7 +193,7 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
 
   const onSubmit = form.handleSubmit(async (data) => {
     if (pending.length) {
-      toast.error('Liga o descarta los conceptos del XML que faltan')
+      toast.error('Liga o descarta los conceptos de la factura que faltan')
       return
     }
     const payload = withVat ? { ...data, lines: data.lines.map((l) => ({ ...l, unitCost: removeVat(l.unitCost, IVA_RATE_PERCENT) })) } : data
@@ -246,7 +276,18 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
         </div>
       </section>
 
-      <PendingConcepts lines={pending} onLink={linkPending} onSkip={(i) => setPending((ps) => ps.filter((_, j) => j !== i))} />
+      {fromPdf ? (
+        <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+          La IA leyó esta factura del PDF: revisa cantidades, costos y el total antes de guardar. Con el XML los datos salen exactos.
+        </p>
+      ) : null}
+
+      <PendingConcepts
+        items={pending}
+        proposals={proposals}
+        onLink={linkPending}
+        onSkip={(i) => setPending((ps) => ps.filter((_, j) => j !== i))}
+      />
 
       <section className="grid gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -24,6 +24,9 @@ import {
   type SearchReceiptsInput,
   stockMovementListSchema,
   vehiclePartSchema,
+  partProposalsSchema,
+  type ProposePartsInput,
+  purchaseDocumentSchema,
 } from '@erp/shared'
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
@@ -206,4 +209,16 @@ export const useImport = (kind: 'applications' | 'equivalences') =>
 /** Reconoce proveedor y refacciones del XML de una factura. */
 export async function matchCfdi(data: CfdiMatchInput) {
   return cfdiMatchSchema.parse((await api.post('/inventory/receipts/cfdi-match', data)).data)
+}
+
+/** Lee el PDF de una factura con IA (misma forma que el XML). */
+export async function readInvoicePdf(file: File) {
+  const form = new FormData()
+  form.set('file', file)
+  return purchaseDocumentSchema.parse((await api.post('/inventory/receipts/read-pdf', form)).data)
+}
+
+/** Propuesta de la IA para los conceptos que no se reconocieron. */
+export async function proposeParts(data: ProposePartsInput) {
+  return partProposalsSchema.parse((await api.post('/inventory/receipts/propose', data)).data).proposals
 }

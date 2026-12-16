@@ -1,30 +1,58 @@
-import { type CfdiMatch, formatCost, formatQuantity, type Part, type PartSummary } from '@erp/shared'
-import { FileUp, Plus } from 'lucide-react'
+import {
+  type CfdiMatch,
+  type CreatePartFormValues,
+  formatCost,
+  formatQuantity,
+  type Part,
+  PART_UNIT_LABELS,
+  type PartProposal,
+  type PartSummary,
+} from '@erp/shared'
+import { useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle, FileUp, Plus, Receipt, Sparkles } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { resolveVehicleModel } from '@/features/vehicles/api'
 import { readApiError } from '@/lib/api'
-import { matchCfdi } from './api'
+import { brandsQueryOptions, categoriesQueryOptions, matchCfdi, readInvoicePdf, useAddApplication, useSaveBrand, useSaveCategory } from './api'
 import { type CfdiInvoice, type CfdiLine, parseCfdi } from './cfdi'
 import { PartForm } from './part-form'
 import { PartPicker } from './part-picker'
 
-/** Botón para elegir el XML de la factura: lo lee y le pide al servidor reconocer proveedor y refacciones. */
+const NOT_A_PURCHASE: Partial<Record<CfdiInvoice['type'], string>> = {
+  E: 'es una nota de crédito (devolución o descuento). Pronto se podrá registrar en Por pagar',
+  P: 'es un complemento de pago, no una compra',
+  T: 'es un traslado, no una compra',
+  N: 'es un recibo de nómina, no una compra',
+}
+
+/**
+ * Botón para cargar la factura: el XML se lee aquí mismo; el PDF lo lee la IA
+ * en el servidor. Después el servidor reconoce proveedor y refacciones.
+ */
 export function CfdiButton({ onLoaded }: { onLoaded: (invoice: CfdiInvoice, match: CfdiMatch) => void }) {
   const input = useRef<HTMLInputElement>(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
 
   async function load(file: File) {
-    setBusy(true)
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
+    setBusy(isPdf ? 'La IA está leyendo el PDF…' : 'Leyendo…')
     try {
-      const invoice = parseCfdi(await file.text())
+      const invoice = isPdf ? await readInvoicePdf(file) : parseCfdi(await file.text())
+      const why = NOT_A_PURCHASE[invoice.type]
+      if (why) {
+        toast.warning(`Este documento de ${invoice.issuer.name ?? invoice.issuer.rfc} ${why}.`)
+        return
+      }
       const match = await matchCfdi({ issuerRfc: invoice.issuer.rfc, uuid: invoice.uuid, codes: invoice.lines.map((l) => l.code) })
       onLoaded(invoice, match)
     } catch (err) {
       toast.error(err instanceof Error && !('isAxiosError' in err) ? err.message : readApiError(err).message)
     } finally {
-      setBusy(false)
+      setBusy(null)
       if (input.current) input.current.value = ''
     }
   }
@@ -34,47 +62,135 @@ export function CfdiButton({ onLoaded }: { onLoaded: (invoice: CfdiInvoice, matc
       <input
         ref={input}
         type="file"
-        accept=".xml,text/xml,application/xml"
+        accept=".xml,.pdf,text/xml,application/xml,application/pdf"
         className="hidden"
-        aria-label="XML de la factura"
+        aria-label="Factura en XML o PDF"
         onChange={(e) => {
           const file = e.target.files?.[0]
           if (file) void load(file)
         }}
       />
-      <Button type="button" variant="outline" disabled={busy} onClick={() => input.current?.click()}>
-        <FileUp aria-hidden /> {busy ? 'Leyendo…' : 'Cargar XML de la factura'}
+      <Button type="button" variant="outline" disabled={busy !== null} onClick={() => input.current?.click()}>
+        <FileUp aria-hidden /> {busy ?? 'Cargar factura (XML o PDF)'}
       </Button>
     </>
   )
 }
 
+export type PendingConcept = { line: CfdiLine; proposal: PartProposal | null }
+
+/** Estado de las propuestas de la IA para los conceptos pendientes. */
+export type ProposalsState = 'loading' | 'ready' | 'unavailable'
+
+const applicationText = (a: PartProposal['applications'][number]) =>
+  [a.make, a.model, a.engine, a.yearFrom || a.yearTo ? `${a.yearFrom ?? ''}–${a.yearTo ?? ''}` : null].filter(Boolean).join(' ')
+
 /**
- * Conceptos del XML que no se reconocieron: se ligan a una refacción del
- * catálogo (o se da de alta). Al guardar la entrada, la clave del proveedor
- * queda recordada para la próxima factura.
+ * Conceptos de la factura que no se reconocieron. La IA propone qué es cada
+ * uno (refacción nueva, una que ya existe o un gasto) y el usuario confirma.
+ * Al guardar la entrada, la clave del proveedor queda recordada para la próxima factura.
  */
 export function PendingConcepts({
-  lines,
+  items,
+  proposals,
   onLink,
   onSkip,
 }: {
-  lines: CfdiLine[]
+  items: PendingConcept[]
+  proposals: ProposalsState
   onLink: (index: number, part: PartSummary | Part) => void
   onSkip: (index: number) => void
 }) {
-  const [creating, setCreating] = useState<number | null>(null)
-  if (lines.length === 0) return null
+  const [creating, setCreating] = useState<{ index: number; defaults: Partial<CreatePartFormValues> } | null>(null)
+  const [preparing, setPreparing] = useState<number | null>(null)
+  const queryClient = useQueryClient()
+  const saveBrand = useSaveBrand()
+  const saveCategory = useSaveCategory()
+  const addApplication = useAddApplication()
+  if (items.length === 0) return null
+
+  /** Busca por nombre en el catálogo o lo da de alta (otra persona pudo darlo de alta mientras). */
+  async function ensure(kind: 'brand' | 'category', name: string | null, id: string | null) {
+    if (!name || id) return id
+    const rows: { id: string; name: string }[] =
+      kind === 'brand' ? await queryClient.fetchQuery(brandsQueryOptions) : await queryClient.fetchQuery(categoriesQueryOptions)
+    const existing = rows.find((x) => x.name.toLowerCase() === name.toLowerCase())
+    if (existing) return existing.id
+    const created =
+      kind === 'brand'
+        ? await saveBrand.mutateAsync({ data: { name, priority: 0 } })
+        : await saveCategory.mutateAsync({ data: { name, satProductKey: null } })
+    return created.id
+  }
+
+  async function createFromProposal(index: number) {
+    const { line, proposal } = items[index]!
+    const blank: Partial<CreatePartFormValues> = { name: line.description, lastCost: line.unitCost }
+    if (!proposal) {
+      setCreating({ index, defaults: blank })
+      return
+    }
+    setPreparing(index)
+    try {
+      const [brandId, categoryId] = await Promise.all([
+        ensure('brand', proposal.brandName, proposal.brandId),
+        ensure('category', proposal.categoryName, proposal.categoryId),
+      ])
+      // Las listas del formulario ya deben traer la marca y la categoría recién dadas de alta.
+      await Promise.all([
+        queryClient.fetchQuery({ ...brandsQueryOptions, staleTime: 0 }),
+        queryClient.fetchQuery({ ...categoriesQueryOptions, staleTime: 0 }),
+      ])
+      setCreating({
+        index,
+        defaults: {
+          ...blank,
+          name: proposal.name,
+          brandId,
+          categoryId,
+          partNumber: proposal.partNumber ?? '',
+          unit: proposal.unit,
+          satProductKey: line.satProductKey ?? '',
+          satUnitKey: line.satUnitKey ?? '',
+        },
+      })
+    } catch (err) {
+      toast.error(readApiError(err).message)
+    } finally {
+      setPreparing(null)
+    }
+  }
+
+  /** Después del alta: liga los vehículos que propuso la IA (los modelos nuevos se dan de alta). */
+  async function addApplications(part: Part, proposal: PartProposal | null) {
+    let failed = 0
+    for (const a of proposal?.applications ?? []) {
+      try {
+        const model = await resolveVehicleModel(a.make, a.model)
+        await addApplication.mutateAsync({
+          partId: part.id,
+          data: { modelId: model.id, yearFrom: a.yearFrom, yearTo: a.yearTo, note: a.engine ? `Motor ${a.engine}` : null },
+        })
+      } catch {
+        failed++
+      }
+    }
+    if (failed) toast.warning(`No se pudieron ligar ${failed} vehículo(s); agrégalos en la refacción`)
+  }
+
   return (
     <section className="grid gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4" aria-label="Conceptos por ligar">
       <div>
-        <h2 className="font-medium">Conceptos por ligar ({lines.length})</h2>
+        <h2 className="font-medium">Conceptos por ligar ({items.length})</h2>
         <p className="text-sm text-muted-foreground">
-          No se reconocieron en el catálogo. Elige la refacción de cada uno o dala de alta; la próxima factura de este proveedor ya los reconocerá.
+          No se reconocieron en el catálogo. {proposals === 'ready' ? 'La IA propone qué es cada uno: revisa y confirma.' : null}
+          {proposals === 'loading' ? 'La IA está revisando qué es cada uno…' : null}
+          {proposals === 'unavailable' ? 'Elige la refacción de cada uno o dala de alta.' : null} La próxima factura de este
+          proveedor ya los reconocerá.
         </p>
       </div>
-      {lines.map((l, i) => (
-        <div key={`${i}-${l.code}-${l.description}`} className="grid gap-2 rounded-md border bg-background p-3 text-sm">
+      {items.map(({ line: l, proposal: p }, i) => (
+        <div key={`${i}-${l.code}-${l.description}`} className="grid gap-3 rounded-md border bg-background p-3 text-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <span>
               <span className="font-medium">{l.description}</span>
@@ -84,38 +200,76 @@ export function PendingConcepts({
               {formatQuantity(l.quantity)} × {formatCost(l.unitCost)}
             </span>
           </div>
-          <PartPicker
-            id={`pending-${i}`}
-            onPick={(p) => onLink(i, p)}
-            footer={() => (
-              <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted" onClick={() => setCreating(i)}>
-                <Plus className="size-4" aria-hidden /> Nueva refacción “{l.description}”
-              </button>
-            )}
-          />
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setCreating(i)}>
-              <Plus aria-hidden /> Nueva refacción
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => onSkip(i)}>
-              No va a inventario
-            </Button>
-          </div>
+
+          {p ? <ProposalCard proposal={p} /> : null}
+
+          {p?.kind === 'expense' ? (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" onClick={() => onSkip(i)}>
+                No va a inventario
+              </Button>
+              <Button type="button" variant="outline" size="sm" disabled={preparing === i} onClick={() => void createFromProposal(i)}>
+                <Plus aria-hidden /> Sí es refacción: dar de alta
+              </Button>
+            </div>
+          ) : (
+            <>
+              {p?.existingPart ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-brand-soft px-3 py-2">
+                  <span>
+                    Parece ser <span className="font-mono text-xs">{p.existingPart.code}</span> {p.existingPart.name}{' '}
+                    <span className="text-muted-foreground">{[p.existingPart.brand?.name, p.existingPart.partNumber].filter(Boolean).join(' ')}</span>
+                  </span>
+                  <Button type="button" size="sm" onClick={() => onLink(i, p.existingPart!)}>
+                    Es esta
+                  </Button>
+                </div>
+              ) : null}
+              <PartPicker
+                id={`pending-${i}`}
+                onPick={(part) => onLink(i, part)}
+                footer={() => (
+                  <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted" onClick={() => void createFromProposal(i)}>
+                    <Plus className="size-4" aria-hidden /> Nueva refacción “{p?.name ?? l.description}”
+                  </button>
+                )}
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant={p && !p.existingPart ? 'default' : 'outline'}
+                  size="sm"
+                  disabled={preparing === i}
+                  onClick={() => void createFromProposal(i)}
+                >
+                  {p ? <Sparkles aria-hidden /> : <Plus aria-hidden />} {preparing === i ? 'Preparando…' : p ? 'Dar de alta así' : 'Nueva refacción'}
+                </Button>
+                <Button type="button" variant="ghost" size="sm" onClick={() => onSkip(i)}>
+                  No va a inventario
+                </Button>
+              </div>
+            </>
+          )}
         </div>
       ))}
       <Dialog open={creating !== null} onOpenChange={(o) => !o && setCreating(null)}>
         <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>Nueva refacción</DialogTitle>
-            <DialogDescription>Alta rápida desde la factura; los demás datos se completan después en Refacciones.</DialogDescription>
+            <DialogDescription>
+              {items[creating?.index ?? -1]?.proposal
+                ? 'Datos propuestos por la IA a partir de la factura: revísalos antes de guardar.'
+                : 'Alta rápida desde la factura; los demás datos se completan después en Refacciones.'}
+            </DialogDescription>
           </DialogHeader>
           {creating !== null ? (
             <PartForm
-              compact
-              defaultName={lines[creating]?.description}
-              onSaved={(p) => {
-                onLink(creating, p)
+              compact={!items[creating.index]?.proposal}
+              defaults={creating.defaults}
+              onSaved={(part) => {
+                const { index } = creating
                 setCreating(null)
+                void addApplications(part, items[index]?.proposal ?? null).finally(() => onLink(index, part))
               }}
               onCancel={() => setCreating(null)}
             />
@@ -123,5 +277,48 @@ export function PendingConcepts({
         </DialogContent>
       </Dialog>
     </section>
+  )
+}
+
+/** Lo que propone la IA para un concepto, en una línea fácil de revisar. */
+function ProposalCard({ proposal: p }: { proposal: PartProposal }) {
+  return (
+    <div className="grid gap-1.5 rounded-md border border-dashed px-3 py-2" aria-label="Propuesta de la IA">
+      <div className="flex flex-wrap items-center gap-2">
+        {p.kind === 'expense' ? (
+          <Badge variant="secondary">
+            <Receipt aria-hidden /> Gasto: no entra al almacén
+          </Badge>
+        ) : (
+          <Badge variant="outline">
+            <Sparkles aria-hidden /> Propuesta
+          </Badge>
+        )}
+        {p.confidence === 'low' ? <Badge variant="outline">Con duda</Badge> : null}
+        <span className="font-medium">{p.name}</span>
+        {p.kind === 'part' ? (
+          <span className="text-muted-foreground">
+            {[
+              p.brandName ? `${p.brandName}${p.brandId ? '' : ' (marca nueva)'}` : null,
+              p.partNumber,
+              p.categoryName ? `${p.categoryName}${p.categoryId ? '' : ' (categoría nueva)'}` : null,
+              PART_UNIT_LABELS[p.unit],
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        ) : null}
+      </div>
+      {p.applications.length ? (
+        <p className="text-muted-foreground">
+          Le queda a: <span className="text-foreground">{p.applications.map(applicationText).join(', ')}</span>
+        </p>
+      ) : null}
+      {p.warnings.map((w) => (
+        <p key={w} className="flex items-start gap-1.5">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden /> {w}
+        </p>
+      ))}
+    </div>
   )
 }

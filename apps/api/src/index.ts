@@ -3,6 +3,8 @@ import { DEFAULT_WORKSHOP_ID } from '@erp/shared'
 import { serve } from '@hono/node-server'
 import { createApp } from './app.ts'
 import { loadEnv } from './env.ts'
+import { createAnthropicClient } from './modules/ai/anthropic.ts'
+import { createReplayClient } from './modules/ai/replay.ts'
 import { createAuth } from './modules/users/auth.ts'
 
 const env = loadEnv()
@@ -15,7 +17,14 @@ const auth = createAuth({
   production: env.NODE_ENV === 'production',
 })
 
-const { app, users } = createApp({ db, auth, version: env.APP_VERSION, logRequests: env.NODE_ENV !== 'test' })
+const ai = env.ANTHROPIC_API_KEY
+  ? createAnthropicClient({ apiKey: env.ANTHROPIC_API_KEY, model: env.AI_MODEL })
+  : env.AI_REPLAY_DIR
+    ? createReplayClient(env.AI_REPLAY_DIR)
+    : null
+console.log(ai ? `IA: ${env.ANTHROPIC_API_KEY ? 'Anthropic' : `respuestas grabadas (${env.AI_REPLAY_DIR})`}` : 'IA: sin configurar')
+
+const { app, users } = createApp({ db, auth, version: env.APP_VERSION, logRequests: env.NODE_ENV !== 'test', ai })
 
 if (env.ADMIN_EMAIL && env.ADMIN_PASSWORD) {
   const created = await users.ensureInitialAdmin(DEFAULT_WORKSHOP_ID, {

@@ -1,16 +1,17 @@
 import { createDb } from '@erp/db'
 import { DEFAULT_WORKSHOP_ID } from '@erp/shared'
 import { createApp } from '../src/app.ts'
+import type { AiClient } from '../src/modules/ai/client.ts'
 import { createAuth } from '../src/modules/users/auth.ts'
 
 export const ORIGIN = 'http://localhost:5173'
 export const ADMIN = { email: 'admin@prueba.com', password: 'admin-secreto-1', name: 'Admin Prueba' }
 
 /** App completa contra la base de pruebas, con el admin inicial creado. */
-export async function createTestEnv() {
+export async function createTestEnv({ ai = null }: { ai?: AiClient | null } = {}) {
   const { db, client } = createDb(process.env.DATABASE_URL_TEST!, { max: 3 })
   const auth = createAuth({ db, secret: 'x'.repeat(32), baseURL: ORIGIN })
-  const { app, users, inventory } = createApp({ db, auth, version: 'test' })
+  const { app, users, inventory } = createApp({ db, auth, version: 'test', ai })
   await users.ensureInitialAdmin(DEFAULT_WORKSHOP_ID, ADMIN)
 
   async function request(path: string, init: { method?: string; body?: unknown; cookie?: string } = {}) {

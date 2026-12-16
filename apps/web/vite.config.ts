@@ -17,7 +17,7 @@ export default defineConfig({
   server: {
     port: 5173,
     // En desarrollo, /api va a Hono. En producción lo hace Caddy.
-    proxy: { '/api': 'http://localhost:3000' },
+    proxy: { '/api': process.env.API_URL ?? 'http://localhost:3000' },
   },
   test: {
     environment: 'jsdom',
