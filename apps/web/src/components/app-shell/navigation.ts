@@ -10,6 +10,7 @@ import {
   Package,
   PackagePlus,
   ReceiptText,
+  Undo2,
   Tags,
   Truck,
   UserCog,
@@ -68,6 +69,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/suppliers', label: 'Proveedores', icon: Truck, roles: SUPPLIER_ROLES },
       { to: '/expenses', label: 'Gastos', icon: Banknote, roles: EXPENSE_ROLES },
       { to: '/payables', label: 'Por pagar', icon: Wallet, roles: PAYMENT_ROLES },
+      { to: '/credit-notes', label: 'Notas de crédito', icon: Undo2, roles: PAYMENT_ROLES },
     ],
   },
   {

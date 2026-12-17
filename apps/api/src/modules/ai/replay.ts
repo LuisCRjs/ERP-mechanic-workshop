@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { z } from 'zod'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -6,6 +7,7 @@ import {
   AiUnavailableError,
   invoiceReadingSchema,
   lineProposalSchema,
+  type MatchReturnsRequest,
   type ProposeLinesRequest,
 } from './client.ts'
 
@@ -14,6 +16,8 @@ import {
  * clave (AI_REPLAY_DIR). Estructura de la carpeta:
  *   pdf/<sha256 del PDF>.json         lectura de la factura (InvoiceReading)
  *   lines/<lineReplayKey>.json        propuesta para un concepto (sin `index`)
+ *   returns/<lineReplayKey>.json      nota de crédito: { kind, candidateCode, warnings, confidence }
+ *                                     (la pieza va por su código, no por posición)
  */
 
 const sha256 = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex')
@@ -47,5 +51,22 @@ export function createReplayClient(dir: string): AiClient {
         })),
       )
     },
+
+    async matchReturns({ lines, candidates }: MatchReturnsRequest) {
+      return Promise.all(
+        lines.map(async (line, index) => {
+          const r = recordedReturn.parse(await load(join('returns', `${lineReplayKey(line)}.json`)))
+          const candidate = r.candidateCode ? candidates.findIndex((c) => c.code === r.candidateCode) : -1
+          return { index, kind: r.kind, candidate: candidate >= 0 ? candidate : null, warnings: r.warnings, confidence: r.confidence }
+        }),
+      )
+    },
   }
 }
+
+const recordedReturn = z.object({
+  kind: z.enum(['return', 'discount']),
+  candidateCode: z.string().nullable(),
+  warnings: z.string().array().default([]),
+  confidence: z.enum(['high', 'low']).default('high'),
+})

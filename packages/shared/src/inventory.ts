@@ -66,7 +66,16 @@ export const STOCK_RECEIPT_STATUS_LABELS: Record<StockReceiptStatus, string> = {
  * Tipos de movimiento del libro de inventario. `order_out` sale al terminar la
  * orden; `order_return` regresa la pieza si la orden vuelve a en proceso o se cancela.
  */
-export const STOCK_MOVEMENT_TYPES = ['initial', 'receipt', 'receipt_cancel', 'adjustment', 'order_out', 'order_return'] as const
+export const STOCK_MOVEMENT_TYPES = [
+  'initial',
+  'receipt',
+  'receipt_cancel',
+  'adjustment',
+  'order_out',
+  'order_return',
+  'supplier_return',
+  'supplier_return_cancel',
+] as const
 export const stockMovementTypeSchema = z.enum(STOCK_MOVEMENT_TYPES)
 export type StockMovementType = z.infer<typeof stockMovementTypeSchema>
 export const STOCK_MOVEMENT_TYPE_LABELS: Record<StockMovementType, string> = {
@@ -76,6 +85,8 @@ export const STOCK_MOVEMENT_TYPE_LABELS: Record<StockMovementType, string> = {
   adjustment: 'Ajuste',
   order_out: 'Salida por orden',
   order_return: 'Devolución de orden',
+  supplier_return: 'Devolución a proveedor',
+  supplier_return_cancel: 'Cancelación de devolución a proveedor',
 }
 
 export const ADJUSTMENT_REASONS = ['count_difference', 'damaged', 'lost', 'internal_use', 'capture_error', 'other'] as const

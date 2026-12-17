@@ -18,13 +18,17 @@ import { BusinessError, notFound, uniqueViolation } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
 import type { AuditService } from '../audit/service.ts'
 import type { UsersService } from '../users/service.ts'
+import { createCreditNotes, type PurchasesLookup, type ReturnStock } from './credit-notes.ts'
 import type { SuppliersRepo } from './repo.ts'
 
 /** Tipo de entidad con que los proveedores se registran en la bitácora. */
 export const SUPPLIER_AUDIT_ENTITY = 'supplier'
 
-/** Servicios ligados a una misma conexión: el pago y su bitácora se guardan juntos. */
-export type SuppliersUnit = { repo: SuppliersRepo; audit: AuditService }
+/**
+ * Servicios ligados a una misma conexión: el pago (o la nota de crédito), su
+ * bitácora y la devolución de piezas al almacén se guardan juntos.
+ */
+export type SuppliersUnit = { repo: SuppliersRepo; audit: AuditService; returns: ReturnStock }
 
 /**
  * Factura por pagar: una entrada (módulo `inventory`) o un gasto (módulo
@@ -48,11 +52,16 @@ export type PayablesLookup = {
   creditDocuments: (actor: SessionUser, opts: { supplierId?: string; refs?: DocumentRef[] }) => Promise<CreditDocument[]>
 }
 
-const refKey = (kind: PayableKind, id: string) => `${kind}:${id}`
+export const refKey = (kind: PayableKind, id: string) => `${kind}:${id}`
+
+/** Por proveedor, en centésimas: lo que se debe, lo vencido y el saldo a favor. */
+type Balance = { balance: number; overdue: number; credit: number }
 
 type Deps = SuppliersUnit & {
   users: Pick<UsersService, 'getNames'>
   documents: PayablesLookup
+  /** Entradas, gastos y almacén, para las notas de crédito. */
+  purchases: PurchasesLookup
   inTransaction: <T>(fn: (unit: SuppliersUnit) => Promise<T>) => Promise<T>
   /** Fecha de hoy (AAAA-MM-DD) en la zona del taller; se inyecta para probar vencimientos. */
   today?: () => string
@@ -68,31 +77,39 @@ function translateDuplicate(err: unknown): never {
   throw err
 }
 
-export function createSuppliersService({ repo, audit, users, documents, inTransaction, today = mexicoToday }: Deps) {
-  /** Lo abonado en pagos vigentes a cada documento, por `kind:id`. */
-  async function paidBy(workshopId: string, refs: DocumentRef[], conn: SuppliersRepo = repo) {
-    const [receipts, expenses] = await Promise.all([
-      conn.paidByDocument(workshopId, 'receipt', refs.filter((r) => r.kind === 'receipt').map((r) => r.id)),
-      conn.paidByDocument(workshopId, 'expense', refs.filter((r) => r.kind === 'expense').map((r) => r.id)),
+export function createSuppliersService({ repo, audit, returns, users, documents, purchases, inTransaction, today = mexicoToday }: Deps) {
+  /** Lo abonado a cada documento por `kind:id`: en pagos vigentes y en notas de crédito vigentes, en centésimas. */
+  async function settledBy(workshopId: string, refs: DocumentRef[], conn: SuppliersRepo = repo) {
+    const ids = (kind: PayableKind) => refs.filter((r) => r.kind === kind).map((r) => r.id)
+    const [paidReceipts, paidExpenses, creditedReceipts, creditedExpenses] = await Promise.all([
+      conn.paidByDocument(workshopId, 'receipt', ids('receipt')),
+      conn.paidByDocument(workshopId, 'expense', ids('expense')),
+      conn.creditedByDocument(workshopId, 'receipt', ids('receipt')),
+      conn.creditedByDocument(workshopId, 'expense', ids('expense')),
     ])
-    return new Map([
-      ...[...receipts].map(([id, v]) => [refKey('receipt', id), v] as const),
-      ...[...expenses].map(([id, v]) => [refKey('expense', id), v] as const),
-    ])
+    const byKey = (kind: PayableKind, map: Map<string, string>) => [...map].map(([id, v]) => [refKey(kind, id), toHundredths(v)] as const)
+    const paid = new Map([...byKey('receipt', paidReceipts), ...byKey('expense', paidExpenses)])
+    const credited = new Map([...byKey('receipt', creditedReceipts), ...byKey('expense', creditedExpenses)])
+    return {
+      paid: (key: string) => paid.get(key) ?? 0,
+      credited: (key: string) => credited.get(key) ?? 0,
+      /** Pagado + notas de crédito. */
+      settled: (key: string) => (paid.get(key) ?? 0) + (credited.get(key) ?? 0),
+    }
   }
 
-  /** Facturas con lo pagado y el saldo (todas o solo las que deben). */
+  /** Facturas con lo pagado, lo que restan las notas y el saldo (todas o solo las que deben). */
   async function payables(actor: SessionUser, { supplierId, open = true }: SearchPayablesInput = {}): Promise<Payable[]> {
     const docs = await documents.creditDocuments(actor, { supplierId })
-    const paid = await paidBy(actor.workshopId, docs.map((d) => ({ kind: d.kind, id: d.documentId })))
+    const settled = await settledBy(actor.workshopId, docs.map((d) => ({ kind: d.kind, id: d.documentId })))
     const names = new Map(
       (await repo.getMany(actor.workshopId, [...new Set(docs.map((d) => d.supplierId))])).map((s) => [s.id, s.name]),
     )
     const now = today()
     return docs
       .map((d) => {
-        const p = toHundredths(paid.get(refKey(d.kind, d.documentId)) ?? '0')
-        const balance = toHundredths(d.total) - p
+        const key = refKey(d.kind, d.documentId)
+        const balance = toHundredths(d.total) - settled.settled(key)
         return {
           kind: d.kind,
           documentId: d.documentId,
@@ -102,7 +119,8 @@ export function createSuppliersService({ repo, audit, users, documents, inTransa
           date: d.date,
           dueOn: d.dueOn,
           total: d.total,
-          paid: fromHundredths(p),
+          paid: fromHundredths(settled.paid(key)),
+          credited: fromHundredths(settled.credited(key)),
           balance: fromHundredths(balance),
           overdue: balance > 0 && d.dueOn < now,
         }
@@ -111,19 +129,23 @@ export function createSuppliersService({ repo, audit, users, documents, inTransa
       .filter((x) => !open || toHundredths(x.balance) > 0)
   }
 
-  /** Saldo y vencido por proveedor. */
-  async function balances(actor: SessionUser) {
-    const map = new Map<string, { balance: number; overdue: number }>()
-    for (const p of await payables(actor)) {
-      const b = map.get(p.supplier.id) ?? { balance: 0, overdue: 0 }
+  const creditNotes = createCreditNotes({ repo, users, documents, purchases, inTransaction, settledBy })
+
+  /** Saldo, vencido y saldo a favor (notas de crédito sin abonar) por proveedor. */
+  async function balances(actor: SessionUser, supplierId?: string) {
+    const map = new Map<string, Balance>()
+    const entry = (id: string) => map.get(id) ?? map.set(id, { balance: 0, overdue: 0, credit: 0 }).get(id)!
+    const [open, favor] = await Promise.all([payables(actor, { supplierId }), creditNotes.availableBySupplier(actor, supplierId)])
+    for (const p of open) {
+      const b = entry(p.supplier.id)
       b.balance += toHundredths(p.balance)
       if (p.overdue) b.overdue += toHundredths(p.balance)
-      map.set(p.supplier.id, b)
     }
+    for (const [id, credit] of favor) entry(id).credit += credit
     return map
   }
 
-  function toSupplier(r: SupplierRow, balance: { balance: number; overdue: number } | undefined, show: boolean): Supplier {
+  function toSupplier(r: SupplierRow, balance: Balance | undefined, show: boolean): Supplier {
     return {
       id: r.id,
       name: r.name,
@@ -138,6 +160,7 @@ export function createSuppliersService({ repo, audit, users, documents, inTransa
       isCounter: r.isCounter,
       balance: show ? fromHundredths(balance?.balance ?? 0) : null,
       overdue: show ? fromHundredths(balance?.overdue ?? 0) : null,
+      credit: show ? fromHundredths(balance?.credit ?? 0) : null,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
     }
@@ -151,7 +174,8 @@ export function createSuppliersService({ repo, audit, users, documents, inTransa
 
   async function get(actor: SessionUser, id: string) {
     const row = await getRow(actor, id)
-    return toSupplier(row, (await balances(actor)).get(id), canSeePrices(actor.role))
+    const show = canSeePrices(actor.role)
+    return toSupplier(row, show ? (await balances(actor, id)).get(id) : undefined, show)
   }
 
   /** "Mostrador" no se renombra ni se desactiva: es el proveedor de las compras sueltas. */
@@ -239,14 +263,16 @@ export function createSuppliersService({ repo, audit, users, documents, inTransa
       return repo.findByRfc(actor.workshopId, rfc)
     },
 
-    /** Lo abonado a una entrada o un gasto en pagos vigentes ("0.00" si nada). */
+    /** Lo abonado a una entrada o un gasto en pagos y notas de crédito vigentes ("0.00" si nada). */
     async paidFor(actor: SessionUser, kind: PayableKind, id: string) {
-      return (await repo.paidByDocument(actor.workshopId, kind, [id])).get(id) ?? '0.00'
+      return fromHundredths((await settledBy(actor.workshopId, [{ kind, id }])).settled(refKey(kind, id)))
     },
 
     // ── Cuentas por pagar ───────────────────────────────────────────────────
 
     payables,
+
+    ...creditNotes.api,
 
     async payments(actor: SessionUser, supplierId: string) {
       await getRow(actor, supplierId)
@@ -268,12 +294,12 @@ export function createSuppliersService({ repo, audit, users, documents, inTransa
         const keys = refs.map((r) => refKey(r.kind, r.id))
         if (new Set(keys).size !== keys.length) throw fieldError('allocations', 'Una factura aparece dos veces')
         const docs = new Map((await documents.creditDocuments(actor, { refs })).map((d) => [refKey(d.kind, d.documentId), d]))
-        const paid = await paidBy(actor.workshopId, refs, unit.repo)
+        const settled = await settledBy(actor.workshopId, refs, unit.repo)
         used.forEach(({ i, ...a }) => {
           const key = refKey(a.kind, a.documentId)
           const d = docs.get(key)
           if (!d || d.supplierId !== supplier.id) throw fieldError(`allocations.${i}.amount`, 'La factura no es de este proveedor o no es a crédito')
-          const balance = toHundredths(d.total) - toHundredths(paid.get(key) ?? '0')
+          const balance = toHundredths(d.total) - settled.settled(key)
           if (toHundredths(a.amount) > balance) {
             throw fieldError(`allocations.${i}.amount`, `Excede el saldo de la factura (${fromHundredths(balance)})`)
           }

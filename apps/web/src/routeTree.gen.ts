@@ -21,6 +21,9 @@ import { Route as AppServicesRouteImport } from './routes/_app/services'
 import { Route as AppUsersRouteImport } from './routes/_app/users'
 import { Route as AppVehiclesRouteImport } from './routes/_app/vehicles'
 import { Route as AppWorkshopRouteImport } from './routes/_app/workshop'
+import { Route as AppCreditNotesIndexRouteImport } from './routes/_app/credit-notes/index'
+import { Route as AppCreditNotesCreditNoteIdRouteImport } from './routes/_app/credit-notes/$creditNoteId'
+import { Route as AppCreditNotesNewRouteImport } from './routes/_app/credit-notes/new'
 import { Route as AppCustomersIndexRouteImport } from './routes/_app/customers/index'
 import { Route as AppCustomersCustomerIdRouteImport } from './routes/_app/customers/$customerId'
 import { Route as AppExpensesIndexRouteImport } from './routes/_app/expenses/index'
@@ -99,6 +102,22 @@ const AppVehiclesRoute = AppVehiclesRouteImport.update({
 const AppWorkshopRoute = AppWorkshopRouteImport.update({
   id: '/workshop',
   path: '/workshop',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCreditNotesIndexRoute = AppCreditNotesIndexRouteImport.update({
+  id: '/credit-notes/',
+  path: '/credit-notes/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCreditNotesCreditNoteIdRoute =
+  AppCreditNotesCreditNoteIdRouteImport.update({
+    id: '/credit-notes/$creditNoteId',
+    path: '/credit-notes/$creditNoteId',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppCreditNotesNewRoute = AppCreditNotesNewRouteImport.update({
+  id: '/credit-notes/new',
+  path: '/credit-notes/new',
   getParentRoute: () => AppRoute,
 } as any)
 const AppCustomersIndexRoute = AppCustomersIndexRouteImport.update({
@@ -218,12 +237,15 @@ export interface FileRoutesByFullPath {
   '/users': typeof AppUsersRoute
   '/vehicles': typeof AppVehiclesRoute
   '/workshop': typeof AppWorkshopRoute
+  '/credit-notes/$creditNoteId': typeof AppCreditNotesCreditNoteIdRoute
+  '/credit-notes/new': typeof AppCreditNotesNewRoute
   '/customers/$customerId': typeof AppCustomersCustomerIdRoute
   '/expenses/new': typeof AppExpensesNewRoute
   '/orders/new': typeof AppOrdersNewRoute
   '/parts/new': typeof AppPartsNewRoute
   '/receipts/new': typeof AppReceiptsNewRoute
   '/suppliers/$supplierId': typeof AppSuppliersSupplierIdRoute
+  '/credit-notes/': typeof AppCreditNotesIndexRoute
   '/customers/': typeof AppCustomersIndexRoute
   '/expenses/': typeof AppExpensesIndexRoute
   '/orders/': typeof AppOrdersIndexRoute
@@ -251,12 +273,15 @@ export interface FileRoutesByTo {
   '/vehicles': typeof AppVehiclesRoute
   '/workshop': typeof AppWorkshopRoute
   '/': typeof AppIndexRoute
+  '/credit-notes/$creditNoteId': typeof AppCreditNotesCreditNoteIdRoute
+  '/credit-notes/new': typeof AppCreditNotesNewRoute
   '/customers/$customerId': typeof AppCustomersCustomerIdRoute
   '/expenses/new': typeof AppExpensesNewRoute
   '/orders/new': typeof AppOrdersNewRoute
   '/parts/new': typeof AppPartsNewRoute
   '/receipts/new': typeof AppReceiptsNewRoute
   '/suppliers/$supplierId': typeof AppSuppliersSupplierIdRoute
+  '/credit-notes': typeof AppCreditNotesIndexRoute
   '/customers': typeof AppCustomersIndexRoute
   '/expenses': typeof AppExpensesIndexRoute
   '/orders': typeof AppOrdersIndexRoute
@@ -286,12 +311,15 @@ export interface FileRoutesById {
   '/_app/vehicles': typeof AppVehiclesRoute
   '/_app/workshop': typeof AppWorkshopRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/credit-notes/$creditNoteId': typeof AppCreditNotesCreditNoteIdRoute
+  '/_app/credit-notes/new': typeof AppCreditNotesNewRoute
   '/_app/customers/$customerId': typeof AppCustomersCustomerIdRoute
   '/_app/expenses/new': typeof AppExpensesNewRoute
   '/_app/orders/new': typeof AppOrdersNewRoute
   '/_app/parts/new': typeof AppPartsNewRoute
   '/_app/receipts/new': typeof AppReceiptsNewRoute
   '/_app/suppliers/$supplierId': typeof AppSuppliersSupplierIdRoute
+  '/_app/credit-notes/': typeof AppCreditNotesIndexRoute
   '/_app/customers/': typeof AppCustomersIndexRoute
   '/_app/expenses/': typeof AppExpensesIndexRoute
   '/_app/orders/': typeof AppOrdersIndexRoute
@@ -321,12 +349,15 @@ export interface FileRouteTypes {
     | '/users'
     | '/vehicles'
     | '/workshop'
+    | '/credit-notes/$creditNoteId'
+    | '/credit-notes/new'
     | '/customers/$customerId'
     | '/expenses/new'
     | '/orders/new'
     | '/parts/new'
     | '/receipts/new'
     | '/suppliers/$supplierId'
+    | '/credit-notes/'
     | '/customers/'
     | '/expenses/'
     | '/orders/'
@@ -354,12 +385,15 @@ export interface FileRouteTypes {
     | '/vehicles'
     | '/workshop'
     | '/'
+    | '/credit-notes/$creditNoteId'
+    | '/credit-notes/new'
     | '/customers/$customerId'
     | '/expenses/new'
     | '/orders/new'
     | '/parts/new'
     | '/receipts/new'
     | '/suppliers/$supplierId'
+    | '/credit-notes'
     | '/customers'
     | '/expenses'
     | '/orders'
@@ -388,12 +422,15 @@ export interface FileRouteTypes {
     | '/_app/vehicles'
     | '/_app/workshop'
     | '/_app/'
+    | '/_app/credit-notes/$creditNoteId'
+    | '/_app/credit-notes/new'
     | '/_app/customers/$customerId'
     | '/_app/expenses/new'
     | '/_app/orders/new'
     | '/_app/parts/new'
     | '/_app/receipts/new'
     | '/_app/suppliers/$supplierId'
+    | '/_app/credit-notes/'
     | '/_app/customers/'
     | '/_app/expenses/'
     | '/_app/orders/'
@@ -499,6 +536,27 @@ declare module '@tanstack/react-router' {
       path: '/workshop'
       fullPath: '/workshop'
       preLoaderRoute: typeof AppWorkshopRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/credit-notes/': {
+      id: '/_app/credit-notes/'
+      path: '/credit-notes'
+      fullPath: '/credit-notes/'
+      preLoaderRoute: typeof AppCreditNotesIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/credit-notes/$creditNoteId': {
+      id: '/_app/credit-notes/$creditNoteId'
+      path: '/credit-notes/$creditNoteId'
+      fullPath: '/credit-notes/$creditNoteId'
+      preLoaderRoute: typeof AppCreditNotesCreditNoteIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/credit-notes/new': {
+      id: '/_app/credit-notes/new'
+      path: '/credit-notes/new'
+      fullPath: '/credit-notes/new'
+      preLoaderRoute: typeof AppCreditNotesNewRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/customers/': {
@@ -655,12 +713,15 @@ interface AppRouteChildren {
   AppVehiclesRoute: typeof AppVehiclesRoute
   AppWorkshopRoute: typeof AppWorkshopRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppCreditNotesCreditNoteIdRoute: typeof AppCreditNotesCreditNoteIdRoute
+  AppCreditNotesNewRoute: typeof AppCreditNotesNewRoute
   AppCustomersCustomerIdRoute: typeof AppCustomersCustomerIdRoute
   AppExpensesNewRoute: typeof AppExpensesNewRoute
   AppOrdersNewRoute: typeof AppOrdersNewRoute
   AppPartsNewRoute: typeof AppPartsNewRoute
   AppReceiptsNewRoute: typeof AppReceiptsNewRoute
   AppSuppliersSupplierIdRoute: typeof AppSuppliersSupplierIdRoute
+  AppCreditNotesIndexRoute: typeof AppCreditNotesIndexRoute
   AppCustomersIndexRoute: typeof AppCustomersIndexRoute
   AppExpensesIndexRoute: typeof AppExpensesIndexRoute
   AppOrdersIndexRoute: typeof AppOrdersIndexRoute
@@ -688,12 +749,15 @@ const AppRouteChildren: AppRouteChildren = {
   AppVehiclesRoute: AppVehiclesRoute,
   AppWorkshopRoute: AppWorkshopRoute,
   AppIndexRoute: AppIndexRoute,
+  AppCreditNotesCreditNoteIdRoute: AppCreditNotesCreditNoteIdRoute,
+  AppCreditNotesNewRoute: AppCreditNotesNewRoute,
   AppCustomersCustomerIdRoute: AppCustomersCustomerIdRoute,
   AppExpensesNewRoute: AppExpensesNewRoute,
   AppOrdersNewRoute: AppOrdersNewRoute,
   AppPartsNewRoute: AppPartsNewRoute,
   AppReceiptsNewRoute: AppReceiptsNewRoute,
   AppSuppliersSupplierIdRoute: AppSuppliersSupplierIdRoute,
+  AppCreditNotesIndexRoute: AppCreditNotesIndexRoute,
   AppCustomersIndexRoute: AppCustomersIndexRoute,
   AppExpensesIndexRoute: AppExpensesIndexRoute,
   AppOrdersIndexRoute: AppOrdersIndexRoute,

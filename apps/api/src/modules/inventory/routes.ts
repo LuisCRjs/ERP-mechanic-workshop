@@ -156,6 +156,9 @@ export function inventoryRoutes(service: InventoryService) {
       c.json(await service.proposeParts(c.var.user, c.req.valid('json'))),
     )
     .get('/:id', validate('param', idParam), async (c) => c.json(await service.getReceipt(c.var.user, c.req.valid('param').id)))
+    .get('/:id/returnable', validate('param', idParam), async (c) =>
+      c.json(await service.returnableLines(c.var.user, c.req.valid('param').id)),
+    )
     .post('/', validate('json', receiptInputSchema), async (c) =>
       c.json(await service.createReceipt(c.var.user, c.req.valid('json')), 201),
     )

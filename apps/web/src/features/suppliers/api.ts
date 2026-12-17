@@ -1,7 +1,15 @@
 import {
+  type ApplyCreditNoteInput,
+  type CreditNoteInput,
+  type CreditNoteMatchInput,
+  creditNoteMatchSchema,
+  creditNoteSchema,
+  creditNoteSummarySchema,
   type PartSupplierInput,
   partSupplierSchema,
   payableSchema,
+  returnableLineSchema,
+  type SearchCreditNotesInput,
   type SearchPayablesInput,
   type SearchSuppliersInput,
   type SupplierInput,
@@ -20,6 +28,8 @@ export const suppliersKeys = {
   detail: (id: string) => [...suppliersKeys.all, 'detail', id] as const,
   payables: (params: SearchPayablesInput) => [...suppliersKeys.all, 'payables', params] as const,
   payments: (id: string) => [...suppliersKeys.all, 'payments', id] as const,
+  creditNotes: (params: SearchCreditNotesInput) => [...suppliersKeys.all, 'credit-notes', params] as const,
+  creditNote: (id: string) => [...suppliersKeys.all, 'credit-note', id] as const,
 }
 
 export function suppliersQueryOptions(params: SearchSuppliersInput) {
@@ -77,6 +87,62 @@ export function useCancelSupplierPayment() {
     onSuccess: () => qc.invalidateQueries({ queryKey: suppliersKeys.all }),
   })
 }
+
+// ── Notas de crédito ─────────────────────────────────────────────────────────
+
+export function creditNotesQueryOptions(params: SearchCreditNotesInput) {
+  return queryOptions({
+    queryKey: suppliersKeys.creditNotes(params),
+    queryFn: async () => creditNoteSummarySchema.array().parse((await api.get('/suppliers/credit-notes', { params })).data),
+  })
+}
+
+export function creditNoteQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: suppliersKeys.creditNote(id),
+    queryFn: async () => creditNoteSchema.parse((await api.get(`/suppliers/credit-notes/${id}`)).data),
+  })
+}
+
+/** Lo que se puede devolver de una entrada aplicada (refacciones, cuánto entró y cuánto queda). */
+export function returnableQueryOptions(receiptId: string) {
+  return queryOptions({
+    queryKey: [...inventoryKeys.all, 'returnable', receiptId],
+    queryFn: async () => returnableLineSchema.array().parse((await api.get(`/inventory/receipts/${receiptId}/returnable`)).data),
+  })
+}
+
+/** Reconoce la nota leída del XML o PDF: proveedor, facturas relacionadas y qué devuelve cada concepto. */
+export async function matchCreditNote(data: CreditNoteMatchInput) {
+  return creditNoteMatchSchema.parse((await api.post('/suppliers/credit-notes/match', data)).data)
+}
+
+/** Una nota cambia saldos, lo que se debe y (si devuelve piezas) existencias. */
+function useCreditNoteMutation<TVars, TResult>(fn: (vars: TVars) => Promise<TResult>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: suppliersKeys.all }),
+        qc.invalidateQueries({ queryKey: inventoryKeys.all }),
+        qc.invalidateQueries({ queryKey: ['expenses'] }),
+      ]),
+  })
+}
+
+export const useCreateCreditNote = () =>
+  useCreditNoteMutation(async (data: CreditNoteInput) => creditNoteSchema.parse((await api.post('/suppliers/credit-notes', data)).data))
+
+export const useApplyCreditNote = () =>
+  useCreditNoteMutation(async ({ id, data }: { id: string; data: ApplyCreditNoteInput }) =>
+    creditNoteSchema.parse((await api.post(`/suppliers/credit-notes/${id}/apply`, data)).data),
+  )
+
+export const useCancelCreditNote = () =>
+  useCreditNoteMutation(async ({ id, reason }: { id: string; reason: string }) =>
+    creditNoteSchema.parse((await api.post(`/suppliers/credit-notes/${id}/cancel`, { reason })).data),
+  )
 
 // ── Proveedores de una refacción ─────────────────────────────────────────────
 

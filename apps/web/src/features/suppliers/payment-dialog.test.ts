@@ -12,6 +12,7 @@ const payable = (balance: string): Payable => ({
   dueOn: '2026-12-31',
   total: balance,
   paid: '0.00',
+  credited: '0.00',
   balance,
   overdue: false,
 })

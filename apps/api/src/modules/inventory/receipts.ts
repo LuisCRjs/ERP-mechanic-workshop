@@ -226,7 +226,11 @@ export function createReceipts(ctx: InventoryContext) {
       await inTransaction(async (unit) => {
         const receipt = await lockReceipt(actor, unit, id, 'applied')
         if (toHundredthsSafe(await suppliers.paidFor(actor, id)) > 0) {
-          throw new BusinessError(409, 'La entrada ya tiene pagos: cancela primero los pagos al proveedor')
+          throw new BusinessError(409, 'La entrada ya tiene pagos o notas de crédito: cancélalos primero')
+        }
+        const returned = await unit.repo.returnedToSupplier(actor.workshopId, { receiptIds: [id] })
+        if (returned.some((r) => Number(r.returned) > 0)) {
+          throw new BusinessError(409, 'Se devolvieron piezas de esta entrada al proveedor: cancela primero la nota de crédito')
         }
         const lines = await unit.repo.listReceiptLines(actor.workshopId, id)
         for (const { line } of lines) {

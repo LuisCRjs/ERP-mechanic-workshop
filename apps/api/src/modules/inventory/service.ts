@@ -4,6 +4,7 @@ import { createInventoryContext } from './context.ts'
 import { createParts } from './parts.ts'
 import { createPurchaseAi } from './purchase-ai.ts'
 import { createReceipts } from './receipts.ts'
+import { createReturns } from './returns.ts'
 import type { PartUsage } from '@erp/shared'
 import type { SessionUser } from '../../middleware/auth.ts'
 import type { AiService } from '../ai/service.ts'
@@ -13,6 +14,7 @@ import type { InventoryRepo } from './repo.ts'
 
 export { PART_AUDIT_ENTITY, RECEIPT_AUDIT_ENTITY } from './helpers.ts'
 export { createOrderStock, fromThousandths, type OrderStock, type OrderStockMove, toThousandths } from './order-stock.ts'
+export { createSupplierReturnStock, type SupplierReturnMove, type SupplierReturnStock } from './supplier-returns.ts'
 
 /** Servicios ligados a una misma conexión: el cambio y su bitácora se guardan juntos. */
 export type InventoryUnit = { repo: InventoryRepo; audit: AuditService }
@@ -39,7 +41,7 @@ export type SupplierLookup = {
   names: (actor: SessionUser, ids: string[]) => Promise<{ id: string; name: string }[]>
   searchIds: (actor: SessionUser, q: string) => Promise<string[]>
   byRfc: (actor: SessionUser, rfc: string) => Promise<{ id: string; name: string; active: boolean; creditDays: number } | null>
-  /** Lo abonado a la entrada en pagos vigentes ("0.00" si nada). */
+  /** Lo abonado a la entrada en pagos y notas de crédito vigentes ("0.00" si nada). */
   paidFor: (actor: SessionUser, receiptId: string) => Promise<string>
 }
 
@@ -60,7 +62,7 @@ export type InventoryDeps = InventoryUnit & {
   orders: OrderLookup
   suppliers: SupplierLookup
   /** Lectura de facturas y propuestas (módulo `ai`). */
-  ai: Pick<AiService, 'readInvoicePdf' | 'proposeLines'>
+  ai: Pick<AiService, 'readInvoicePdf' | 'proposeLines' | 'matchReturns'>
   inTransaction: <T>(fn: (unit: InventoryUnit) => Promise<T>) => Promise<T>
 }
 
@@ -77,6 +79,7 @@ export function createInventoryService(deps: InventoryDeps) {
     ...createApplications(ctx),
     ...createReceipts(ctx),
     ...createPurchaseAi(ctx),
+    ...createReturns(ctx),
   }
 }
 

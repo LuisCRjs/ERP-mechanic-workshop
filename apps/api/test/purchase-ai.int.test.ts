@@ -54,6 +54,7 @@ const fakeAi: AiClient = {
       },
     ]
   },
+  matchReturns: async () => [],
 }
 
 let env: Awaited<ReturnType<typeof createTestEnv>>

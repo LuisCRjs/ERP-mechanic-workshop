@@ -11,7 +11,7 @@ import {
 } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ArrowLeft, Ban, Banknote, Pencil } from 'lucide-react'
+import { ArrowLeft, Ban, Banknote, Pencil, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -22,7 +22,8 @@ import { useCurrentUser } from '@/features/auth/session'
 import { MessageRow } from '@/features/inventory/parts-page'
 import { formatDay } from '@/features/inventory/receipts-page'
 import { readApiError } from '@/lib/api'
-import { payablesQueryOptions, supplierPaymentsQueryOptions, supplierQueryOptions, useCancelSupplierPayment } from './api'
+import { creditNotesQueryOptions, payablesQueryOptions, supplierPaymentsQueryOptions, supplierQueryOptions, useCancelSupplierPayment } from './api'
+import { CreditNotesTable } from './credit-notes-page'
 import { PaymentDialog } from './payment-dialog'
 import { PayablesTable } from './payables-table'
 import { Stat } from './payables-page'
@@ -34,6 +35,7 @@ export function SupplierDetailPage({ supplierId }: { supplierId: string }) {
   const canPay = canPaySuppliers(me.role)
   const { data: supplier } = useQuery(supplierQueryOptions(supplierId))
   const { data: payables = [] } = useQuery({ ...payablesQueryOptions({ supplierId }), enabled: canPay })
+  const { data: creditNotes = [] } = useQuery({ ...creditNotesQueryOptions({ supplierId }), enabled: canPay })
   const [editing, setEditing] = useState(false)
   const [paying, setPaying] = useState(false)
   if (!supplier) return <p className="text-muted-foreground">Cargando…</p>
@@ -66,6 +68,13 @@ export function SupplierDetailPage({ supplierId }: { supplierId: string }) {
           <Button variant="outline" onClick={() => setEditing(true)}>
             <Pencil aria-hidden /> Editar
           </Button>
+          {canPay ? (
+            <Button variant="outline" asChild>
+              <Link to="/credit-notes/new" search={{ supplierId }}>
+                <Undo2 aria-hidden /> Nota de crédito
+              </Link>
+            </Button>
+          ) : null}
           {canPay && payables.length ? (
             <Button onClick={() => setPaying(true)}>
               <Banknote aria-hidden /> Registrar pago
@@ -79,12 +88,19 @@ export function SupplierDetailPage({ supplierId }: { supplierId: string }) {
           <div className="flex flex-wrap gap-4">
             <Stat label="Saldo" value={formatMoney(supplier.balance ?? '0')} />
             <Stat label="Vencido" value={formatMoney(supplier.overdue ?? '0')} danger={toHundredths(supplier.overdue ?? '0') > 0} />
+            {toHundredths(supplier.credit ?? '0') > 0 ? <Stat label="A favor (notas de crédito)" value={formatMoney(supplier.credit ?? '0')} /> : null}
           </div>
           <section className="grid gap-2">
             <h2 className="font-medium">Facturas por pagar</h2>
             <PayablesTable payables={payables} empty="No se le debe nada." />
           </section>
           <Payments supplier={supplier} />
+          {creditNotes.length ? (
+            <section className="grid gap-2">
+              <h2 className="font-medium">Notas de crédito</h2>
+              <CreditNotesTable notes={creditNotes} empty="Sin notas de crédito." />
+            </section>
+          ) : null}
           <PaymentDialog
             supplierId={supplier.id}
             supplierName={supplier.name}

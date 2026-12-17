@@ -343,6 +343,11 @@ export const stockMovements = pgTable(
      */
     orderId: uuid(),
     orderItemId: uuid(),
+    /**
+     * Devoluciones al proveedor por una nota de crédito (módulo `suppliers`).
+     * Sin llave foránea, igual que las órdenes. `receiptId` es la entrada de donde salen.
+     */
+    creditNoteId: uuid(),
     reason: text({ enum: ADJUSTMENT_REASONS }),
     note: text(),
     createdById: uuid()
@@ -354,6 +359,7 @@ export const stockMovements = pgTable(
     index().on(t.workshopId, t.partId, t.createdAt),
     index().on(t.receiptId),
     index().on(t.workshopId, t.orderId),
+    index().on(t.workshopId, t.creditNoteId),
     check('stock_movements_quantity_not_zero', sql`${t.quantity} <> 0`),
     check(
       'stock_movements_type_fields',
@@ -361,7 +367,10 @@ export const stockMovements = pgTable(
         AND (${t.type} <> 'adjustment' OR ${t.reason} IS NOT NULL)
         AND (${t.type} NOT IN ('order_out', 'order_return') OR (${t.orderId} IS NOT NULL AND ${t.orderItemId} IS NOT NULL))
         AND (${t.type} <> 'order_out' OR ${t.quantity} < 0)
-        AND (${t.type} <> 'order_return' OR ${t.quantity} > 0)`,
+        AND (${t.type} <> 'order_return' OR ${t.quantity} > 0)
+        AND (${t.type} NOT IN ('supplier_return', 'supplier_return_cancel') OR (${t.receiptId} IS NOT NULL AND ${t.creditNoteId} IS NOT NULL))
+        AND (${t.type} <> 'supplier_return' OR ${t.quantity} < 0)
+        AND (${t.type} <> 'supplier_return_cancel' OR ${t.quantity} > 0)`,
     ),
   ],
 )
