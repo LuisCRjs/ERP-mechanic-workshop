@@ -19,6 +19,8 @@ export const PAYMENT_ROLES: readonly Role[] = ['admin', 'cashier']
 export const canPaySuppliers = (role: Role) => PAYMENT_ROLES.includes(role)
 /** Solo el Administrador cancela un pago. */
 export const canCancelSupplierPayments = (role: Role) => role === 'admin'
+/** Las notas de crédito las registran y aplican quienes pagan; cancelarlas, solo el Administrador. */
+export const canCancelCreditNotes = (role: Role) => role === 'admin'
 
 /** Nombre del proveedor genérico para compras sueltas, de contado. */
 export const COUNTER_SUPPLIER_NAME = 'Mostrador'
@@ -83,6 +85,8 @@ export const supplierSchema = z.object({
   /** Vacío para quien no ve costos. */
   balance: z.string().nullable(),
   overdue: z.string().nullable(),
+  /** Saldo a favor del taller: lo que queda de sus notas de crédito sin abonar. */
+  credit: z.string().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 })
@@ -117,7 +121,6 @@ export function addDays(isoDate: string, days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-/** Factura (entrada a crédito aplicada) con lo pagado y el saldo. */
 /** Lo que se le puede deber a un proveedor: una entrada (compra) o un gasto, a crédito. */
 export const PAYABLE_KINDS = ['receipt', 'expense'] as const
 export const payableKindSchema = z.enum(PAYABLE_KINDS)
@@ -134,6 +137,9 @@ export const payableSchema = z.object({
   dueOn: z.string(),
   total: z.string(),
   paid: z.string(),
+  /** Lo que restan las notas de crédito abonadas. */
+  credited: z.string(),
+  /** total − pagado − notas de crédito. */
   balance: z.string(),
   overdue: z.boolean(),
 })

@@ -49,3 +49,16 @@ un proveedor que no se reconocieron en el catálogo. Para cada uno, en el mismo 
   descripción confusa, posible promoción o regalo). Lista vacía si no hay.
 - confidence: "high" o "low" (usa "low" si dudas).`
 }
+
+export const MATCH_RETURNS_PROMPT = `Eres el asistente de compras de un taller mecánico en México. Te doy los conceptos de una nota
+de crédito de un proveedor (lines) y las piezas que el taller le compró en las facturas que la nota
+relaciona (candidates). Para cada concepto, en el mismo orden (index desde 0), di:
+
+- kind: "return" si el concepto es la devolución de una de esas piezas (la descripción nombra la pieza:
+  "DEVOLUCION BALATA DELANTERA", o repite el nombre o número de la pieza); "discount" si es un descuento,
+  bonificación, rebaja de precio, pronto pago, ajuste o cualquier cosa que no sea regresar piezas.
+- candidate: el index de la pieza de candidates que se devuelve, o null si es "discount" o si no sabes
+  cuál es. REGLA ESTRICTA: solo puedes elegir de candidates; nunca inventes una pieza.
+- warnings: avisos breves en español (por ejemplo, "Devuelve más piezas de las que quedan", "Podría ser
+  cualquiera de dos piezas"). Lista vacía si no hay.
+- confidence: "high" o "low" (usa "low" si dudas).`

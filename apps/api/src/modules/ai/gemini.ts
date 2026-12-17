@@ -5,9 +5,11 @@ import {
   AiUnavailableError,
   invoiceReadingSchema,
   lineProposalsSchema,
+  type MatchReturnsRequest,
   type ProposeLinesRequest,
+  returnMatchesSchema,
 } from './client.ts'
-import { proposeLinesPrompt, READ_INVOICE_PROMPT } from './prompts.ts'
+import { MATCH_RETURNS_PROMPT, proposeLinesPrompt, READ_INVOICE_PROMPT } from './prompts.ts'
 
 /** El más barato de Google que lee PDF y da JSON con esquema. */
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite'
@@ -71,6 +73,11 @@ export function createGeminiClient({ apiKey, model = DEFAULT_GEMINI_MODEL }: { a
         lineProposalsSchema,
       )
       return result.items
+    },
+
+    async matchReturns({ lines, candidates }: MatchReturnsRequest) {
+      const payload = { lines: lines.map((l, index) => ({ index, ...l })), candidates: candidates.map((c, index) => ({ index, ...c })) }
+      return (await ask(MATCH_RETURNS_PROMPT, [{ text: JSON.stringify(payload) }], returnMatchesSchema)).items
     },
   }
 }

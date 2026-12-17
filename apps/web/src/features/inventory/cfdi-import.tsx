@@ -1,4 +1,5 @@
 import {
+  canPaySuppliers,
   type CfdiMatch,
   type CreatePartFormValues,
   formatCost,
@@ -9,12 +10,14 @@ import {
   type PartSummary,
 } from '@erp/shared'
 import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { AlertTriangle, FileUp, Plus, Receipt, Sparkles } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useCurrentUser } from '@/features/auth/session'
 import { resolveVehicleModel } from '@/features/vehicles/api'
 import { readApiError } from '@/lib/api'
 import { brandsQueryOptions, categoriesQueryOptions, matchCfdi, readInvoicePdf, useAddApplication, useSaveBrand, useSaveCategory } from './api'
@@ -23,7 +26,6 @@ import { PartForm } from './part-form'
 import { PartPicker } from './part-picker'
 
 const NOT_A_PURCHASE: Partial<Record<CfdiInvoice['type'], string>> = {
-  E: 'es una nota de crédito (devolución o descuento). Pronto se podrá registrar en Por pagar',
   P: 'es un complemento de pago, no una compra',
   T: 'es un traslado, no una compra',
   N: 'es un recibo de nómina, no una compra',
@@ -44,10 +46,10 @@ export function pickInvoiceFile(files: File[]): { file: File } | { error: string
 }
 
 /**
- * Botón para cargar la factura (XML, PDF o los dos): el XML se lee aquí mismo;
- * el PDF lo lee la IA en el servidor. Después el servidor reconoce proveedor y refacciones.
+ * Botón para cargar un comprobante (XML, PDF o los dos): el XML se lee aquí
+ * mismo; el PDF lo lee la IA en el servidor. Qué hacer con lo leído lo decide `onRead`.
  */
-export function CfdiButton({ onLoaded }: { onLoaded: (invoice: CfdiInvoice, match: CfdiMatch) => void }) {
+export function InvoiceFileButton({ label, onRead }: { label: string; onRead: (invoice: CfdiInvoice) => Promise<void> | void }) {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState<string | null>(null)
 
@@ -62,14 +64,7 @@ export function CfdiButton({ onLoaded }: { onLoaded: (invoice: CfdiInvoice, matc
     const isPdf = isPdfFile(file)
     setBusy(isPdf ? 'La IA está leyendo el PDF…' : 'Leyendo…')
     try {
-      const invoice = isPdf ? await readInvoicePdf(file) : parseCfdi(await file.text())
-      const why = NOT_A_PURCHASE[invoice.type]
-      if (why) {
-        toast.warning(`Este documento de ${invoice.issuer.name ?? invoice.issuer.rfc} ${why}.`)
-        return
-      }
-      const match = await matchCfdi({ issuerRfc: invoice.issuer.rfc, uuid: invoice.uuid, codes: invoice.lines.map((l) => l.code) })
-      onLoaded(invoice, match)
+      await onRead(isPdf ? await readInvoicePdf(file) : parseCfdi(await file.text()))
     } catch (err) {
       toast.error(err instanceof Error && !('isAxiosError' in err) ? err.message : readApiError(err).message)
     } finally {
@@ -86,16 +81,54 @@ export function CfdiButton({ onLoaded }: { onLoaded: (invoice: CfdiInvoice, matc
         accept=".xml,.pdf,text/xml,application/xml,application/pdf"
         className="hidden"
         multiple
-        aria-label="Factura en XML, PDF o los dos"
+        aria-label={`${label}: XML, PDF o los dos`}
         onChange={(e) => {
           const files = Array.from(e.target.files ?? [])
           if (files.length > 0) void load(files)
         }}
       />
       <Button type="button" variant="outline" disabled={busy !== null} onClick={() => input.current?.click()}>
-        <FileUp aria-hidden /> {busy ?? 'Cargar factura (XML y/o PDF)'}
+        <FileUp aria-hidden /> {busy ?? `${label} (XML y/o PDF)`}
       </Button>
     </>
+  )
+}
+
+/**
+ * Carga la factura de una compra y reconoce proveedor y refacciones. Si es una
+ * nota de crédito, ofrece registrarla en Notas de crédito (con lo ya leído).
+ */
+export function CfdiButton({ onLoaded }: { onLoaded: (invoice: CfdiInvoice, match: CfdiMatch) => void }) {
+  const navigate = useNavigate()
+  const me = useCurrentUser()
+  return (
+    <InvoiceFileButton
+      label="Cargar factura"
+      onRead={async (invoice) => {
+        const who = invoice.issuer.name ?? invoice.issuer.rfc
+        if (invoice.type === 'E') {
+          if (!canPaySuppliers(me.role)) {
+            toast.warning(`Este documento de ${who} es una nota de crédito: la registra el Administrador o Caja en Notas de crédito.`)
+            return
+          }
+          toast.info(`Este documento de ${who} es una nota de crédito (devolución o descuento), no una compra.`, {
+            action: {
+              label: 'Registrar nota de crédito',
+              onClick: () => void navigate({ to: '/credit-notes/new', state: { creditNoteFromInvoice: invoice } }),
+            },
+            duration: 15_000,
+          })
+          return
+        }
+        const why = NOT_A_PURCHASE[invoice.type]
+        if (why) {
+          toast.warning(`Este documento de ${who} ${why}.`)
+          return
+        }
+        const match = await matchCfdi({ issuerRfc: invoice.issuer.rfc, uuid: invoice.uuid, codes: invoice.lines.map((l) => l.code) })
+        onLoaded(invoice, match)
+      }}
+    />
   )
 }
 

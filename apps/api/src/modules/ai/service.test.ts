@@ -80,6 +80,7 @@ describe('createAiService', () => {
         throw new AiUnavailableError('La IA no quiso procesar este documento')
       },
       proposeLines: async () => [],
+      matchReturns: async () => [],
     }
     await expect(createAiService({ client }).readInvoicePdf(new Uint8Array())).rejects.toMatchObject({
       status: 503,
@@ -101,6 +102,7 @@ describe('createAiService', () => {
         lines: [{ code: '837137', description: ' Cremallera ', quantity: 1, unitCost: 1892.2413, unit: 'Pieza', satUnitKey: 'h87', satProductKey: '25171900' }],
       }),
       proposeLines: async () => [],
+      matchReturns: async () => [],
     }
     const doc = await createAiService({ client }).readInvoicePdf(new Uint8Array())
     expect(doc).toMatchObject({
@@ -122,6 +124,7 @@ describe('createAiService', () => {
         throw new Error('no usado')
       },
       proposeLines: async () => [proposal({ index: 1, name: 'segunda' })],
+      matchReturns: async () => [],
     }
     const result = await createAiService({ client }).proposeLines({
       issuer: { rfc: 'X', name: null },

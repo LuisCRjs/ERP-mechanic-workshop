@@ -63,11 +63,32 @@ export type ProposeLinesRequest = {
   categories: string[]
 }
 
+/** Propuesta del modelo para un concepto de una nota de crédito (antes de los candados). */
+export const returnMatchSchema = z.object({
+  index: z.number().int(),
+  kind: z.enum(['return', 'discount']),
+  /** Índice de la pieza de la entrada que se devuelve; null si es descuento. */
+  candidate: z.number().int().nullable(),
+  warnings: z.string().array(),
+  confidence: z.enum(AI_CONFIDENCE),
+})
+export type ReturnMatch = z.infer<typeof returnMatchSchema>
+export const returnMatchesSchema = z.object({ items: returnMatchSchema.array() })
+
+export type MatchReturnsRequest = {
+  /** Conceptos de la nota que el código no reconoció. */
+  lines: { code: string | null; description: string; quantity: string }[]
+  /** Piezas de las entradas relacionadas que se pueden devolver: el modelo solo elige de aquí. */
+  candidates: { code: string; partNumber: string | null; name: string; available: string }[]
+}
+
 export type AiClient = {
   /** Lee el PDF de una factura de proveedor. */
   readInvoicePdf(pdf: Uint8Array): Promise<InvoiceReading>
   /** Propone qué es cada concepto (en el mismo orden). */
   proposeLines(request: ProposeLinesRequest): Promise<LineProposal[]>
+  /** Para cada concepto de una nota de crédito: qué pieza de la entrada se devuelve, o si es descuento. */
+  matchReturns(request: MatchReturnsRequest): Promise<ReturnMatch[]>
 }
 
 /** La IA no está disponible (sin clave, sin respuesta grabada, rechazo o error del proveedor). */

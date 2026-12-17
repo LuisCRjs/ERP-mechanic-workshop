@@ -16,7 +16,7 @@ import { expensesRoutes } from './modules/expenses/routes.ts'
 import { createExpensesService, type ExpensesUnit } from './modules/expenses/service.ts'
 import { createInventoryRepo } from './modules/inventory/repo.ts'
 import { inventoryRoutes } from './modules/inventory/routes.ts'
-import { createInventoryService, createOrderStock, type InventoryUnit } from './modules/inventory/service.ts'
+import { createInventoryService, createOrderStock, createSupplierReturnStock, type InventoryUnit } from './modules/inventory/service.ts'
 import { createSuppliersRepo } from './modules/suppliers/repo.ts'
 import { suppliersRoutes } from './modules/suppliers/routes.ts'
 import { createSuppliersService, type SuppliersUnit } from './modules/suppliers/service.ts'
@@ -77,9 +77,16 @@ function expensesUnit(conn: DbConn, users: UsersService): ExpensesUnit {
   return { repo: createExpensesRepo(conn), audit: createAuditService({ repo: createAuditRepo(conn), users }) }
 }
 
-/** Proveedores y pagos sobre una conexión: el pago y su bitácora en la misma transacción. */
+/**
+ * Proveedores, pagos y notas de crédito sobre una conexión: el pago o la nota,
+ * su bitácora y las piezas devueltas al almacén en la misma transacción.
+ */
 function suppliersUnit(conn: DbConn, users: UsersService): SuppliersUnit {
-  return { repo: createSuppliersRepo(conn), audit: createAuditService({ repo: createAuditRepo(conn), users }) }
+  return {
+    repo: createSuppliersRepo(conn),
+    audit: createAuditService({ repo: createAuditRepo(conn), users }),
+    returns: createSupplierReturnStock(createInventoryRepo(conn)),
+  }
 }
 
 /** Cobros sobre una conexión: el cobro, su bitácora y el bloqueo de la orden en la misma transacción. */
@@ -157,6 +164,16 @@ export function createApp({ db, auth, version, logRequests, ai = null }: AppDeps
           })),
         ]
       },
+    },
+    purchases: {
+      receiptsByCfdiUuids: (actor, uuids) => inventory.receiptsByCfdiUuids(actor, uuids),
+      async expensesByCfdiUuids(actor, uuids) {
+        const found = await Promise.all([...new Set(uuids)].map((u) => expenses.byCfdiUuid(actor, u)))
+        return found.filter((e) => e !== null)
+      },
+      proposeReturns: (actor, input) => inventory.proposeReturns(actor, input),
+      parts: (actor, ids) => inventory.getPartSummaries(actor, ids),
+      receiptNumbers: (actor, ids) => inventory.receiptNumbers(actor, ids),
     },
     inTransaction: (fn) => db.transaction((tx) => fn(suppliersUnit(tx, users))),
   })

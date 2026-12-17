@@ -6,9 +6,11 @@ import {
   AiUnavailableError,
   invoiceReadingSchema,
   lineProposalsSchema,
+  type MatchReturnsRequest,
   type ProposeLinesRequest,
+  returnMatchesSchema,
 } from './client.ts'
-import { proposeLinesPrompt, READ_INVOICE_PROMPT } from './prompts.ts'
+import { MATCH_RETURNS_PROMPT, proposeLinesPrompt, READ_INVOICE_PROMPT } from './prompts.ts'
 
 /** El más barato que lee PDF y clasifica bien las refacciones (probado con facturas reales). */
 export const DEFAULT_AI_MODEL = 'claude-haiku-5-5'
@@ -57,6 +59,11 @@ export function createAnthropicClient({ apiKey, model = DEFAULT_AI_MODEL }: { ap
         lineProposalsSchema,
       )
       return result.items
+    },
+
+    async matchReturns({ lines, candidates }: MatchReturnsRequest) {
+      const payload = { lines: lines.map((l, index) => ({ index, ...l })), candidates: candidates.map((c, index) => ({ index, ...c })) }
+      return (await ask(MATCH_RETURNS_PROMPT, [{ type: 'text', text: JSON.stringify(payload) }], returnMatchesSchema)).items
     },
   }
 }

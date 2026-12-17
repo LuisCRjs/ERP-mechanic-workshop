@@ -2,6 +2,7 @@ import { createRouter } from '@tanstack/react-router'
 import { isAxiosError } from 'axios'
 import { sessionQueryOptions } from '@/features/auth/session'
 import type { ExpenseFromInvoice } from '@/features/expenses/expense-form'
+import type { CfdiInvoice } from '@/features/inventory/cfdi'
 import { api } from '@/lib/api'
 import { queryClient } from '@/lib/query-client'
 import { routeTree } from './routeTree.gen'
@@ -23,6 +24,8 @@ declare module '@tanstack/react-router' {
   interface HistoryState {
     /** Factura (o parte) que la entrada manda a registrar como gasto. */
     expenseFromInvoice?: ExpenseFromInvoice
+    /** Nota de crédito (CFDI tipo E) que se cargó en la entrada o el gasto, para registrarla. */
+    creditNoteFromInvoice?: CfdiInvoice
   }
 }
 

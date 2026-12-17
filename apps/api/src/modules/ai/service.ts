@@ -1,6 +1,13 @@
 import { partNumberKey, type PartUnit, type PurchaseDocument } from '@erp/shared'
 import { BusinessError } from '../../lib/errors.ts'
-import { type AiClient, AiUnavailableError, type LineProposal, type ProposeLinesRequest } from './client.ts'
+import {
+  type AiClient,
+  AiUnavailableError,
+  type LineProposal,
+  type MatchReturnsRequest,
+  type ProposeLinesRequest,
+  type ReturnMatch,
+} from './client.ts'
 
 /*
  * Módulo `ai`: la IA propone y el usuario confirma. Aquí se aplican los
@@ -73,6 +80,21 @@ export function checkProposal(
   }
 }
 
+/** Propuesta para un concepto de nota de crédito, ya con candados: la pieza es una de las candidatas o ninguna. */
+export type CheckedReturnMatch = { kind: 'return' | 'discount'; candidate: number | null; warnings: string[] }
+
+export function checkReturnMatch(match: ReturnMatch | undefined, candidates: number): CheckedReturnMatch {
+  if (!match) return { kind: 'discount', candidate: null, warnings: ['La IA no propuso nada para este concepto'] }
+  const warnings = [...match.warnings]
+  const valid = match.candidate !== null && Number.isInteger(match.candidate) && match.candidate >= 0 && match.candidate < candidates
+  if (match.kind === 'return' && !valid) {
+    warnings.push('La IA cree que es devolución pero no supo de qué pieza: elígela')
+    return { kind: 'return', candidate: null, warnings }
+  }
+  if (match.confidence === 'low') warnings.push('La IA no está segura: revísalo')
+  return match.kind === 'return' ? { kind: 'return', candidate: match.candidate, warnings } : { kind: 'discount', candidate: null, warnings }
+}
+
 const fixed = (n: number, digits: number) => (Number.isFinite(n) ? n.toFixed(digits) : '0')
 
 export function createAiService({ client }: { client: AiClient | null }) {
@@ -118,6 +140,14 @@ export function createAiService({ client }: { client: AiClient | null }) {
       const proposals = await call((c) => c.proposeLines(request))
       const byIndex = new Map(proposals.map((p) => [p.index, p]))
       return request.lines.map((line, i) => checkProposal(line, byIndex.get(i), request.categories))
+    },
+
+    /** Para los conceptos de una nota de crédito: qué pieza se devuelve (solo de las candidatas) o si es descuento. */
+    async matchReturns(request: MatchReturnsRequest): Promise<CheckedReturnMatch[]> {
+      if (request.lines.length === 0) return []
+      const matches = await call((c) => c.matchReturns(request))
+      const byIndex = new Map(matches.map((m) => [m.index, m]))
+      return request.lines.map((_, i) => checkReturnMatch(byIndex.get(i), request.candidates.length))
     },
   }
 }

@@ -557,6 +557,7 @@ export function createInventoryRepo(db: DbConn) {
         receiptId?: string | null
         orderId?: string | null
         orderItemId?: string | null
+        creditNoteId?: string | null
         reason?: AdjustmentReason | null
         note?: string | null
         createdById: string
@@ -611,6 +612,59 @@ export function createInventoryRepo(db: DbConn) {
           ),
         )
         .groupBy(stockMovements.orderItemId, stockMovements.partId)
+    },
+
+    // ── Devoluciones al proveedor ─────────────────────────────────────────────
+
+    /**
+     * Refacciones de las entradas (con su proveedor, estado y almacén): cuánto
+     * entró de cada una y a qué costo promedio.
+     */
+    receivedByReceipt(workshopId: string, receiptIds: string[]) {
+      if (receiptIds.length === 0) return Promise.resolve([])
+      return db
+        .select({
+          receiptId: stockReceiptLines.receiptId,
+          receiptNumber: stockReceipts.number,
+          supplierId: stockReceipts.supplierId,
+          status: stockReceipts.status,
+          locationId: stockReceipts.locationId,
+          partId: parts.id,
+          code: parts.code,
+          name: parts.name,
+          partNumber: parts.partNumber,
+          received: sql<string>`sum(${stockReceiptLines.quantity})::numeric(12,3)`,
+          unitCost: sql<string>`round(sum(${stockReceiptLines.quantity} * ${stockReceiptLines.unitCost}) / sum(${stockReceiptLines.quantity}), 4)::numeric(12,4)`,
+          position: sql<number>`min(${stockReceiptLines.position})`,
+        })
+        .from(stockReceiptLines)
+        .innerJoin(stockReceipts, eq(stockReceipts.id, stockReceiptLines.receiptId))
+        .innerJoin(parts, eq(parts.id, stockReceiptLines.partId))
+        .where(and(eq(stockReceiptLines.workshopId, workshopId), inArray(stockReceiptLines.receiptId, receiptIds)))
+        .groupBy(stockReceiptLines.receiptId, stockReceipts.id, parts.id)
+        .orderBy(asc(stockReceipts.number), sql`min(${stockReceiptLines.position})`)
+    },
+
+    /** Lo devuelto al proveedor (neto, positivo) por entrada y refacción; de unas entradas o de una nota. */
+    returnedToSupplier(workshopId: string, by: { receiptIds: string[] } | { creditNoteId: string }) {
+      if ('receiptIds' in by && by.receiptIds.length === 0) return Promise.resolve([])
+      return db
+        .select({
+          receiptId: sql<string>`${stockMovements.receiptId}`,
+          partId: stockMovements.partId,
+          locationId: stockMovements.locationId,
+          returned: sql<string>`(-sum(${stockMovements.quantity}))::numeric(12,3)`,
+          unitCost: sql<string>`max(${stockMovements.unitCost})::numeric(12,4)`,
+        })
+        .from(stockMovements)
+        .where(
+          and(
+            eq(stockMovements.workshopId, workshopId),
+            inArray(stockMovements.type, ['supplier_return', 'supplier_return_cancel']),
+            'receiptIds' in by ? inArray(stockMovements.receiptId, by.receiptIds) : eq(stockMovements.creditNoteId, by.creditNoteId),
+          ),
+        )
+        .groupBy(stockMovements.receiptId, stockMovements.partId, stockMovements.locationId)
     },
 
     /** Movimientos del más reciente al más antiguo, con la existencia después de cada uno. */
@@ -748,6 +802,23 @@ export function createInventoryRepo(db: DbConn) {
           ),
         )
       return row ?? null
+    },
+
+    receiptNumbers(workshopId: string, ids: string[]) {
+      if (ids.length === 0) return Promise.resolve([])
+      return db
+        .select({ id: stockReceipts.id, number: stockReceipts.number })
+        .from(stockReceipts)
+        .where(and(eq(stockReceipts.workshopId, workshopId), inArray(stockReceipts.id, ids)))
+    },
+
+    /** Entradas vigentes (no canceladas) con esos folios fiscales. */
+    receiptsByCfdiUuids(workshopId: string, uuids: string[]) {
+      if (uuids.length === 0) return Promise.resolve([])
+      return db
+        .select({ id: stockReceipts.id, number: stockReceipts.number, supplierId: stockReceipts.supplierId, status: stockReceipts.status })
+        .from(stockReceipts)
+        .where(and(eq(stockReceipts.workshopId, workshopId), inArray(stockReceipts.cfdiUuid, uuids), ne(stockReceipts.status, 'cancelled')))
     },
 
     /** Entradas a crédito aplicadas (facturas por pagar), con su subtotal. */

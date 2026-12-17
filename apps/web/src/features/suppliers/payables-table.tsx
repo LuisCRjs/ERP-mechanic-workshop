@@ -1,12 +1,14 @@
-import { formatMoney, formatPayableNumber, type Payable } from '@erp/shared'
+import { formatMoney, formatPayableNumber, type Payable, toHundredths } from '@erp/shared'
 import { Link } from '@tanstack/react-router'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { MessageRow } from '@/features/inventory/parts-page'
 import { formatDay } from '@/features/inventory/receipts-page'
 
-/** Facturas por pagar (entradas y gastos a crédito): documento, factura del proveedor, vencimiento, total, pagado y saldo. */
+/** Facturas por pagar (entradas y gastos a crédito): documento, factura del proveedor, vencimiento, total, pagado, notas de crédito y saldo. */
 export function PayablesTable({ payables, showSupplier = false, empty }: { payables: Payable[]; showSupplier?: boolean; empty: string }) {
-  const columns = showSupplier ? 7 : 6
+  // La columna de notas de crédito solo aparece si alguna factura tiene.
+  const withCredits = payables.some((p) => toHundredths(p.credited) > 0)
+  const columns = (showSupplier ? 7 : 6) + (withCredits ? 1 : 0)
   return (
     <div className="rounded-lg border bg-background">
       <Table>
@@ -18,6 +20,7 @@ export function PayablesTable({ payables, showSupplier = false, empty }: { payab
             <TableHead>Vence</TableHead>
             <TableHead className="text-right">Total</TableHead>
             <TableHead className="text-right">Pagado</TableHead>
+            {withCredits ? <TableHead className="text-right">Notas de crédito</TableHead> : null}
             <TableHead className="text-right">Saldo</TableHead>
           </TableRow>
         </TableHeader>
@@ -55,6 +58,7 @@ export function PayablesTable({ payables, showSupplier = false, empty }: { payab
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{formatMoney(p.total)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatMoney(p.paid)}</TableCell>
+                {withCredits ? <TableCell className="text-right tabular-nums">{toHundredths(p.credited) > 0 ? `−${formatMoney(p.credited)}` : '—'}</TableCell> : null}
                 <TableCell className="text-right font-medium tabular-nums">{formatMoney(p.balance)}</TableCell>
               </TableRow>
             ))
