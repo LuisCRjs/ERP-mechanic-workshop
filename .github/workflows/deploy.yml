@@ -39,7 +39,10 @@ jobs:
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           for app in api web; do
             image="ghcr.io/$owner/erp-taller-$app"
+            # La etiqueta "source" liga el paquete al repositorio; sin ella GHCR
+            # niega crear el paquete con el GITHUB_TOKEN en cuentas personales.
             docker build -f "apps/$app/Dockerfile" --build-arg APP_VERSION="$SHA" \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
               -t "$image:$SHA" -t "$image:latest" .
             docker push "$image:$SHA"
             docker push "$image:latest"
