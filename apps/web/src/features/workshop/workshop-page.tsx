@@ -19,6 +19,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { readApiError } from '@/lib/api'
 import { logoUrl, useRemoveLogo, useSaveWorkshop, useUploadLogo } from './api'
 import { AppearanceCard } from './appearance-card'
+import { ImportSection } from './import-section'
 
 const toFormValues = (w: Workshop): WorkshopSettingsFormValues => ({
   name: w.name,
@@ -73,6 +74,7 @@ export function WorkshopPage({ workshop }: { workshop: Workshop }) {
 
       <LogoCard workshop={workshop} />
       <AppearanceCard workshop={workshop} />
+      <ImportSection />
 
       <form onSubmit={onSubmit} noValidate className="grid gap-6">
         <Card>

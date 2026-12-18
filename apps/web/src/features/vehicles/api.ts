@@ -1,4 +1,4 @@
-import { type SearchVehiclesInput, type VehicleInput, vehicleListSchema, vehicleMakeSchema, vehicleModelSchema, vehicleSchema } from '@erp/shared'
+import { type SearchVehiclesInput, vehicleImportResultSchema, type VehicleInput, vehicleListSchema, vehicleMakeSchema, vehicleModelSchema, vehicleSchema } from '@erp/shared'
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 
@@ -48,4 +48,14 @@ export function vehicleModelsQueryOptions(makeId: string | undefined) {
 export async function resolveVehicleModel(make: string, model: string) {
   const { data } = await api.post('/vehicles/models', { make, model })
   return vehicleModelSchema.parse(data.model)
+}
+
+/** Importa vehículos del CSV (solo Administrador). Los clientes deben existir. */
+export function useImportVehicles() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (rows: Record<string, string>[]) =>
+      vehicleImportResultSchema.parse((await api.post('/vehicles/import', { rows })).data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: vehiclesKeys.all }),
+  })
 }

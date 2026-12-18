@@ -1,4 +1,4 @@
-import { searchCustomersSchema, customerInputSchema } from '@erp/shared'
+import { searchCustomersSchema, customerInputSchema, importCustomersSchema } from '@erp/shared'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { validate } from '../../lib/validate.ts'
@@ -15,6 +15,9 @@ export function customersRoutes(service: CustomersService) {
     .use(requireSession)
     .get('/', validate('query', searchCustomersSchema), async (c) =>
       c.json(await service.search(c.var.user, c.req.valid('query'))),
+    )
+    .post('/import', requireRole('admin'), validate('json', importCustomersSchema), async (c) =>
+      c.json(await service.importMany(c.var.user, c.req.valid('json'))),
     )
     .get('/:id', validate('param', idParam), async (c) =>
       c.json(await service.get(c.var.user, c.req.valid('param').id)),

@@ -1,4 +1,4 @@
-import { type Customer, customerSchema, customerListSchema } from '@erp/shared'
+import { type Customer, customerImportResultSchema, customerSchema, customerListSchema } from '@erp/shared'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { ADMIN, createTestEnv } from './helpers.ts'
 
@@ -177,5 +177,44 @@ describe('/api/customers', () => {
       const put = await env.request(`/api/customers/${juan.id}`, { method: 'PUT', cookie: mechanicCookie, body: data() })
       expect(put.status).toBe(403)
     })
+  })
+})
+
+describe('POST /api/customers/import', () => {
+  const header = {
+    'Nombre del cliente': 'IMPORTADO UNO  SA',
+    RFC: 'IUN010101AB1',
+    Móvil: '61 275 37',
+    Email: 'a@x.com, b@x.com',
+    'Término de pago': '15 días',
+    'Lista de precios - Nombre de la lista': 'NO EXISTE',
+    'Domicilio calle': 'CALLE 3',
+    'Domicilio número exterior': '10',
+    'Domicilio localidad': '',
+  }
+
+  it('importa limpiando los datos y no duplica al repetir', async () => {
+    const rows = [header, { ...header, 'Nombre del cliente': ' ', RFC: '' }]
+    const res = await env.request('/api/customers/import', { method: 'POST', cookie: adminCookie, body: { rows } })
+    expect(res.status).toBe(200)
+    const out = customerImportResultSchema.parse(await res.json())
+    expect(out.imported).toBe(1)
+    expect(out.errors).toEqual([{ row: 3, message: 'Falta el nombre del cliente' }])
+    expect(out.warnings.length).toBeGreaterThan(0)
+
+    const [found] = (await search('IMPORTADO UNO')).items
+    expect(found).toMatchObject({ name: 'IMPORTADO UNO SA', phone: '', email: 'a@x.com', address: 'CALLE 3 10' })
+    expect(found?.notes).toContain('Teléfono original: 61 275 37')
+
+    const again = customerImportResultSchema.parse(
+      await (await env.request('/api/customers/import', { method: 'POST', cookie: adminCookie, body: { rows: [header] } })).json(),
+    )
+    expect(again.imported).toBe(0)
+    expect(again.skipped).toHaveLength(1)
+  })
+
+  it('solo el Administrador importa', async () => {
+    const res = await env.request('/api/customers/import', { method: 'POST', cookie: mechanicCookie, body: { rows: [header] } })
+    expect(res.status).toBe(403)
   })
 })

@@ -5,7 +5,7 @@ import type { VehicleInput } from '@erp/shared'
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, '\\$&')
 
 /**
- * Cada palabra debe aparecer en las placas, el VIN (sin separadores),
+ * Cada palabra debe aparecer en las placas, el número económico, el VIN (sin separadores),
  * la marca, el modelo, el color o el año. "versa abc" encuentra un Versa con placas ABC-123.
  */
 function searchFilter(q: string) {
@@ -18,6 +18,7 @@ function searchFilter(q: string) {
       return or(
         code ? like(vehicles.plates, codePattern) : undefined,
         code ? like(vehicles.vin, codePattern) : undefined,
+        sql`unaccent(${vehicles.unitNumber}) ilike unaccent(${pattern})`,
         sql`unaccent(${vehicles.make}) ilike unaccent(${pattern})`,
         sql`unaccent(${vehicles.model}) ilike unaccent(${pattern})`,
         sql`unaccent(${vehicles.color}) ilike unaccent(${pattern})`,
@@ -49,6 +50,22 @@ export function createVehiclesRepo(db: DbConn) {
         db.select({ n: count() }).from(vehicles).where(filter),
       ])
       return { items, total: total?.n ?? 0 }
+    },
+
+    /** Lo que identifica a cada vehículo (para no duplicar al importar). */
+    async identities(workshopId: string) {
+      return db
+        .select({
+          customerId: vehicles.customerId,
+          vin: vehicles.vin,
+          plates: vehicles.plates,
+          make: vehicles.make,
+          model: vehicles.model,
+          year: vehicles.year,
+          unitNumber: vehicles.unitNumber,
+        })
+        .from(vehicles)
+        .where(eq(vehicles.workshopId, workshopId))
     },
 
     async get(workshopId: string, id: string) {

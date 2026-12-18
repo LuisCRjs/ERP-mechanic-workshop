@@ -69,6 +69,11 @@ export function createCustomersRepo(db: DbConn) {
         .where(and(eq(customers.workshopId, workshopId), inArray(customers.id, ids)))
     },
 
+    /** Nombre y RFC de todos los clientes (para no duplicar al importar). */
+    async identities(workshopId: string) {
+      return db.select({ id: customers.id, name: customers.name, rfc: customers.rfc }).from(customers).where(eq(customers.workshopId, workshopId))
+    },
+
     async create(workshopId: string, data: CustomerInput) {
       const [row] = await db
         .insert(customers)

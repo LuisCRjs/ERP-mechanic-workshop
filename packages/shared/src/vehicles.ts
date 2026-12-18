@@ -46,6 +46,8 @@ export const vehicleInputSchema = z.object({
   make: required('La marca es obligatoria', 50),
   model: required('El modelo es obligatorio', 50),
   year: vehicleYearSchema,
+  /** Número económico: el que la flotilla le pone a la unidad. */
+  unitNumber: optionalText(30).default(null),
   color: optionalText(30),
   engine: optionalText(60),
   notes: optionalText(1000),
@@ -75,6 +77,7 @@ export const vehicleSchema = z.object({
   modelId: z.uuid(),
   plates: z.string().nullable(),
   vin: z.string().nullable(),
+  unitNumber: z.string().nullable(),
   make: z.string(),
   model: z.string(),
   year: z.number().int().nullable(),

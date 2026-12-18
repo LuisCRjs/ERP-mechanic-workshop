@@ -58,6 +58,11 @@ export function OrdersTable({
                     <span>
                       Placas <span className="font-mono text-foreground">{o.vehicle.plates ?? '—'}</span>
                     </span>
+                    {o.vehicle.unitNumber ? (
+                      <span>
+                        No. económico <span className="font-mono text-foreground">{o.vehicle.unitNumber}</span>
+                      </span>
+                    ) : null}
                     <span>
                       Serie <span className="font-mono text-foreground">{o.vehicle.vin ?? '—'}</span>
                     </span>
