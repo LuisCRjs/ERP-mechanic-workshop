@@ -1,5 +1,10 @@
 import type { VehicleRow } from '@erp/db'
 import {
+  customerNameKey,
+  type ImportVehiclesInput,
+  VEHICLE_IMPORT_COLUMNS,
+  type VehicleImportResult,
+  vehicleInputSchema,
   type Customer,
   type ResolveModelInput,
   type SearchVehiclesInput,
@@ -24,6 +29,7 @@ function toVehicle(v: VehicleRow, owner: Pick<Customer, 'id' | 'name' | 'phone'>
     modelId: v.modelId,
     plates: v.plates,
     vin: v.vin,
+    unitNumber: v.unitNumber,
     make: v.make,
     model: v.model,
     year: v.year,
@@ -126,6 +132,75 @@ export function createVehiclesService({ repo, customers }: { repo: VehiclesRepo;
       const owner = await ownerOf(actor, data.customerId)
       const row = await repo.create(actor.workshopId, await withCatalog(actor, data)).catch(translateDuplicate)
       return toVehicle(row, owner)
+    },
+
+    /**
+     * Importa vehículos del CSV, ligando cada uno a su cliente por nombre. Seguro de repetir:
+     * se omite el que ya existe (mismo VIN o placas; sin ninguno de los dos, mismo cliente + marca + modelo + año + No. económico).
+     * Cada renglón es independiente.
+     */
+    async importMany(actor: SessionUser, { rows }: ImportVehiclesInput): Promise<VehicleImportResult> {
+      const result: VehicleImportResult = { imported: 0, skipped: [], warnings: [], errors: [] }
+      const owners = await customers.idsByName(actor)
+      const existing = await repo.identities(actor.workshopId)
+      const vins = new Set(existing.flatMap((v) => (v.vin ? [v.vin] : [])))
+      const plates = new Set(existing.flatMap((v) => (v.plates ? [v.plates] : [])))
+      const same = (v: { customerId: string; make: string; model: string; year: number | null; unitNumber: string | null }) =>
+        [v.customerId, v.make, v.model, v.year ?? '', v.unitNumber ?? ''].map((x) => customerNameKey(String(x))).join('|')
+      // Sin VIN ni placas no hay otra forma de reconocerlo: cliente + marca + modelo + año + No. económico.
+      const seen = new Set(existing.filter((v) => !v.vin && !v.plates).map(same))
+      const missing = new Set<string>()
+      const col = VEHICLE_IMPORT_COLUMNS
+
+      for (const [i, raw] of rows.entries()) {
+        const row = i + 2 // renglón del archivo (el 1 es el encabezado)
+        const cell = (k: keyof typeof col) => (raw[col[k]] ?? '').replace(/[ \t]+/g, ' ').trim()
+        const ownerName = cell('customer')
+        const ids = owners.get(customerNameKey(ownerName))
+        if (!ids?.length) {
+          missing.add(ownerName || '(vacío)')
+          result.errors.push({ row, message: `Cliente no encontrado: ${ownerName || '(vacío)'}` })
+          continue
+        }
+        if (ids.length > 1) {
+          result.errors.push({ row, message: `Hay ${ids.length} clientes llamados “${ownerName}”: no se sabe de cuál es` })
+          continue
+        }
+        const parsed = vehicleInputSchema.safeParse({
+          customerId: ids[0],
+          plates: cell('plates'),
+          vin: cell('vin'),
+          unitNumber: cell('unitNumber'),
+          make: cell('make'),
+          model: cell('model'),
+          year: cell('year'),
+          color: cell('color'),
+          engine: cell('engine'),
+          // Las notas pueden traer saltos de línea.
+          notes: (raw[col.notes] ?? '').trim(),
+        })
+        const label = [cell('make'), cell('model'), cell('year')].filter(Boolean).join(' ')
+        if (!parsed.success) {
+          const issue = parsed.error.issues[0]
+          result.errors.push({ row, message: `${label}: ${issue?.message ?? 'datos inválidos'}${issue?.path[0] ? ` (${String(issue.path[0])})` : ''}` })
+          continue
+        }
+        const data = parsed.data
+        const key = same({ customerId: data.customerId, make: data.make, model: data.model, year: data.year, unitNumber: data.unitNumber })
+        if ((data.vin && vins.has(data.vin)) || (data.plates && plates.has(data.plates)) || (!data.vin && !data.plates && seen.has(key))) {
+          result.skipped.push({ row, message: `${ownerName} · ${label}: ya existe` })
+          continue
+        }
+        await repo.create(actor.workshopId, await withCatalog(actor, data))
+        if (data.vin) vins.add(data.vin)
+        if (data.plates) plates.add(data.plates)
+        if (!data.vin && !data.plates) seen.add(key)
+        result.imported++
+      }
+      if (missing.size) {
+        result.warnings.push({ row: 0, message: `Clientes que no existen (impórtalos primero): ${[...missing].slice(0, 5).join(', ')}${missing.size > 5 ? '…' : ''}` })
+      }
+      return result
     },
 
     /** Cambiar `customerId` reasigna el vehículo a su nuevo dueño. */

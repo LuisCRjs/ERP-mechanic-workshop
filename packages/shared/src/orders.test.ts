@@ -60,7 +60,7 @@ describe('createOrderSchema', () => {
   it('acepta un vehículo nuevo con dueño registrado o nuevo, validando sus datos', () => {
     const newVehicle = (owner: object, extra: object = {}) => ({
       mode: 'new',
-      data: { plates: 'abc-123', vin: '', make: 'Nissan', model: 'Versa', year: '', color: '', engine: '', notes: '', owner, ...extra },
+      data: { plates: 'abc-123', vin: '', unitNumber: '', make: 'Nissan', model: 'Versa', year: '', color: '', engine: '', notes: '', owner, ...extra },
     })
     const parsed = createOrderSchema.parse({ ...base, vehicle: newVehicle({ mode: 'existing', id: vehicleId }) })
     expect(parsed.vehicle).toMatchObject({ mode: 'new', data: { plates: 'ABC123', year: null, owner: { id: vehicleId } } })

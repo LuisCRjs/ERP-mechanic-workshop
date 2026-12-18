@@ -63,7 +63,7 @@ describe('searchCustomersSchema', () => {
 
 describe('formatPhone', () => {
   it('agrupa números de 10 dígitos y deja los demás igual', () => {
-    expect(formatPhone('5512345678')).toBe('55 1234 5678')
+    expect(formatPhone('5512345678')).toBe('551 234 5678')
     expect(formatPhone('+525512345678')).toBe('+525512345678')
   })
 })

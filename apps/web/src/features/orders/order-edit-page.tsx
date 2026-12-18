@@ -76,7 +76,7 @@ export function OrderEditPage({
                   ) : null}
                 </div>
                 <div className="text-sm text-muted-foreground">
-                  {order.customer.name} · {formatPhone(order.customer.phone)}
+                  {[order.customer.name, order.customer.phone && formatPhone(order.customer.phone)].filter(Boolean).join(' · ')}
                 </div>
               </div>
             </div>

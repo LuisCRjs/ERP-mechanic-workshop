@@ -32,6 +32,9 @@ export function VehicleFields({ prefix = '', autoFocus }: { prefix?: string; aut
       <Field id={p.id('plates')} label="Placas (opcional)" error={p.error('plates')}>
         <Input autoComplete="off" className="uppercase" {...input('plates')} />
       </Field>
+      <Field id={p.id('unitNumber')} label="No. económico (opcional)" error={p.error('unitNumber')}>
+        <Input autoComplete="off" className="uppercase" {...input('unitNumber')} />
+      </Field>
       <Field id={p.id('color')} label="Color (opcional)" error={p.error('color')}>
         <Input autoComplete="off" {...input('color')} />
       </Field>

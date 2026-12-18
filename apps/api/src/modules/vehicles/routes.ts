@@ -1,4 +1,4 @@
-import { resolveModelSchema, searchVehiclesSchema, vehicleInputSchema } from '@erp/shared'
+import { importVehiclesSchema, resolveModelSchema, searchVehiclesSchema, vehicleInputSchema } from '@erp/shared'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { validate } from '../../lib/validate.ts'
@@ -20,6 +20,9 @@ export function vehiclesRoutes(service: VehiclesService) {
     )
     .post('/models', canEdit, validate('json', resolveModelSchema), async (c) =>
       c.json(await service.resolveModel(c.var.user, c.req.valid('json')), 201),
+    )
+    .post('/import', requireRole('admin'), validate('json', importVehiclesSchema), async (c) =>
+      c.json(await service.importMany(c.var.user, c.req.valid('json'))),
     )
     .get('/', validate('query', searchVehiclesSchema), async (c) =>
       c.json(await service.search(c.var.user, c.req.valid('query'))),

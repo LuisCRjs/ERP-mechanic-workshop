@@ -28,7 +28,7 @@ export function VehiclesTable({
   onReceive?: (v: Vehicle) => void
 }) {
   const actions = onEdit || onReceive
-  const columns = 4 + (showOwner ? 1 : 0) + (actions ? 1 : 0)
+  const columns = 5 + (showOwner ? 1 : 0) + (actions ? 1 : 0)
   return (
     <div className="rounded-lg border bg-background">
       <Table className={dimmed ? 'opacity-60 transition-opacity' : undefined}>
@@ -36,6 +36,7 @@ export function VehiclesTable({
           <TableRow>
             <TableHead>Vehículo</TableHead>
             <TableHead>Placas</TableHead>
+            <TableHead>No. económico</TableHead>
             <TableHead>Color</TableHead>
             <TableHead>VIN</TableHead>
             {showOwner ? <TableHead>Dueño</TableHead> : null}
@@ -63,6 +64,7 @@ export function VehiclesTable({
                   {v.engine ? <div className="text-xs font-normal text-muted-foreground">{v.engine}</div> : null}
                 </TableCell>
                 <TableCell className="font-mono">{v.plates ?? dash}</TableCell>
+                <TableCell className="font-mono">{v.unitNumber ?? dash}</TableCell>
                 <TableCell>{v.color ?? dash}</TableCell>
                 <TableCell className="font-mono text-xs">{v.vin ?? dash}</TableCell>
                 {showOwner ? (

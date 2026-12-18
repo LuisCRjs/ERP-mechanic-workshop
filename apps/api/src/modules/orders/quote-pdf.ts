@@ -132,10 +132,11 @@ export function renderQuotePdf({
     return doc.y
   }
   const v = order.vehicle
-  const afterCustomer = block(MARGIN, 'Cliente', [order.customer.name, `Tel. ${formatPhone(order.customer.phone)}`])
+  const afterCustomer = block(MARGIN, 'Cliente', [order.customer.name, ...(order.customer.phone ? [`Tel. ${formatPhone(order.customer.phone)}`] : [])])
   const afterVehicle = block(MARGIN + half + 20, 'Vehículo', [
     vehicleLabel(v),
     [v.plates && `Placas ${v.plates}`, `${integer.format(order.mileage)} km`].filter(Boolean).join(' · '),
+    ...(v.unitNumber ? [`No. económico ${v.unitNumber}`] : []),
     ...(v.vin ? [`VIN ${v.vin}`] : []),
   ])
   y = Math.max(afterCustomer, afterVehicle) + 12

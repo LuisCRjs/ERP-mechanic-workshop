@@ -25,7 +25,7 @@ export function CustomerFields({ prefix = '', autoFocus }: { prefix?: string; au
         </Field>
       </div>
       <Field id={p.id('phone')} label="Teléfono" error={p.error('phone')}>
-        <Input type="tel" inputMode="tel" autoComplete="off" placeholder="55 1234 5678" {...input('phone')} />
+        <Input type="tel" inputMode="tel" autoComplete="off" placeholder="961 123 4567" {...input('phone')} />
       </Field>
       <Field id={p.id('email')} label="Correo (opcional)" error={p.error('email')}>
         <Input type="email" autoComplete="off" {...input('email')} />

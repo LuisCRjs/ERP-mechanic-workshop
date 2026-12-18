@@ -16,3 +16,4 @@ examples_xml/
 /*.xlsx
 # Salidas de scripts locales (limpiezas, pruebas de IA)
 scripts/**/out/
+docs/

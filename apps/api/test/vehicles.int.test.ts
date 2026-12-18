@@ -1,4 +1,4 @@
-import { type Customer, customerSchema, type Vehicle, vehicleListSchema, vehicleSchema } from '@erp/shared'
+import { type Customer, customerSchema, type Vehicle, vehicleImportResultSchema, vehicleListSchema, vehicleSchema } from '@erp/shared'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { ADMIN, createTestEnv } from './helpers.ts'
 
@@ -61,11 +61,18 @@ describe('/api/vehicles', () => {
       plates: 'abc-123-d',
       vin: '3n1cn7ad5kl812345',
       year: '2019',
+      unitNumber: ' eco-45 ',
       color: 'Rojo',
       engine: '1.6L Advance',
     })
     await create({ make: 'Volkswagen', model: 'Jetta', plates: 'XYZ9876', year: 2015 })
     await create({ customerId: beto.id, make: 'Chevrolet', model: 'Aveo' })
+  })
+
+  it('encuentra el vehículo por su número económico', async () => {
+    const res = await env.request('/api/vehicles?q=ECO-45', { cookie: adminCookie })
+    expect(res.status).toBe(200)
+    expect(vehicleListSchema.parse(await res.json()).items.map((v) => v.id)).toEqual([versa.id])
   })
 
   it('crea el vehículo normalizado y con su dueño', () => {
@@ -74,6 +81,7 @@ describe('/api/vehicles', () => {
       customer: { id: ana.id, name: 'Ana Vehículos', phone: '5511110000' },
       plates: 'ABC123D',
       vin: '3N1CN7AD5KL812345',
+      unitNumber: 'eco-45',
       make: 'Nissan',
       model: 'Versa',
       year: 2019,
@@ -200,5 +208,49 @@ describe('/api/vehicles', () => {
       const put = await env.request(`/api/vehicles/${versa.id}`, { method: 'PUT', cookie: mechanicCookie, body: data() })
       expect(put.status).toBe(403)
     })
+  })
+})
+
+describe('POST /api/vehicles/import', () => {
+  const row = (extra: Record<string, string> = {}) => ({
+    Cliente: 'ana  vehículos',
+    'No. económico': 'V-1',
+    VIN: '1HGCM82633A004352',
+    Marca: 'Honda',
+    Modelo: 'Accord',
+    Año: '2003',
+    Color: 'Gris',
+    'Motor / versión': '2.4L',
+    Notas: 'No. de motor: ABC123',
+    ...extra,
+  })
+  const post = async (rows: unknown[], cookie = adminCookie) =>
+    env.request('/api/vehicles/import', { method: 'POST', cookie, body: { rows } })
+
+  it('liga al cliente por nombre, informa los errores y no duplica al repetir', async () => {
+    const rows = [row(), row({ Cliente: 'Nadie', VIN: '' }), row({ VIN: 'corto', Marca: '' })]
+    const res = await post(rows)
+    expect(res.status).toBe(200)
+    const out = vehicleImportResultSchema.parse(await res.json())
+    expect(out.imported).toBe(1)
+    expect(out.errors.map((e) => e.row)).toEqual([3, 4])
+    expect(out.errors[0]?.message).toContain('Cliente no encontrado')
+
+    const found = vehicleListSchema.parse(await (await env.request('/api/vehicles?q=V-1', { cookie: adminCookie })).json())
+    expect(found.items[0]).toMatchObject({ customerId: ana.id, make: 'Honda', model: 'Accord', year: 2003, unitNumber: 'V-1', vin: '1HGCM82633A004352' })
+
+    const again = vehicleImportResultSchema.parse(await (await post([row()])).json())
+    expect(again.imported).toBe(0)
+    expect(again.skipped).toHaveLength(1)
+  })
+
+  it('dos unidades iguales con VIN distinto no se toman por repetidas', async () => {
+    const twin = (vin: string) => row({ Modelo: 'Pilot', 'No. económico': '', VIN: vin })
+    const out = vehicleImportResultSchema.parse(await (await post([twin('2HKYF18523H500001'), twin('2HKYF18523H500002')])).json())
+    expect(out.imported).toBe(2)
+  })
+
+  it('solo el Administrador importa', async () => {
+    expect((await post([row()], mechanicCookie)).status).toBe(403)
   })
 })

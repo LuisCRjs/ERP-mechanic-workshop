@@ -19,6 +19,7 @@ export type PickedVehicle = Pick<Vehicle, 'id' | 'make' | 'model' | 'year' | 'pl
 const emptyVehicle = {
   plates: '',
   vin: '',
+  unitNumber: '',
   make: '',
   model: '',
   year: '',

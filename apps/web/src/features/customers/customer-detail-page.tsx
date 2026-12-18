@@ -34,7 +34,7 @@ export function CustomerDetailPage({ customer }: { customer: Customer }) {
   const editVehicles = canEditVehicles(me.role)
 
   const details: [string, React.ReactNode][] = [
-    ['Teléfono', <a href={`tel:${customer.phone}`} className="tabular-nums hover:underline">{formatPhone(customer.phone)}</a>],
+    ['Teléfono', customer.phone ? <a href={`tel:${customer.phone}`} className="tabular-nums hover:underline">{formatPhone(customer.phone)}</a> : null],
     ['Correo', customer.email],
     ['RFC', customer.rfc && <span className="font-mono">{customer.rfc}</span>],
     ['Dirección', customer.address],

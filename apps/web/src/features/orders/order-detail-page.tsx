@@ -155,9 +155,11 @@ export function OrderDetailPage({ order }: { order: OrderDetail }) {
                 ],
                 [
                   'Teléfono',
-                  <a href={`tel:${order.customer.phone}`} className="tabular-nums hover:underline">
-                    {formatPhone(order.customer.phone)}
-                  </a>,
+                  order.customer.phone ? (
+                    <a href={`tel:${order.customer.phone}`} className="tabular-nums hover:underline">
+                      {formatPhone(order.customer.phone)}
+                    </a>
+                  ) : null,
                 ],
               ]}
             />
@@ -167,6 +169,7 @@ export function OrderDetailPage({ order }: { order: OrderDetail }) {
               rows={[
                 ['Vehículo', vehicleLabel(order.vehicle)],
                 ['Placas', order.vehicle.plates && <span className="font-mono">{order.vehicle.plates}</span>],
+                ['No. económico', order.vehicle.unitNumber && <span className="font-mono">{order.vehicle.unitNumber}</span>],
                 ['VIN', order.vehicle.vin && <span className="font-mono">{order.vehicle.vin}</span>],
                 ['Kilometraje', <span className="tabular-nums">{formatMileage(order.mileage)}</span>],
               ]}

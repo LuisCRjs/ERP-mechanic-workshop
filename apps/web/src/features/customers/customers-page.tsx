@@ -103,9 +103,13 @@ export function CustomersPage({
                     {c.notes ? <div className="max-w-sm truncate text-xs text-muted-foreground">{c.notes}</div> : null}
                   </TableCell>
                   <TableCell className="tabular-nums whitespace-nowrap">
-                    <a href={`tel:${c.phone}`} className="hover:underline">
-                      {formatPhone(c.phone)}
-                    </a>
+                    {c.phone ? (
+                      <a href={`tel:${c.phone}`} className="hover:underline">
+                        {formatPhone(c.phone)}
+                      </a>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
                   </TableCell>
                   <TableCell>{c.email ?? <span className="text-muted-foreground">—</span>}</TableCell>
                   <TableCell className="font-mono text-xs">

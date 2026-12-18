@@ -33,7 +33,7 @@ function makeOrder(status: OrderStatus, extra: Partial<OrderDetail> = {}): Order
     customerId: '00000000-0000-4000-8000-0000000000a1',
     customer: { id: '00000000-0000-4000-8000-0000000000a1', name: 'Ana', phone: '5511110000' },
     vehicleId: '00000000-0000-4000-8000-000000000123',
-    vehicle: { id: '00000000-0000-4000-8000-000000000123', make: 'Nissan', model: 'Versa', year: 2019, plates: null, vin: null },
+    vehicle: { id: '00000000-0000-4000-8000-000000000123', make: 'Nissan', model: 'Versa', year: 2019, plates: null, vin: null, unitNumber: null },
     mileage: 1000,
     fuelLevel: null,
     reason: null,

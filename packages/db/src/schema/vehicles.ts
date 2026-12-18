@@ -61,6 +61,8 @@ export const vehicles = pgTable(
     make: text().notNull(),
     model: text().notNull(),
     year: integer(),
+    /** Número económico de la unidad (flotillas). Opcional. */
+    unitNumber: text(),
     color: text(),
     /** Motor o versión: "1.6L Advance". */
     engine: text(),

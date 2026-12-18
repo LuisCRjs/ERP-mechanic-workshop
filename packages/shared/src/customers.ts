@@ -69,8 +69,8 @@ export const customerListSchema = z.object({
 })
 export type CustomerList = z.infer<typeof customerListSchema>
 
-/** Formatea un teléfono guardado (solo dígitos) para mostrarlo: 55 1234 5678. */
+/** Formatea un teléfono guardado (solo dígitos) para mostrarlo: 961 123 4567. */
 export function formatPhone(phone: string) {
-  const m = /^(\d{2})(\d{4})(\d{4})$/.exec(phone)
+  const m = /^(\d{3})(\d{3})(\d{4})$/.exec(phone)
   return m ? `${m[1]} ${m[2]} ${m[3]}` : phone
 }
