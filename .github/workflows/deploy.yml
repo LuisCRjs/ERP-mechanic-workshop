@@ -1,0 +1,63 @@
+name: Deploy
+
+# Corre cuando CI pasa en main (o a mano). No hace nada hasta que exista la
+# variable de repositorio DEPLOY_ENABLED=true (ver docs/deploy.md).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+
+      - name: Publish images to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          owner="$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')"
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for app in api web; do
+            image="ghcr.io/$owner/erp-taller-$app"
+            docker build -f "apps/$app/Dockerfile" --build-arg APP_VERSION="$SHA" \
+              -t "$image:$SHA" -t "$image:latest" .
+            docker push "$image:$SHA"
+            docker push "$image:latest"
+          done
+
+      - name: Deploy over SSH
+        env:
+          SSH_KEY: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.LIGHTSAIL_KNOWN_HOSTS }}
+          HOST: ${{ secrets.LIGHTSAIL_HOST }}
+          SSH_USER: ${{ secrets.LIGHTSAIL_USER }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh_opts="-i $HOME/.ssh/id_deploy -o StrictHostKeyChecking=yes"
+          scp $ssh_opts docker-compose.prod.yml deploy/backup.sh "$SSH_USER@$HOST:/opt/erp/"
+          ssh $ssh_opts "$SSH_USER@$HOST" 'cd /opt/erp && chmod +x backup.sh \
+            && docker compose -f docker-compose.prod.yml pull \
+            && docker compose -f docker-compose.prod.yml up -d --remove-orphans \
+            && docker image prune -f'
