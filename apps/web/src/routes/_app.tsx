@@ -6,6 +6,7 @@ import { isActive, SEARCH_ITEM } from '@/components/app-shell/navigation'
 import { SearchButton, Sidebar, WorkshopBrand } from '@/components/app-shell/sidebar'
 import { useSidebar } from '@/components/app-shell/sidebar-store'
 import { sessionQueryOptions, useCurrentUser } from '@/features/auth/session'
+import { usePendingNotice } from '@/features/orders/use-pending-notice'
 import { workshopQueryOptions } from '@/features/workshop/api'
 import { authClient } from '@/lib/auth-client'
 import { applyBrand } from '@/lib/theme'
@@ -26,6 +27,7 @@ function AppLayout() {
   const { queryClient } = Route.useRouteContext()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const { mobileOpen, setMobileOpen } = useSidebar()
+  const pendingCount = usePendingNotice(user.role)
   const { data: workshop } = useQuery(workshopQueryOptions)
 
   // La app toma el color del taller; se recuerda para pintarlo al recargar sin esperar a la API.
@@ -42,7 +44,7 @@ function AppLayout() {
 
   return (
     <div className="min-h-svh bg-muted/40">
-      <Sidebar user={user} workshop={workshop} onLogout={logout} />
+      <Sidebar user={user} workshop={workshop} pendingCount={pendingCount} onLogout={logout} />
       <div className="md:pl-60">
         {/* En pantallas chicas el menú se abre con este botón. */}
         <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background px-3 md:hidden">

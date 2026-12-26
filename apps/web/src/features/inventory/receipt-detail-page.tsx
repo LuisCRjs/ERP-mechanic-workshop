@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentUser } from '@/features/auth/session'
 import { readApiError } from '@/lib/api'
+import { expectedText, useExpectedParts } from './expected-parts'
 import { useApplyReceipt, useCancelReceipt, useDeleteReceipt } from './api'
 import { canManageInventory } from './permissions'
 import { formatDay, ReceiptStatusBadge } from './receipts-page'
@@ -23,6 +24,9 @@ export function ReceiptDetailPage({ receipt }: { receipt: Receipt }) {
   const apply = useApplyReceipt()
   const cancel = useCancelReceipt()
   const remove = useDeleteReceipt()
+  const expected = useExpectedParts(receipt.status === 'draft' ? receipt.supplier.id : '').filter((r) =>
+    receipt.lines.some((l) => l.part.id === r.part.id),
+  )
   const [confirm, setConfirm] = useState<Confirm>(null)
   const [reason, setReason] = useState('')
   const busy = apply.isPending || cancel.isPending || remove.isPending
@@ -167,6 +171,17 @@ export function ReceiptDetailPage({ receipt }: { receipt: Receipt }) {
                   : 'El borrador no afectó existencias; se borra por completo.'}
             </DialogDescription>
           </DialogHeader>
+          {confirm === 'apply' && expected.length ? (
+            <div className="grid gap-1 rounded-md border p-3 text-sm">
+              <p className="font-medium">Trae piezas pedidas para estas órdenes:</p>
+              <ul className="grid gap-1">
+                {expected.map((r) => (
+                  <li key={r.id}>{expectedText(r)}</li>
+                ))}
+              </ul>
+              <p className="text-muted-foreground">Se marcan como recibidas hasta donde alcance la cantidad.</p>
+            </div>
+          ) : null}
           {confirm === 'cancel' ? (
             <Textarea aria-label="Motivo de la cancelación" placeholder="Motivo (obligatorio)" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
           ) : null}

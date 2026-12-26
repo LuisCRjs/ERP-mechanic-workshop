@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { FUEL_LEVEL_LABELS, BELONGING_LABELS, type Belonging, type FuelLevel, orderStatusSchema } from './orders.ts'
+import { partStepSchema } from './order-parts.ts'
 import { customerPaymentKindSchema } from './payments.ts'
 import { discountTypeSchema, itemKindSchema, laborModeSchema } from './quotes.ts'
 import { paymentMethodSchema } from './suppliers.ts'
@@ -68,6 +69,20 @@ export const orderEventDataSchema = z.discriminatedUnion('action', [
     action: z.literal('discount_changed'),
     data: z.object({ from: discountSnapshotSchema, to: discountSnapshotSchema }),
   }),
+  /** Mecánico responsable, por nombre (null = sin asignar). */
+  z.object({
+    action: z.literal('mechanic_assigned'),
+    data: z.object({ from: z.string().nullable(), to: z.string().nullable() }),
+  }),
+  z.object({
+    action: z.literal('diagnosis_updated'),
+    data: z.object({ from: z.string().nullable(), to: z.string().nullable() }),
+  }),
+  z.object({ action: z.literal('quote_sent'), data: z.object({ sent: z.boolean() }) }),
+  z.object({ action: z.literal('pending_taken'), data: z.object({ taken: z.boolean() }) }),
+  /** Seguimiento de una refacción: pedida, llegó, no le quedó… */
+  z.object({ action: z.literal('part_tracking'), data: partStepSchema }),
+  z.object({ action: z.literal('note_added'), data: z.object({ text: z.string() }) }),
   /** Cobros y devoluciones (los registra el módulo `payments`). */
   z.object({ action: z.literal('payment_created'), data: paymentSnapshotSchema }),
   z.object({ action: z.literal('payment_cancelled'), data: paymentSnapshotSchema.extend({ reason: z.string() }) }),

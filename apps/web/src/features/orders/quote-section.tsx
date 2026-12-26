@@ -7,6 +7,7 @@ import {
   type OrderDiscountFormValues,
   type OrderDiscountInput,
   type OrderItem,
+  type OrderPartTrack,
   orderDiscountSchema,
   STOCK_ISSUED_STATUSES,
   toHundredths,
@@ -24,6 +25,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { readApiError } from '@/lib/api'
 import { orderStockQueryOptions, useDeleteOrderItem, useSetOrderDiscount } from './api'
 import { ItemForm } from './item-form'
+import { PartSituationText } from './part-situation'
+import { orderPartsQueryOptions } from './parts-api'
 import { showServerErrors } from './server-errors'
 
 type Editing = { mode: 'new'; kind: OrderItem['kind'] } | { mode: 'edit'; itemId: string } | null
@@ -37,6 +40,9 @@ export function QuoteSection({ order, editable }: { order: OrderDetail; editable
   // Terminada o entregada: las refacciones ya salieron. Cancelada: pudo quedar alguna fuera.
   const issued = STOCK_ISSUED_STATUSES.includes(order.status)
   const { data: stock } = useQuery({ ...orderStockQueryOptions(order.id), enabled: issued || order.status === 'cancelled' })
+  const inWork = order.status === 'approved' || order.status === 'in_progress'
+  const { data: tracks } = useQuery({ ...orderPartsQueryOptions(order.id), enabled: inWork })
+  const trackOf = new Map((inWork ? (tracks ?? []) : []).map((t) => [t.itemId, t]))
   const issuedQty = new Map((stock ?? []).filter((l) => Number(l.issued) > 0).map((l) => [l.itemId, l.issued]))
 
   return (
@@ -96,6 +102,7 @@ export function QuoteSection({ order, editable }: { order: OrderDetail; editable
                     orderId={order.id}
                     item={item}
                     issued={issuedQty.get(item.id) ?? null}
+                    track={trackOf.get(item.id)}
                     editable={editable && editing === null}
                     onEdit={() => setEditing({ mode: 'edit', itemId: item.id })}
                   />
@@ -133,6 +140,7 @@ function ItemRow({
   orderId,
   item,
   issued,
+  track,
   editable,
   onEdit,
 }: {
@@ -140,6 +148,8 @@ function ItemRow({
   item: OrderItem
   /** Cantidad que salió del almacén por esta partida. */
   issued: string | null
+  /** Situación de la refacción, si la orden está aprobada. */
+  track?: OrderPartTrack
   editable: boolean
   onEdit: () => void
 }) {
@@ -165,6 +175,7 @@ function ItemRow({
           <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-label={item.kind === 'part' ? 'Refacción' : 'Mano de obra'} />
           <span>
             {item.description}
+            {track ? <PartSituationText part={track} className="ml-2" /> : null}
             {issued ? (
               <span className="ml-2 inline-flex items-center gap-1 text-xs text-success">
                 <PackageCheck className="size-3.5" aria-hidden /> Salió del almacén

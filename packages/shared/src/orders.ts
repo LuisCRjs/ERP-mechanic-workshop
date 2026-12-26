@@ -183,6 +183,18 @@ export const searchOrdersSchema = z.object({
 })
 export type SearchOrdersInput = z.infer<typeof searchOrdersSchema>
 
+export const mechanicSchema = z.object({ id: z.uuid(), name: z.string() })
+export type Mechanic = z.infer<typeof mechanicSchema>
+
+/** Avance escrito durante el trabajo. No se edita ni se borra. */
+export const orderNoteSchema = z.object({
+  id: z.uuid(),
+  text: z.string(),
+  author: z.object({ id: z.uuid(), name: z.string() }),
+  createdAt: z.coerce.date(),
+})
+export type OrderNote = z.infer<typeof orderNoteSchema>
+
 export const orderSchema = z.object({
   id: z.uuid(),
   /** Consecutivo por taller. En pantalla: `formatOrderNumber`. */
@@ -211,6 +223,15 @@ export const orderSchema = z.object({
   belongings: belongingSchema.array(),
   otherBelongings: z.string().nullable(),
   damageNotes: z.string().nullable(),
+  /** Lo que el mecánico encontró: la falla o, en un preventivo, la revisión. */
+  diagnosis: z.string().nullable(),
+  /** Mecánico responsable; null = sin asignar. */
+  mechanic: mechanicSchema.nullable(),
+  /** Quién del mostrador está atendiendo el pendiente ("Lo tomo yo"); se limpia al cambiar de lista. */
+  takenBy: z.object({ id: z.uuid(), name: z.string() }).nullable(),
+  /** Cuándo se le envió la cotización al cliente (solo en `quote`). */
+  quoteSentAt: z.coerce.date().nullable(),
+  statusChangedAt: z.coerce.date(),
   /** Quién recibió el vehículo. */
   receivedBy: z.object({ id: z.uuid(), name: z.string() }),
   /** Total de la cotización con IVA. */
@@ -224,8 +245,11 @@ export const orderSchema = z.object({
 })
 export type Order = z.infer<typeof orderSchema>
 
-/** Orden con su cotización (partidas, descuento global y totales). */
-export const orderDetailSchema = orderSchema.extend({ quote: quoteSchema })
+/** Orden con su cotización (partidas, descuento global y totales) y los avances del trabajo. */
+export const orderDetailSchema = orderSchema.extend({
+  quote: quoteSchema,
+  notes: orderNoteSchema.array(),
+})
 export type OrderDetail = z.infer<typeof orderDetailSchema>
 
 export const orderListSchema = z.object({

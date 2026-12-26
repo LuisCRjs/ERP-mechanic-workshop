@@ -6,6 +6,7 @@ import {
   formatPhone,
   isOrderEditable,
   isQuoteEditable,
+  isWorkEditable,
   ORDER_STATUS_LABELS,
   type OrderDetail,
   vehicleLabel,
@@ -16,13 +17,17 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { quotePdfUrl } from './api'
+import { quotePdfUrl, useAddOrderNote, useSetOrderDiagnosis } from './api'
 import { formatDateTime, formatMileage } from './format'
 import { PaymentsSection } from '@/features/payments/payments-section'
 import { OrderHistory } from './order-history'
+import { PendingBar } from './pending-bar'
+import { PendingParts } from './pending-parts'
 import { QuoteSection } from './quote-section'
 import { OrderStatusBadge } from './status-badge'
+import { MechanicSelect } from './mechanic-select'
 import { StatusBar } from './status-bar'
+import { DiagnosisForm, NotesSection } from './work-sections'
 
 const dash = <span className="text-muted-foreground">—</span>
 
@@ -83,6 +88,24 @@ function ReceptionDetails({ order }: { order: OrderDetail }) {
   )
 }
 
+/** Diagnóstico y avances: los escribe el mecánico y el mostrador también puede. */
+function OrderWork({ order }: { order: OrderDetail }) {
+  const setDiagnosis = useSetOrderDiagnosis(order.id)
+  const addNote = useAddOrderNote(order.id)
+  const editable = isWorkEditable(order.status)
+  return (
+    <div className="grid gap-6">
+    <Card>
+      <CardContent className="grid gap-8 md:grid-cols-2">
+        <DiagnosisForm diagnosis={order.diagnosis} editable={editable} onSave={setDiagnosis.mutateAsync} />
+        <NotesSection notes={order.notes} editable={editable} onAdd={addNote.mutateAsync} />
+      </CardContent>
+    </Card>
+    <PendingParts orderId={order.id} />
+    </div>
+  )
+}
+
 /** Detalle de la orden de servicio: estado, cliente, vehículo, recepción, cotización e historial. */
 export function OrderDetailPage({ order }: { order: OrderDetail }) {
   const editable = isOrderEditable(order.status)
@@ -105,6 +128,7 @@ export function OrderDetailPage({ order }: { order: OrderDetail }) {
             <p className="text-sm text-muted-foreground">
               Recibido por {order.receivedBy.name} el {formatDateTime(order.createdAt)}
             </p>
+            <MechanicSelect order={order} editable={editable} />
           </div>
           <div className="flex gap-1">
             <Button variant="ghost" size="icon" asChild>
@@ -189,12 +213,17 @@ export function OrderDetailPage({ order }: { order: OrderDetail }) {
       <Tabs defaultValue="quote">
         <TabsList aria-label="Secciones de la orden">
           <TabsTrigger value="quote">Cotización</TabsTrigger>
+          <TabsTrigger value="work">Trabajo</TabsTrigger>
           <TabsTrigger value="payments">Cobros</TabsTrigger>
           <TabsTrigger value="reception">Gasolina e inventario</TabsTrigger>
           <TabsTrigger value="history">Historial</TabsTrigger>
         </TabsList>
-        <TabsContent value="quote">
+        <TabsContent value="quote" className="grid gap-4">
+          <PendingBar order={order} />
           <QuoteSection order={order} editable={isQuoteEditable(order.status)} />
+        </TabsContent>
+        <TabsContent value="work">
+          <OrderWork order={order} />
         </TabsContent>
         <TabsContent value="payments">
           <PaymentsSection order={order} />

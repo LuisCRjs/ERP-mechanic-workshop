@@ -7,6 +7,7 @@ import {
   type Part,
   PART_UNIT_LABELS,
   type PartProposal,
+  type PartRequest,
   type PartSummary,
 } from '@erp/shared'
 import { useQueryClient } from '@tanstack/react-query'
@@ -19,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useCurrentUser } from '@/features/auth/session'
 import { resolveVehicleModel } from '@/features/vehicles/api'
+import { expectedText } from './expected-parts'
 import { readApiError } from '@/lib/api'
 import { brandsQueryOptions, categoriesQueryOptions, matchCfdi, readInvoicePdf, useAddApplication, useSaveBrand, useSaveCategory } from './api'
 import { type CfdiInvoice, type CfdiLine, parseCfdi } from './cfdi'
@@ -151,6 +153,8 @@ export function PendingConcepts({
   onLink,
   onSkip,
   onExpense,
+  expected = [],
+  onExpected,
 }: {
   items: PendingConcept[]
   proposals: ProposalsState
@@ -159,6 +163,9 @@ export function PendingConcepts({
   onSkip: (index: number) => void
   /** Es gasto: se registrará en Gastos al guardar la entrada. */
   onExpense: (index: number) => void
+  /** Piezas pedidas a este proveedor para una orden: probablemente el concepto es una de ellas. */
+  expected?: PartRequest[]
+  onExpected?: (index: number, request: PartRequest) => void
 }) {
   const [creating, setCreating] = useState<{ index: number; defaults: Partial<CreatePartFormValues> } | null>(null)
   const [preparing, setPreparing] = useState<number | null>(null)
@@ -282,6 +289,18 @@ export function PendingConcepts({
                   <Button type="button" size="sm" onClick={() => onLink(i, p.existingPart!)}>
                     Es esta
                   </Button>
+                </div>
+              ) : null}
+              {onExpected && expected.length ? (
+                <div className="grid gap-2">
+                  <p className="text-muted-foreground">¿Es una de las piezas que pediste?</p>
+                  <div className="flex flex-wrap gap-2">
+                    {expected.map((r) => (
+                      <Button key={r.id} type="button" variant="outline" size="sm" onClick={() => onExpected(i, r)}>
+                        {expectedText(r)}
+                      </Button>
+                    ))}
+                  </div>
                 </div>
               ) : null}
               <PartPicker

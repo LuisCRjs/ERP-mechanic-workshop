@@ -19,7 +19,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import { INVENTORY_EDITOR_ROLES } from '@/features/inventory/permissions'
-import { ORDER_ROLES } from '@/features/orders/permissions'
+import { ORDER_ROLES, WORK_ROLES } from '@/features/orders/permissions'
 
 export type NavItem = { to: string; label: string; icon: LucideIcon; roles?: readonly Role[] }
 export type NavSection = { id: string; label: string; items: NavItem[] }
@@ -39,6 +39,7 @@ export const NAV_SECTIONS: NavSection[] = [
     id: 'service',
     label: 'Servicio',
     items: [
+      { to: '/work', label: 'Mis órdenes', icon: ClipboardList, roles: WORK_ROLES },
       { to: '/orders', label: 'Órdenes', icon: ClipboardList, roles: ORDER_ROLES },
       { to: '/customers', label: 'Clientes', icon: Users },
       { to: '/vehicles', label: 'Vehículos', icon: Car },

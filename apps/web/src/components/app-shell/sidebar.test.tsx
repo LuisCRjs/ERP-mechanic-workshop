@@ -24,7 +24,7 @@ describe('sectionsFor', () => {
   it('el mecánico no ve caja, compras ni administración, ni órdenes o entradas', () => {
     const sections = sectionsFor('mechanic')
     expect(sections.map((s) => s.label)).toEqual(['Servicio', 'Inventario'])
-    expect(sections.flatMap((s) => s.items.map((i) => i.label))).toEqual(['Clientes', 'Vehículos', 'Refacciones', 'Servicios'])
+    expect(sections.flatMap((s) => s.items.map((i) => i.label))).toEqual(['Mis órdenes', 'Clientes', 'Vehículos', 'Refacciones', 'Servicios'])
   })
 
   it('recepción cobra y registra gastos, pero no ve Por pagar', () => {

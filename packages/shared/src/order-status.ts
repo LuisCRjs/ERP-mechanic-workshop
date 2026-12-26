@@ -42,6 +42,18 @@ export type StatusChange = {
 /** Roles que pueden reabrir una orden entregada o cancelada. */
 export const REOPEN_ROLES: readonly Role[] = ['admin']
 
+/**
+ * Pasos que da el mecánico en sus órdenes: empieza el diagnóstico (o la revisión),
+ * lo manda a cotizar, empieza el trabajo ya aprobado y lo termina. Aprobar,
+ * entregar, regresar y cancelar son del mostrador.
+ */
+const MECHANIC_STEPS: Partial<Record<OrderStatus, OrderStatus>> = {
+  reception: 'diagnosis',
+  diagnosis: 'quote',
+  approved: 'in_progress',
+  in_progress: 'finished',
+}
+
 const isClosed = (status: OrderStatus) => CLOSED_ORDER_STATUSES.includes(status)
 
 /** Estado al que vuelve una orden cerrada si se reabre. */
@@ -56,6 +68,10 @@ export function statusChanges(
   order: { status: OrderStatus; statusBeforeCancel: OrderStatus | null },
   role: Role,
 ): StatusChange[] {
+  if (role === 'mechanic') {
+    const to = MECHANIC_STEPS[order.status]
+    return to ? [{ to, kind: 'forward', reasonRequired: false }] : []
+  }
   if (isClosed(order.status)) {
     const to = reopenTarget(order)
     return to && REOPEN_ROLES.includes(role) ? [{ to, kind: 'reopen', reasonRequired: true }] : []

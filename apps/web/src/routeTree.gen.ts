@@ -36,6 +36,8 @@ import { Route as AppReceiptsIndexRouteImport } from './routes/_app/receipts/ind
 import { Route as AppReceiptsNewRouteImport } from './routes/_app/receipts/new'
 import { Route as AppSuppliersIndexRouteImport } from './routes/_app/suppliers/index'
 import { Route as AppSuppliersSupplierIdRouteImport } from './routes/_app/suppliers/$supplierId'
+import { Route as AppWorkIndexRouteImport } from './routes/_app/work/index'
+import { Route as AppWorkOrderIdRouteImport } from './routes/_app/work/$orderId'
 import { Route as AppExpensesExpenseIdIndexRouteImport } from './routes/_app/expenses/$expenseId/index'
 import { Route as AppExpensesExpenseIdEditRouteImport } from './routes/_app/expenses/$expenseId/edit'
 import { Route as AppOrdersOrderIdIndexRouteImport } from './routes/_app/orders/$orderId/index'
@@ -180,6 +182,16 @@ const AppSuppliersSupplierIdRoute = AppSuppliersSupplierIdRouteImport.update({
   path: '/suppliers/$supplierId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppWorkIndexRoute = AppWorkIndexRouteImport.update({
+  id: '/work/',
+  path: '/work/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppWorkOrderIdRoute = AppWorkOrderIdRouteImport.update({
+  id: '/work/$orderId',
+  path: '/work/$orderId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppExpensesExpenseIdIndexRoute =
   AppExpensesExpenseIdIndexRouteImport.update({
     id: '/expenses/$expenseId/',
@@ -245,6 +257,7 @@ export interface FileRoutesByFullPath {
   '/parts/new': typeof AppPartsNewRoute
   '/receipts/new': typeof AppReceiptsNewRoute
   '/suppliers/$supplierId': typeof AppSuppliersSupplierIdRoute
+  '/work/$orderId': typeof AppWorkOrderIdRoute
   '/credit-notes/': typeof AppCreditNotesIndexRoute
   '/customers/': typeof AppCustomersIndexRoute
   '/expenses/': typeof AppExpensesIndexRoute
@@ -252,6 +265,7 @@ export interface FileRoutesByFullPath {
   '/parts/': typeof AppPartsIndexRoute
   '/receipts/': typeof AppReceiptsIndexRoute
   '/suppliers/': typeof AppSuppliersIndexRoute
+  '/work/': typeof AppWorkIndexRoute
   '/expenses/$expenseId/edit': typeof AppExpensesExpenseIdEditRoute
   '/orders/$orderId/edit': typeof AppOrdersOrderIdEditRoute
   '/parts/$partId/edit': typeof AppPartsPartIdEditRoute
@@ -281,6 +295,7 @@ export interface FileRoutesByTo {
   '/parts/new': typeof AppPartsNewRoute
   '/receipts/new': typeof AppReceiptsNewRoute
   '/suppliers/$supplierId': typeof AppSuppliersSupplierIdRoute
+  '/work/$orderId': typeof AppWorkOrderIdRoute
   '/credit-notes': typeof AppCreditNotesIndexRoute
   '/customers': typeof AppCustomersIndexRoute
   '/expenses': typeof AppExpensesIndexRoute
@@ -288,6 +303,7 @@ export interface FileRoutesByTo {
   '/parts': typeof AppPartsIndexRoute
   '/receipts': typeof AppReceiptsIndexRoute
   '/suppliers': typeof AppSuppliersIndexRoute
+  '/work': typeof AppWorkIndexRoute
   '/expenses/$expenseId/edit': typeof AppExpensesExpenseIdEditRoute
   '/orders/$orderId/edit': typeof AppOrdersOrderIdEditRoute
   '/parts/$partId/edit': typeof AppPartsPartIdEditRoute
@@ -319,6 +335,7 @@ export interface FileRoutesById {
   '/_app/parts/new': typeof AppPartsNewRoute
   '/_app/receipts/new': typeof AppReceiptsNewRoute
   '/_app/suppliers/$supplierId': typeof AppSuppliersSupplierIdRoute
+  '/_app/work/$orderId': typeof AppWorkOrderIdRoute
   '/_app/credit-notes/': typeof AppCreditNotesIndexRoute
   '/_app/customers/': typeof AppCustomersIndexRoute
   '/_app/expenses/': typeof AppExpensesIndexRoute
@@ -326,6 +343,7 @@ export interface FileRoutesById {
   '/_app/parts/': typeof AppPartsIndexRoute
   '/_app/receipts/': typeof AppReceiptsIndexRoute
   '/_app/suppliers/': typeof AppSuppliersIndexRoute
+  '/_app/work/': typeof AppWorkIndexRoute
   '/_app/expenses/$expenseId/edit': typeof AppExpensesExpenseIdEditRoute
   '/_app/orders/$orderId/edit': typeof AppOrdersOrderIdEditRoute
   '/_app/parts/$partId/edit': typeof AppPartsPartIdEditRoute
@@ -357,6 +375,7 @@ export interface FileRouteTypes {
     | '/parts/new'
     | '/receipts/new'
     | '/suppliers/$supplierId'
+    | '/work/$orderId'
     | '/credit-notes/'
     | '/customers/'
     | '/expenses/'
@@ -364,6 +383,7 @@ export interface FileRouteTypes {
     | '/parts/'
     | '/receipts/'
     | '/suppliers/'
+    | '/work/'
     | '/expenses/$expenseId/edit'
     | '/orders/$orderId/edit'
     | '/parts/$partId/edit'
@@ -393,6 +413,7 @@ export interface FileRouteTypes {
     | '/parts/new'
     | '/receipts/new'
     | '/suppliers/$supplierId'
+    | '/work/$orderId'
     | '/credit-notes'
     | '/customers'
     | '/expenses'
@@ -400,6 +421,7 @@ export interface FileRouteTypes {
     | '/parts'
     | '/receipts'
     | '/suppliers'
+    | '/work'
     | '/expenses/$expenseId/edit'
     | '/orders/$orderId/edit'
     | '/parts/$partId/edit'
@@ -430,6 +452,7 @@ export interface FileRouteTypes {
     | '/_app/parts/new'
     | '/_app/receipts/new'
     | '/_app/suppliers/$supplierId'
+    | '/_app/work/$orderId'
     | '/_app/credit-notes/'
     | '/_app/customers/'
     | '/_app/expenses/'
@@ -437,6 +460,7 @@ export interface FileRouteTypes {
     | '/_app/parts/'
     | '/_app/receipts/'
     | '/_app/suppliers/'
+    | '/_app/work/'
     | '/_app/expenses/$expenseId/edit'
     | '/_app/orders/$orderId/edit'
     | '/_app/parts/$partId/edit'
@@ -643,6 +667,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSuppliersSupplierIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/work/': {
+      id: '/_app/work/'
+      path: '/work'
+      fullPath: '/work/'
+      preLoaderRoute: typeof AppWorkIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/work/$orderId': {
+      id: '/_app/work/$orderId'
+      path: '/work/$orderId'
+      fullPath: '/work/$orderId'
+      preLoaderRoute: typeof AppWorkOrderIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/expenses/$expenseId/': {
       id: '/_app/expenses/$expenseId/'
       path: '/expenses/$expenseId'
@@ -721,6 +759,7 @@ interface AppRouteChildren {
   AppPartsNewRoute: typeof AppPartsNewRoute
   AppReceiptsNewRoute: typeof AppReceiptsNewRoute
   AppSuppliersSupplierIdRoute: typeof AppSuppliersSupplierIdRoute
+  AppWorkOrderIdRoute: typeof AppWorkOrderIdRoute
   AppCreditNotesIndexRoute: typeof AppCreditNotesIndexRoute
   AppCustomersIndexRoute: typeof AppCustomersIndexRoute
   AppExpensesIndexRoute: typeof AppExpensesIndexRoute
@@ -728,6 +767,7 @@ interface AppRouteChildren {
   AppPartsIndexRoute: typeof AppPartsIndexRoute
   AppReceiptsIndexRoute: typeof AppReceiptsIndexRoute
   AppSuppliersIndexRoute: typeof AppSuppliersIndexRoute
+  AppWorkIndexRoute: typeof AppWorkIndexRoute
   AppExpensesExpenseIdEditRoute: typeof AppExpensesExpenseIdEditRoute
   AppOrdersOrderIdEditRoute: typeof AppOrdersOrderIdEditRoute
   AppPartsPartIdEditRoute: typeof AppPartsPartIdEditRoute
@@ -757,6 +797,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppPartsNewRoute: AppPartsNewRoute,
   AppReceiptsNewRoute: AppReceiptsNewRoute,
   AppSuppliersSupplierIdRoute: AppSuppliersSupplierIdRoute,
+  AppWorkOrderIdRoute: AppWorkOrderIdRoute,
   AppCreditNotesIndexRoute: AppCreditNotesIndexRoute,
   AppCustomersIndexRoute: AppCustomersIndexRoute,
   AppExpensesIndexRoute: AppExpensesIndexRoute,
@@ -764,6 +805,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppPartsIndexRoute: AppPartsIndexRoute,
   AppReceiptsIndexRoute: AppReceiptsIndexRoute,
   AppSuppliersIndexRoute: AppSuppliersIndexRoute,
+  AppWorkIndexRoute: AppWorkIndexRoute,
   AppExpensesExpenseIdEditRoute: AppExpensesExpenseIdEditRoute,
   AppOrdersOrderIdEditRoute: AppOrdersOrderIdEditRoute,
   AppPartsPartIdEditRoute: AppPartsPartIdEditRoute,

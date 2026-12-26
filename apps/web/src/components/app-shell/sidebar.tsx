@@ -29,11 +29,14 @@ const usePathname = () => useRouterState({ select: (s) => s.location.pathname })
 export function Sidebar({
   user,
   workshop,
+  pendingCount = 0,
   onLogout,
 }: {
   user: SessionUser
   /** Mientras carga, se muestra el nombre genérico. */
   workshop?: Workshop
+  /** Pendientes del mostrador: se muestran junto a Inicio, donde está la bandeja. */
+  pendingCount?: number
   onLogout: () => void
 }) {
   const { mode, setMode } = useThemeMode()
@@ -88,7 +91,7 @@ export function Sidebar({
         <nav className="flex-1 overflow-y-auto px-2 py-3 text-sm">
           <ul className="grid gap-0.5">
             <li>
-              <NavLink item={HOME_ITEM} active={isActive(HOME_ITEM.to, pathname)} />
+              <NavLink item={HOME_ITEM} active={isActive(HOME_ITEM.to, pathname)} count={pendingCount} />
             </li>
           </ul>
           {sections.map((section) => (
@@ -223,7 +226,7 @@ function Section({
   )
 }
 
-function NavLink({ item, active }: { item: NavItem; active: boolean }) {
+function NavLink({ item, active, count = 0 }: { item: NavItem; active: boolean; count?: number }) {
   const Icon = item.icon
   return (
     <Link
@@ -236,6 +239,12 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
     >
       <Icon className="size-4 shrink-0" aria-hidden />
       {item.label}
+      {count > 0 ? (
+        <span className="ml-auto rounded-full bg-primary px-1.5 text-xs text-primary-foreground tabular-nums">
+          {count}
+          <span className="sr-only"> pendientes</span>
+        </span>
+      ) : null}
     </Link>
   )
 }

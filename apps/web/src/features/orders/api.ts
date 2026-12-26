@@ -5,6 +5,7 @@ import {
   type OrderDetail,
   type OrderDiscountInput,
   type OrderItemInput,
+  mechanicSchema,
   orderHistorySchema,
   orderStockLineSchema,
   orderListSchema,
@@ -21,6 +22,8 @@ export const ordersKeys = {
   all: ['orders'] as const,
   filters: (params: SearchOrdersInput) => [...ordersKeys.all, 'filters', params] as const,
   detail: (id: string) => [...ordersKeys.all, 'detail', id] as const,
+  pending: ['orders', 'pending'] as const,
+  parts: ['orders', 'parts'] as const,
   history: (id: string) => [...ordersKeys.all, 'history', id] as const,
   stock: (id: string) => [...ordersKeys.all, 'stock', id] as const,
 }
@@ -71,6 +74,8 @@ function useOrderDetailMutation<V>(request: (vars: V) => Promise<{ data: unknown
     onSuccess: (order: OrderDetail) => {
       qc.setQueryData(ordersKeys.detail(order.id), order)
       void qc.invalidateQueries({ queryKey: [...ordersKeys.all, 'filters'] })
+      void qc.invalidateQueries({ queryKey: ordersKeys.pending })
+      void qc.invalidateQueries({ queryKey: ordersKeys.parts })
       void qc.invalidateQueries({ queryKey: ordersKeys.history(order.id) })
       void qc.invalidateQueries({ queryKey: ordersKeys.stock(order.id) })
       // El total o el estado cambian el saldo (módulo de cobros: `paymentsKeys`).
@@ -92,6 +97,39 @@ export function useDeleteOrderItem(orderId: string) {
 
 export function useSetOrderDiscount(orderId: string) {
   return useOrderDetailMutation((discount: OrderDiscountInput) => api.put(`/orders/${orderId}/discount`, discount))
+}
+
+/** Bandeja del mostrador. Se consulta sola para avisar cuando llega un diagnóstico. */
+export const pendingOrdersQueryOptions = queryOptions({
+  queryKey: ordersKeys.pending,
+  queryFn: async () => orderSchema.array().parse((await api.get('/orders/pending')).data),
+  refetchInterval: 30_000,
+})
+
+export function useSetQuoteSent(orderId: string) {
+  return useOrderDetailMutation((sent: boolean) => api.put(`/orders/${orderId}/quote-sent`, { sent }))
+}
+
+export function useTakeOrder(orderId: string) {
+  return useOrderDetailMutation((take: boolean) => api.put(`/orders/${orderId}/take`, { take }))
+}
+
+/** Mecánicos activos, para asignar la orden. */
+export const mechanicsQueryOptions = queryOptions({
+  queryKey: ['orders', 'mechanics'],
+  queryFn: async () => mechanicSchema.array().parse((await api.get('/orders/mechanics')).data),
+})
+
+export function useAssignMechanic(orderId: string) {
+  return useOrderDetailMutation((mechanicId: string | null) => api.put(`/orders/${orderId}/mechanic`, { mechanicId }))
+}
+
+export function useSetOrderDiagnosis(orderId: string) {
+  return useOrderDetailMutation((diagnosis: string | null) => api.put(`/orders/${orderId}/diagnosis`, { diagnosis }))
+}
+
+export function useAddOrderNote(orderId: string) {
+  return useOrderDetailMutation((text: string) => api.post(`/orders/${orderId}/notes`, { text }))
 }
 
 /** Refacciones del catálogo en la orden: cuánto salió del almacén y la existencia actual. */

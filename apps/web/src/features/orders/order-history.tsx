@@ -64,6 +64,19 @@ const discountText = (d: DiscountSnapshot) =>
 const paymentText = (p: PaymentSnapshot) =>
   `${CUSTOMER_PAYMENT_KIND_LABELS[p.kind].toLowerCase()} de ${formatMoney(p.amount)} (${PAYMENT_METHOD_LABELS[p.method].toLowerCase()})`
 
+const PART_STEP_TEXT: Record<Extract<OrderEvent, { action: 'part_tracking' }>['data']['step'], string> = {
+  ordered: 'pidió la pieza',
+  arrived: 'recibió la pieza',
+  not_arrived: 'corrigió que la pieza no ha llegado',
+  cancelled: 'canceló el pedido de la pieza',
+  captured: 'capturó la entrada de la pieza',
+  rejected: 'reportó que la pieza no le queda',
+  returned: 'devolvió la pieza',
+  kept: 'dejó en almacén la pieza',
+  price_kept: 'respetó el precio cotizado de la pieza',
+  price_reauthorized: 'mandó a reautorizar el precio de la pieza',
+}
+
 /** Frase de lo que pasó, después del nombre de quien lo hizo. */
 function summary(event: OrderEvent): string {
   switch (event.action) {
@@ -85,6 +98,20 @@ function summary(event: OrderEvent): string {
       return `quitó la partida: ${itemText(event.data.item)}`
     case 'discount_changed':
       return `cambió el descuento global de ${discountText(event.data.from)} a ${discountText(event.data.to)}`
+    case 'mechanic_assigned':
+      return event.data.to ? `asignó la orden a ${event.data.to}` : `quitó a ${event.data.from} de la orden`
+    case 'diagnosis_updated':
+      return event.data.to ? 'escribió el diagnóstico' : 'borró el diagnóstico'
+    case 'quote_sent':
+      return event.data.sent ? 'marcó la cotización como enviada al cliente' : 'marcó la cotización como no enviada'
+    case 'pending_taken':
+      return event.data.taken ? 'tomó el pendiente' : 'soltó el pendiente'
+    case 'part_tracking':
+      return `${PART_STEP_TEXT[event.data.step]}: ${event.data.description} × ${formatQuantity(event.data.quantity)}${
+        event.data.supplier ? ` (${event.data.supplier})` : ''
+      }`
+    case 'note_added':
+      return 'anotó un avance'
     case 'payment_created':
       return `registró ${event.data.kind === 'refund' ? 'una' : 'un'} ${paymentText(event.data)}`
     case 'payment_cancelled':
@@ -128,6 +155,12 @@ function Details({ event }: { event: OrderEvent }) {
       return <ChangeList changes={event.data.changes} labels={RECEPTION_FIELD_LABELS} valueText={receptionValueText} />
     case 'item_updated':
       return <ChangeList changes={event.data.changes} labels={ITEM_FIELD_LABELS} valueText={itemValueText} />
+    case 'diagnosis_updated':
+      return event.data.to ? <p className="whitespace-pre-line text-muted-foreground">{event.data.to}</p> : null
+    case 'part_tracking':
+      return event.data.note ? <p className="whitespace-pre-line text-muted-foreground">{event.data.note}</p> : null
+    case 'note_added':
+      return <p className="whitespace-pre-line text-muted-foreground">{event.data.text}</p>
     case 'payment_cancelled':
       return <p className="whitespace-pre-line text-muted-foreground">Motivo: {event.data.reason}</p>
     case 'status_changed': {

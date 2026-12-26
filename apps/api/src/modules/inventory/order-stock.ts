@@ -21,6 +21,9 @@ export function createOrderStock(repo: InventoryRepo) {
     /** Existencia, código y unidad de las refacciones. */
     stockOf: (actor: SessionUser, partIds: string[]) => repo.stockOf(actor.workshopId, [...new Set(partIds)]),
 
+    /** A quién se le compra cada refacción, del más conveniente al menos. */
+    suppliersOf: (actor: SessionUser, partIds: string[]) => repo.suppliersOfParts(actor.workshopId, [...new Set(partIds)]),
+
     /**
      * Registra salidas al último costo de la refacción y devoluciones al costo
      * con que salieron. La existencia puede quedar negativa.

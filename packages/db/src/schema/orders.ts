@@ -1,6 +1,18 @@
-import { BELONGINGS, DISCOUNT_TYPES, FUEL_LEVELS, ITEM_KINDS, LABOR_MODES, ORDER_STATUSES } from '@erp/shared'
+import {
+  BELONGINGS,
+  DISCOUNT_TYPES,
+  FUEL_LEVELS,
+  ITEM_KINDS,
+  LABOR_MODES,
+  ORDER_STATUSES,
+  PART_ORDER_METHODS,
+  PART_REQUEST_STATUSES,
+  PART_RESOLUTIONS,
+  PRICE_REVIEWS,
+} from '@erp/shared'
 import { sql } from 'drizzle-orm'
-import { index, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { suppliers } from './suppliers.ts'
+import { date, index, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { timestamps } from './_columns.ts'
 import { customers } from './customers.ts'
 import { parts } from './inventory.ts'
@@ -48,6 +60,18 @@ export const serviceOrders = pgTable(
     belongings: text({ enum: BELONGINGS }).array().notNull().default(sql`'{}'::text[]`),
     otherBelongings: text(),
     damageNotes: text(),
+    /** Mecánico responsable; vacío = sin asignar. */
+    mechanicId: uuid().references(() => users.id),
+    /** Cuándo llegó a su estado actual: para saber cuánto lleva esperando. */
+    statusChangedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** Cuándo se envió la cotización al cliente; vacío si no se ha enviado o ya cambió de estado. */
+    quoteSentAt: timestamp({ withTimezone: true }),
+    /** Cuándo la autorizó el cliente: la primera aprobada aparta la existencia. Vacío si volvió a antes de aprobarse. */
+    approvedAt: timestamp({ withTimezone: true }),
+    /** Quién del mostrador atiende el pendiente. */
+    takenById: uuid().references(() => users.id),
+    /** Lo que encontró el mecánico: la falla o, en un preventivo, la revisión. */
+    diagnosis: text(),
     /** Descuento global de la cotización: null = sin descuento. */
     discountType: text({ enum: DISCOUNT_TYPES }),
     discountValue: numeric({ precision: 12, scale: 2 }).notNull().default('0'),
@@ -69,6 +93,7 @@ export const serviceOrders = pgTable(
     index().on(t.workshopId, t.customerId),
     // Filtrar por estado y ordenar por folio sin recorrer todas las órdenes del estado.
     index().on(t.workshopId, t.status, t.number),
+    index().on(t.workshopId, t.mechanicId, t.status),
   ],
 )
 
@@ -100,9 +125,82 @@ export const orderItems = pgTable(
     /** Precio unitario o tarifa por hora, sin IVA. */
     unitPrice: numeric({ precision: 12, scale: 2 }).notNull(),
     discountPercent: numeric({ precision: 5, scale: 2 }).notNull().default('0'),
+    /** Último costo de la refacción al cotizarla (sin IVA), para avisar si al comprarla salió más cara. */
+    unitCost: numeric({ precision: 12, scale: 4 }),
     ...timestamps,
   },
   (t) => [index().on(t.workshopId, t.orderId, t.position), index().on(t.partId), index().on(t.serviceId)],
 )
 
 export type OrderItemRow = typeof orderItems.$inferSelect
+
+/** Avances del trabajo, escritos por el mecánico o el mostrador. Solo inserciones. */
+export const orderNotes = pgTable(
+  'order_notes',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workshopId: uuid()
+      .notNull()
+      .references(() => workshops.id),
+    orderId: uuid()
+      .notNull()
+      .references(() => serviceOrders.id, { onDelete: 'cascade' }),
+    authorId: uuid()
+      .notNull()
+      .references(() => users.id),
+    text: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index().on(t.workshopId, t.orderId, t.createdAt)],
+)
+
+export type OrderNoteRow = typeof orderNotes.$inferSelect
+
+/**
+ * Refacciones pedidas (o apartadas y rechazadas) para una partida de la orden.
+ * Si una entrada trae solo una parte de lo pedido, el renglón se divide.
+ */
+export const orderPartRequests = pgTable(
+  'order_part_requests',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workshopId: uuid()
+      .notNull()
+      .references(() => workshops.id),
+    orderId: uuid()
+      .notNull()
+      .references(() => serviceOrders.id, { onDelete: 'cascade' }),
+    /** Vacío si la partida se quitó: la pieza pedida sigue en camino. */
+    orderItemId: uuid().references(() => orderItems.id, { onDelete: 'set null' }),
+    partId: uuid()
+      .notNull()
+      .references(() => parts.id),
+    description: text().notNull(),
+    quantity: numeric({ precision: 12, scale: 3 }).notNull(),
+    status: text({ enum: PART_REQUEST_STATUSES }).notNull(),
+    method: text({ enum: PART_ORDER_METHODS }),
+    /** Vacío solo si la pieza rechazada salió del almacén. */
+    supplierId: uuid().references(() => suppliers.id),
+    promisedOn: date(),
+    arrivedAt: timestamp({ withTimezone: true }),
+    /** Entrada con que se capturó (módulo `inventory`; sin llave foránea). */
+    receiptId: uuid(),
+    capturedAt: timestamp({ withTimezone: true }),
+    /** Costo por unidad de su entrada, sin IVA. */
+    unitCost: numeric({ precision: 12, scale: 4 }),
+    /** Costó más que lo cotizado: el Administrador decide. */
+    priceReview: text({ enum: PRICE_REVIEWS }),
+    /** Por qué no le quedó al vehículo. */
+    note: text(),
+    resolution: text({ enum: PART_RESOLUTIONS }),
+    ...timestamps,
+  },
+  (t) => [
+    index().on(t.workshopId, t.status),
+    index().on(t.orderId),
+    index().on(t.workshopId, t.partId),
+    index().on(t.receiptId),
+  ],
+)
+
+export type OrderPartRequestRow = typeof orderPartRequests.$inferSelect

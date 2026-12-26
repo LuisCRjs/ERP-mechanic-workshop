@@ -19,6 +19,16 @@ export { createSupplierReturnStock, type SupplierReturnMove, type SupplierReturn
 /** Servicios ligados a una misma conexión: el cambio y su bitácora se guardan juntos. */
 export type InventoryUnit = { repo: InventoryRepo; audit: AuditService }
 
+/** Piezas pedidas para las órdenes (módulo `orders`): se reciben con la entrada que las trae. */
+export type PartRequestCapture = {
+  receiptApplied: (
+    actor: SessionUser,
+    receipt: { id: string; supplierId: string; lines: { partId: string; quantity: string; unitCost: string }[] },
+  ) => Promise<void>
+  receiptCancelled: (actor: SessionUser, receiptId: string) => Promise<void>
+}
+export type InventoryTx = InventoryUnit & { partRequests: PartRequestCapture }
+
 /** Catálogo de vehículos (módulo `vehicles`), para las aplicaciones. */
 export type VehicleCatalog = {
   vehicle: (actor: SessionUser, id: string) => Promise<{ modelId: string; year: number | null }>
@@ -63,7 +73,7 @@ export type InventoryDeps = InventoryUnit & {
   suppliers: SupplierLookup
   /** Lectura de facturas y propuestas (módulo `ai`). */
   ai: Pick<AiService, 'readInvoicePdf' | 'proposeLines' | 'matchReturns'>
-  inTransaction: <T>(fn: (unit: InventoryUnit) => Promise<T>) => Promise<T>
+  inTransaction: <T>(fn: (unit: InventoryTx) => Promise<T>) => Promise<T>
 }
 
 /**

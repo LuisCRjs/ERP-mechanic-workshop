@@ -32,6 +32,15 @@ export function createUsersRepo(db: Db) {
         .where(and(eq(users.workshopId, workshopId), inArray(users.id, ids)))
     },
 
+    /** Mecánicos activos, para asignarles órdenes. */
+    listActiveMechanics(workshopId: string) {
+      return db
+        .select({ id: users.id, name: users.name })
+        .from(users)
+        .where(and(eq(users.workshopId, workshopId), eq(users.role, 'mechanic'), eq(users.banned, false)))
+        .orderBy(asc(spanishOrder(users.name)))
+    },
+
     async countActiveAdmins(workshopId: string) {
       const [row] = await db
         .select({ n: count() })

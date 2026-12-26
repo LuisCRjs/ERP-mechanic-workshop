@@ -50,6 +50,11 @@ export function createUsersService({ auth, repo }: { auth: Auth; repo: UsersRepo
       return repo.getNames(actor.workshopId, [...new Set(ids)])
     },
 
+    /** Mecánicos activos del taller. */
+    async activeMechanics(actor: Pick<SessionUser, 'workshopId'>) {
+      return repo.listActiveMechanics(actor.workshopId)
+    },
+
     async create(actor: SessionUser, input: CreateUserInput, headers: Headers) {
       const { user } = await auth.api
         .createUser({

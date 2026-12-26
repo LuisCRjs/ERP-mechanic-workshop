@@ -106,7 +106,14 @@ export function receiptQueryOptions(id: string) {
 /** Toda escritura del inventario invalida todo el inventario: existencias, costos y precios se mueven juntos. */
 function useInventoryMutation<V, R>(fn: (v: V) => Promise<R>) {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: inventoryKeys.all }) })
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      // Las existencias cambian qué piezas les faltan a las órdenes (`ordersKeys.parts`).
+      void qc.invalidateQueries({ queryKey: ['orders', 'parts'] })
+      return qc.invalidateQueries({ queryKey: inventoryKeys.all })
+    },
+  })
 }
 
 export const useSavePart = () =>

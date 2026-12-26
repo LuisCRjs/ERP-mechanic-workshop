@@ -6,6 +6,7 @@ import {
   formatMoney,
   formatOrderNumber,
   fromHundredths,
+  isPartReady,
   formatQuantity,
   ORDER_STATUS_LABELS,
   type OrderDetail,
@@ -36,6 +37,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { useCurrentUser } from '@/features/auth/session'
 import { readApiError } from '@/lib/api'
 import { orderStockQueryOptions, ordersKeys, useChangeOrderStatus } from './api'
+import { PartSituationText } from './part-situation'
+import { orderPartsQueryOptions } from './parts-api'
 import { showServerErrors } from './server-errors'
 
 const DESCRIPTIONS: Record<StatusChange['kind'], (from: string, to: string) => string> = {
@@ -65,6 +68,10 @@ export function StatusDialog({
   const reasonRequired = !!change?.reasonRequired || credit
   const effect = change ? stockEffect(order.status, change.to) : null
   const { data: stock } = useQuery({ ...orderStockQueryOptions(order.id), enabled: !!effect })
+  // El mostrador sí puede terminarla con piezas pendientes, pero se le avisa.
+  const finishing = effect === 'issue'
+  const { data: tracks } = useQuery({ ...orderPartsQueryOptions(order.id), enabled: finishing })
+  const notReady = finishing ? (tracks ?? []).filter((t) => !isPartReady(t.situation)) : []
   const {
     register,
     handleSubmit,
@@ -143,6 +150,22 @@ export function StatusDialog({
                   Tiene {formatMoney(fromHundredths(toHundredths(order.total) - balance))} cobrados: después de cancelar,
                   registra la devolución en Cobros.
                 </p>
+              ) : null}
+              {notReady.length ? (
+                <div className="grid gap-1 rounded-md border border-warning/40 p-3 text-sm">
+                  <p className="flex items-center gap-2 font-medium text-warning">
+                    <AlertTriangle className="size-4 shrink-0" aria-hidden />
+                    {notReady.length === 1 ? 'Falta que llegue una pieza' : `Falta que lleguen ${notReady.length} piezas`}
+                  </p>
+                  <ul>
+                    {notReady.map((t) => (
+                      <li key={t.itemId}>
+                        {t.description}: <PartSituationText part={t} className="text-sm" />
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-muted-foreground">Si ya están instaladas, márcalas primero con “Ya llegó” en Trabajo.</p>
+                </div>
               ) : null}
               {effect && stock ? (
                 <StockChanges

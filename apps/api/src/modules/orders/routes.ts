@@ -1,10 +1,19 @@
 import {
+  orderPartsInputSchema,
+  partPriceDecisionSchema,
+  partRequestActionSchema,
+  rejectPartSchema,
+  assignMechanicSchema,
   changeOrderStatusSchema,
   createOrderSchema,
   formatOrderNumber,
+  orderDiagnosisSchema,
   orderDiscountSchema,
   orderItemInputSchema,
+  orderNoteInputSchema,
+  quoteSentSchema,
   searchOrdersSchema,
+  takeOrderSchema,
   updateOrderSchema,
 } from '@erp/shared'
 import { Hono } from 'hono'
@@ -18,7 +27,7 @@ const itemParam = z.object({ id: z.uuid('Id inválido'), itemId: z.uuid('Id inv�
 
 /**
  * Mostrador (admin, recepción, caja) consulta, crea y edita órdenes.
- * El mecánico no tiene acceso: tendrá su propia vista más adelante.
+ * El mecánico no entra aquí: usa `/api/work`, sin precios y solo con sus órdenes.
  */
 const counter = requireRole('admin', 'reception', 'cashier')
 
@@ -29,6 +38,31 @@ export function ordersRoutes(service: OrdersService) {
       c.json(await service.search(c.var.user, c.req.valid('query'))),
     )
     .get('/receivables', async (c) => c.json(await service.receivables(c.var.user)))
+    .get('/pending', async (c) => c.json(await service.pending(c.var.user)))
+    // Piezas de las órdenes aprobadas: por pedir, en camino, por capturar y por devolver.
+    .get('/parts', async (c) => c.json(await service.pendingParts(c.var.user)))
+    .post('/parts/order', validate('json', orderPartsInputSchema), async (c) => {
+      await service.orderFromSupplier(c.var.user, c.req.valid('json'))
+      return c.body(null, 204)
+    })
+    .post('/parts/:id/action', validate('param', idParam), validate('json', partRequestActionSchema), async (c) => {
+      await service.requestAction(c.var.user, c.req.valid('param').id, c.req.valid('json').action)
+      return c.body(null, 204)
+    })
+    .post(
+      '/parts/:id/price',
+      requireRole('admin'),
+      validate('param', idParam),
+      validate('json', partPriceDecisionSchema),
+      async (c) => {
+        await service.decidePrice(c.var.user, c.req.valid('param').id, c.req.valid('json').decision)
+        return c.body(null, 204)
+      },
+    )
+    .get('/:id/parts', validate('param', idParam), async (c) =>
+      c.json(await service.orderParts(c.var.user, c.req.valid('param').id)),
+    )
+    .get('/mechanics', async (c) => c.json(await service.mechanics(c.var.user)))
     .get('/:id', validate('param', idParam), async (c) =>
       c.json(await service.get(c.var.user, c.req.valid('param').id)),
     )
@@ -49,6 +83,21 @@ export function ordersRoutes(service: OrdersService) {
     )
     .put('/:id', validate('param', idParam), validate('json', updateOrderSchema), async (c) =>
       c.json(await service.update(c.var.user, c.req.valid('param').id, c.req.valid('json'))),
+    )
+    .put('/:id/quote-sent', validate('param', idParam), validate('json', quoteSentSchema), async (c) =>
+      c.json(await service.setQuoteSent(c.var.user, c.req.valid('param').id, c.req.valid('json').sent)),
+    )
+    .put('/:id/take', validate('param', idParam), validate('json', takeOrderSchema), async (c) =>
+      c.json(await service.take(c.var.user, c.req.valid('param').id, c.req.valid('json').take)),
+    )
+    .put('/:id/mechanic', validate('param', idParam), validate('json', assignMechanicSchema), async (c) =>
+      c.json(await service.setMechanic(c.var.user, c.req.valid('param').id, c.req.valid('json').mechanicId)),
+    )
+    .put('/:id/diagnosis', validate('param', idParam), validate('json', orderDiagnosisSchema), async (c) =>
+      c.json(await service.setDiagnosis(c.var.user, c.req.valid('param').id, c.req.valid('json').diagnosis)),
+    )
+    .post('/:id/notes', validate('param', idParam), validate('json', orderNoteInputSchema), async (c) =>
+      c.json(await service.addNote(c.var.user, c.req.valid('param').id, c.req.valid('json').text), 201),
     )
     .post('/:id/items', validate('param', idParam), validate('json', orderItemInputSchema), async (c) =>
       c.json(await service.addItem(c.var.user, c.req.valid('param').id, c.req.valid('json')), 201),
@@ -73,5 +122,38 @@ export function ordersRoutes(service: OrdersService) {
         'content-disposition': `inline; filename="${name}"`,
         'cache-control': 'no-store',
       })
+    })
+}
+
+/**
+ * Vista del mecánico: sus órdenes asignadas. Las respuestas son siempre
+ * `WorkOrder` (sin precios); el servicio responde 404 si la orden no es suya.
+ */
+export function workRoutes(service: OrdersService) {
+  return new Hono<AuthedEnv>()
+    .use(requireRole('mechanic'))
+    .get('/', async (c) => c.json(await service.work(c.var.user)))
+    .get('/:id', validate('param', idParam), async (c) =>
+      c.json(await service.workDetail(c.var.user, c.req.valid('param').id)),
+    )
+    .put('/:id/diagnosis', validate('param', idParam), validate('json', orderDiagnosisSchema), async (c) => {
+      const { id } = c.req.valid('param')
+      await service.setDiagnosis(c.var.user, id, c.req.valid('json').diagnosis)
+      return c.json(await service.workDetail(c.var.user, id))
+    })
+    .post('/:id/notes', validate('param', idParam), validate('json', orderNoteInputSchema), async (c) => {
+      const { id } = c.req.valid('param')
+      await service.addNote(c.var.user, id, c.req.valid('json').text)
+      return c.json(await service.workDetail(c.var.user, id), 201)
+    })
+    .post('/:id/items/:itemId/reject', validate('param', itemParam), validate('json', rejectPartSchema), async (c) => {
+      const { id, itemId } = c.req.valid('param')
+      await service.reject(c.var.user, id, itemId, c.req.valid('json').note)
+      return c.json(await service.workDetail(c.var.user, id))
+    })
+    .post('/:id/status', validate('param', idParam), validate('json', changeOrderStatusSchema), async (c) => {
+      const { id } = c.req.valid('param')
+      await service.changeStatus(c.var.user, id, c.req.valid('json'))
+      return c.json(await service.workDetail(c.var.user, id))
     })
 }
