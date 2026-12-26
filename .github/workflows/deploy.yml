@@ -1,7 +1,7 @@
 name: Deploy
 
 # Corre cuando CI pasa en main (o a mano). No hace nada hasta que exista la
-# variable de repositorio DEPLOY_ENABLED=true (ver docs/deploy.md).
+# variable de repositorio DEPLOY_ENABLED=true.
 on:
   workflow_run:
     workflows: [CI]

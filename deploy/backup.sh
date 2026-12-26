@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Respaldo diario de Postgres a S3. Se programa con cron en el servidor
-# (ver docs/deploy.md). La retención de 30 días la aplica una regla de ciclo
+# La retención de 30 días la aplica una regla de ciclo
 # de vida del bucket, no este script.
 #
 # Variables (en /opt/erp/.env): POSTGRES_USER, POSTGRES_DB, BACKUP_BUCKET
