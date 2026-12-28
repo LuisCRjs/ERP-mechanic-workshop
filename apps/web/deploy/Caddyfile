@@ -4,6 +4,10 @@
 	encode zstd gzip
 
 	handle /api/* {
+		# La factura en PDF (5 MB) es lo más pesado que se sube.
+		request_body {
+			max_size 10MB
+		}
 		reverse_proxy {$API_UPSTREAM:api:3000}
 	}
 
@@ -11,6 +15,11 @@
 		root * /srv
 		@assets path /assets/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"
+		header {
+			X-Frame-Options DENY
+			# Estilos en línea: el color del taller y los componentes de la interfaz.
+			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		}
 		try_files {path} /index.html
 		file_server
 	}
