@@ -2,10 +2,10 @@ import { searchCreditNotesSchema } from '@erp/shared'
 import { createFileRoute } from '@tanstack/react-router'
 import { creditNotesQueryOptions } from '@/features/suppliers/api'
 import { CreditNotesPage } from '@/features/suppliers/credit-notes-page'
-import { requirePayer } from '@/features/suppliers/route-guard'
+import { requirePermission } from '@/features/auth/route-guard'
 
 export const Route = createFileRoute('/_app/credit-notes/')({
-  beforeLoad: ({ context }) => requirePayer(context.user),
+  beforeLoad: ({ context }) => requirePermission(context.user, 'suppliers.pay'),
   validateSearch: searchCreditNotesSchema.pick({ open: true }),
   loaderDeps: ({ search }) => ({ open: search.open || undefined }),
   loader: ({ context, deps }) => context.queryClient.ensureQueryData(creditNotesQueryOptions(deps)),

@@ -1,4 +1,4 @@
-import { formatCost, formatMoney, formatQuantity, formatReceiptNumber, PART_UNIT_LABELS, type Receipt } from '@erp/shared'
+import { formatCost, formatMoney, formatQuantity, formatReceiptNumber, PART_UNIT_LABELS, type Receipt, can } from '@erp/shared'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, Ban, CheckCircle2, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
@@ -11,7 +11,6 @@ import { useCurrentUser } from '@/features/auth/session'
 import { readApiError } from '@/lib/api'
 import { expectedText, useExpectedParts } from './expected-parts'
 import { useApplyReceipt, useCancelReceipt, useDeleteReceipt } from './api'
-import { canManageInventory } from './permissions'
 import { formatDay, ReceiptStatusBadge } from './receipts-page'
 
 const dateTime = new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short' })
@@ -88,7 +87,7 @@ export function ReceiptDetailPage({ receipt }: { receipt: Receipt }) {
                 <CheckCircle2 aria-hidden /> Aplicar
               </Button>
             </>
-          ) : receipt.status === 'applied' && canManageInventory(me.role) ? (
+          ) : receipt.status === 'applied' && can(me.role, 'inventory.manage') ? (
             <Button variant="outline" onClick={() => setConfirm('cancel')}>
               <Ban aria-hidden /> Cancelar entrada
             </Button>

@@ -30,6 +30,7 @@ import {
 } from '@erp/shared'
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+import { refresh } from '@/lib/refresh'
 
 export const inventoryKeys = {
   all: ['inventory'] as const,
@@ -104,16 +105,9 @@ export function receiptQueryOptions(id: string) {
 }
 
 /** Toda escritura del inventario invalida todo el inventario: existencias, costos y precios se mueven juntos. */
-function useInventoryMutation<V, R>(fn: (v: V) => Promise<R>) {
+function useInventoryMutation<V, R>(fn: (v: V) => Promise<R>, event: 'inventory' | 'receipt' = 'inventory') {
   const qc = useQueryClient()
-  return useMutation({
-    mutationFn: fn,
-    onSuccess: () => {
-      // Las existencias cambian qué piezas les faltan a las órdenes (`ordersKeys.parts`).
-      void qc.invalidateQueries({ queryKey: ['orders', 'parts'] })
-      return qc.invalidateQueries({ queryKey: inventoryKeys.all })
-    },
-  })
+  return useMutation({ mutationFn: fn, onSuccess: () => refresh(qc, event) })
 }
 
 export const useSavePart = () =>
@@ -146,19 +140,21 @@ export const useSavePriceList = () =>
 export const useSaveReceipt = () =>
   useInventoryMutation(async ({ id, data }: { id?: string; data: ReceiptInput }) =>
     receiptSchema.parse((id ? await api.put(`/inventory/receipts/${id}`, data) : await api.post('/inventory/receipts', data)).data),
+    'receipt',
   )
 
 export const useDeleteReceipt = () =>
   useInventoryMutation(async (id: string) => {
     await api.delete(`/inventory/receipts/${id}`)
-  })
+  }, 'receipt')
 
 export const useApplyReceipt = () =>
-  useInventoryMutation(async (id: string) => receiptSchema.parse((await api.post(`/inventory/receipts/${id}/apply`)).data))
+  useInventoryMutation(async (id: string) => receiptSchema.parse((await api.post(`/inventory/receipts/${id}/apply`)).data), 'receipt')
 
 export const useCancelReceipt = () =>
   useInventoryMutation(async ({ id, reason }: { id: string; reason: string }) =>
     receiptSchema.parse((await api.post(`/inventory/receipts/${id}/cancel`, { reason })).data),
+    'receipt',
   )
 
 export function applicationsQueryOptions(partId: string) {

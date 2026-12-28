@@ -1,4 +1,4 @@
-import { canPaySuppliers, formatMoney, formatPhone, type SearchSuppliersInput, type Supplier, toHundredths } from '@erp/shared'
+import { formatMoney, formatPhone, type SearchSuppliersInput, type Supplier, toHundredths, can } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Pencil, Plus, Search } from 'lucide-react'
@@ -21,7 +21,7 @@ export function SuppliersPage({
   onSearch: (f: SearchSuppliersInput) => void
 }) {
   const me = useCurrentUser()
-  const showBalance = canPaySuppliers(me.role)
+  const showBalance = can(me.role, 'suppliers.pay')
   const { data, isPending, isError, isPlaceholderData } = useQuery(suppliersQueryOptions(filters))
   const [dialog, setDialog] = useState<{ supplier?: Supplier } | null>(null)
 

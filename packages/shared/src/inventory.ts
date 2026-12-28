@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { optional, optionalText, queryBool } from './fields.ts'
 import { costSchema, marginSchema, moneySchema, stockQuantitySchema } from './money.ts'
-import type { Role } from './users.ts'
 import { paymentTermsSchema } from './suppliers.ts'
 import { vehicleYearSchema } from './vehicles.ts'
 
@@ -115,11 +114,6 @@ export const SERVICE_SAT_UNIT_KEY = 'E48'
 export function partNumberKey(value: string): string {
   return value.toUpperCase().replace(/[^0-9A-Z]/g, '')
 }
-
-/** El mecánico ve existencia y ubicación, pero no costos ni precios. */
-export const canSeePrices = (role: Role) => role !== 'mechanic'
-/** Ajustes, cancelar entradas, listas de precios y prioridad de marcas. */
-export const canManageInventory = (role: Role) => role === 'admin'
 
 /** "P-000123" */
 export const formatPartCode = (n: number) => `P-${String(n).padStart(6, '0')}`

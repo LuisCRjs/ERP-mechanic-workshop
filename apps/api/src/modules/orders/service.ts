@@ -1,19 +1,15 @@
 import type { OrderItemRow, ServiceOrderRow } from '@erp/db'
 import {
-  canDeliverWithBalance,
   type ChangeOrderStatusInput,
   computeTotals,
-  formatMoney,
   orderBalance,
   toHundredths,
   diffFields,
   type DiscountSnapshot,
   type ItemSnapshot,
   ORDER_AUDIT_ENTITY,
-  ORDER_STATUS_LABELS,
   type OrderEvent,
   orderHistorySchema,
-  statusChanges,
   type CreateOrderInput,
   itemAmounts,
   type OrderDetail,
@@ -32,8 +28,6 @@ import {
   type PartUsage,
   pendingKind,
   pendingSince,
-  type StockLineSnapshot,
-  stockEffect,
   ORDERS_PER_PAGE,
   parseOrderNumber,
   type SearchOrdersInput,
@@ -42,12 +36,13 @@ import {
   type VehiclePartHistory,
   type WorkOrder,
   type WorkOrderDetail,
+  can,
 } from '@erp/shared'
 import { BusinessError, notFound } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
 import type { AuditService } from '../audit/service.ts'
 import type { CustomersService } from '../customers/service.ts'
-import { fromThousandths, type OrderStock, type OrderStockMove, toThousandths } from '../inventory/service.ts'
+import type { OrderStock } from '../inventory/service.ts'
 import type { BillableOrder, OrderBilling, OrderPaymentsLookup } from '../payments/service.ts'
 import type { ServicesService } from '../services/service.ts'
 import type { UsersService } from '../users/service.ts'
@@ -55,12 +50,14 @@ import type { VehiclesService } from '../vehicles/service.ts'
 import type { WorkshopsService } from '../workshops/service.ts'
 import { renderQuotePdf } from './quote-pdf.ts'
 import type { PartRequestsRepo } from './part-requests-repo.ts'
-import { checkPartsReady, createOrderParts, partTracks, type SupplierContacts } from './parts.ts'
+import { partTracks } from './part-tracks.ts'
+import { createOrderParts, type SupplierContacts } from './parts.ts'
 import type { OrdersRepo } from './repo.ts'
 import { checkNoDrafts, createItemDrafts, openDraft, pendingDrafts } from './item-drafts.ts'
 import { logEvent, visible } from './access.ts'
 import type { PhotoStorage } from './photo-storage.ts'
-import { createOrderWork, stopTimer, timerOnStatus, workTimers } from './work.ts'
+import { changeOrderStatus } from './status.ts'
+import { createOrderWork, stopTimer, workTimers } from './work.ts'
 import type { WorkRepo } from './work-repo.ts'
 
 /** Máximo de vehículos/clientes que una búsqueda de texto considera. */
@@ -121,13 +118,6 @@ const discountSnapshot = (r: ServiceOrderRow): DiscountSnapshot =>
 
 /** Órdenes cuyas piezas ve el mecánico: aprobadas y sin terminar. */
 const isTracked = (o: ServiceOrderRow) => o.status === 'approved' || o.status === 'in_progress'
-
-/** Conserva cuándo se aprobó; volver a antes de aprobarse la saca del reparto de existencias. */
-function approvedAfter(order: ServiceOrderRow, to: OrderStatus): Date | null {
-  if (to === 'cancelled') return order.approvedAt
-  if (to === 'reception' || to === 'diagnosis' || to === 'quote') return null
-  return order.approvedAt ?? new Date()
-}
 
 /** Reubica los errores por campo de otro módulo bajo la ruta del formulario de recepción. */
 function moveFields(err: unknown, rename: (field: string) => string): never {
@@ -374,82 +364,6 @@ export function createOrdersService({
   const mutateQuote = (actor: SessionUser, id: string, fn: (unit: OrderUnit, row: ServiceOrderRow) => Promise<ServiceOrderRow>) =>
     mutate(actor, id, fn, { quote: true })
 
-  /**
-   * Deja el almacén como corresponde al nuevo estado, comparando lo que debe
-   * haber salido por cada partida con lo que ya salió:
-   * - `issue`: sale todo lo que falte (también al reabrir una cancelada).
-   * - `return`: regresa todo lo que salió.
-   * - `ask`: regresan solo las partidas de `returnItemIds`; lo demás se queda como salida.
-   * Devuelve lo que salió y lo que regresó, para la bitácora.
-   */
-  async function syncStock(
-    unit: OrderUnit,
-    actor: SessionUser,
-    orderId: string,
-    effect: 'issue' | 'return' | 'ask',
-    returnItemIds: string[] = [],
-  ) {
-    const items = (await unit.repo.listItems(actor.workshopId, orderId)).filter((i) => i.kind === 'part' && i.partId)
-    const issued = await unit.stock.issued(actor, orderId)
-    const toReturn = new Set(returnItemIds)
-    if (effect === 'ask') {
-      const known = new Set(issued.filter((r) => toThousandths(r.issued) > 0).map((r) => r.orderItemId))
-      if (returnItemIds.some((itemId) => !known.has(itemId))) {
-        throw new BusinessError(400, 'Esa partida no tiene piezas que regresar al almacén', {
-          returnItemIds: ['Esa partida no tiene piezas que regresar al almacén'],
-        })
-      }
-    }
-    const key = (itemId: string, partId: string) => `${itemId}:${partId}`
-    const current = new Map(issued.map((r) => [key(r.orderItemId, r.partId), toThousandths(r.issued)]))
-    const description = new Map(items.map((i) => [i.id, i.description]))
-    // Lo que debe haber salido por partida y refacción; lo que no aparece, debe regresar.
-    const target = new Map<string, { itemId: string; partId: string; n: number }>()
-    for (const r of issued) {
-      const n = toThousandths(r.issued)
-      const keep = effect === 'ask' && !toReturn.has(r.orderItemId)
-      target.set(key(r.orderItemId, r.partId), { itemId: r.orderItemId, partId: r.partId, n: keep ? n : 0 })
-    }
-    if (effect === 'issue') {
-      for (const i of items) target.set(key(i.id, i.partId!), { itemId: i.id, partId: i.partId!, n: toThousandths(i.quantity) })
-    }
-    const moves: OrderStockMove[] = []
-    const out: StockLineSnapshot[] = []
-    const returned: StockLineSnapshot[] = []
-    for (const [k, t] of target) {
-      const delta = t.n - (current.get(k) ?? 0)
-      if (delta === 0) continue
-      moves.push({ itemId: t.itemId, partId: t.partId, quantity: fromThousandths(delta) })
-      const line = { description: description.get(t.itemId) ?? 'Partida eliminada', quantity: fromThousandths(Math.abs(delta)) }
-      ;(delta > 0 ? out : returned).push(line)
-    }
-    await unit.stock.move(actor, orderId, moves)
-    return out.length || returned.length ? { out, returned } : null
-  }
-
-  /**
-   * Al entregar: si el cliente todavía debe, solo el Administrador la entrega
-   * (a crédito) y con motivo. Devuelve lo que quedó a deber, para la bitácora.
-   * La orden ya está bloqueada: un cobro simultáneo espera a que esto termine.
-   */
-  async function deliveryBalance(unit: OrderUnit, actor: SessionUser, order: ServiceOrderRow, reason: string | null) {
-    const sums = (await unit.payments.sums(actor, [order.id])).get(order.id)!
-    const { balance } = orderBalance({ status: 'delivered', total: order.total }, sums)
-    if (toHundredths(balance) <= 0) return null
-    if (!canDeliverWithBalance(actor.role)) {
-      throw new BusinessError(
-        403,
-        `La orden tiene saldo pendiente de ${formatMoney(balance)}: regístralo como cobro o pide al Administrador que la entregue a crédito`,
-      )
-    }
-    if (!reason) {
-      throw new BusinessError(400, 'Escribe el motivo para entregar con saldo pendiente', {
-        reason: ['Escribe el motivo para entregar con saldo pendiente'],
-      })
-    }
-    return balance
-  }
-
   return {
     ...parts,
     ...tracking,
@@ -658,7 +572,7 @@ export function createOrdersService({
         if (!inWork && !pendingKind({ ...before, mechanic: before.mechanicId ? { id: before.mechanicId, name: '' } : null })) throw new BusinessError(409, 'La orden ya no está en Pendientes')
         const takenById = take ? actor.id : null
         if (before.takenById === takenById) return before
-        if (before.takenById && before.takenById !== actor.id && (take || actor.role !== 'admin')) {
+        if (before.takenById && before.takenById !== actor.id && (take || !can(actor.role, 'orders.releaseAny'))) {
           const [holder] = await users.getNames(actor, [before.takenById])
           throw new BusinessError(409, `Ya la atiende ${holder?.name ?? 'otra persona'}`)
         }
@@ -756,55 +670,9 @@ export function createOrdersService({
       })
     },
 
-    /**
-     * Mueve la orden de estado según `statusChanges`. Si la orden ya no está en
-     * `from` (otra persona la movió), no se aplica. Cancelar guarda el estado
-     * anterior y el motivo; reabrir los limpia.
-     */
-    async changeStatus(actor: SessionUser, id: string, { from, to, reason, returnItemIds }: ChangeOrderStatusInput) {
-      const row = await inTransaction(async (unit) => {
-        const current = visible(actor, await unit.repo.get(actor.workshopId, id, { lock: true }))
-        if (current.status !== from) {
-          throw new BusinessError(
-            409,
-            `La orden ya está en ${ORDER_STATUS_LABELS[current.status]}: alguien más la cambió. Revisa su estado actual.`,
-          )
-        }
-        const change = statusChanges(current, actor.role).find((c) => c.to === to)
-        if (!change) {
-          if (actor.role === 'mechanic') throw new BusinessError(403, 'Ese cambio de estado lo hace el mostrador')
-          const adminOnly = statusChanges(current, 'admin').some((c) => c.to === to)
-          throw adminOnly
-            ? new BusinessError(403, 'Solo el Administrador puede reabrir una orden')
-            : new BusinessError(
-                409,
-                `No se puede pasar de ${ORDER_STATUS_LABELS[from]} a ${ORDER_STATUS_LABELS[to]}`,
-              )
-        }
-        if (actor.role === 'mechanic' && to === 'quote' && !current.diagnosis) {
-          throw new BusinessError(400, 'Escribe el diagnóstico o la revisión antes de mandarla a cotizar')
-        }
-        // Después la cotización se bloquea y las refacciones salen del almacén.
-        if (isQuoteEditable(from) && (to === 'finished' || to === 'delivered')) await checkNoDrafts(unit, actor, id, 'Antes de terminar')
-        if (actor.role === 'mechanic' && to === 'finished') await checkPartsReady(unit, actor, id)
-        const creditBalance = to === 'delivered' ? await deliveryBalance(unit, actor, current, reason) : null
-        const updated = await unit.repo.setStatus(actor.workshopId, id, {
-          status: to,
-          statusBeforeCancel: change.kind === 'cancel' ? from : null,
-          cancelReason: change.kind === 'cancel' ? reason : null,
-          deliveredAt: to === 'delivered' ? new Date() : null,
-          approvedAt: approvedAfter(current, to),
-        })
-        await timerOnStatus(unit, actor, current, to)
-        const effect = stockEffect(from, to)
-        const stock = effect ? await syncStock(unit, actor, id, effect, returnItemIds) : null
-        await logEvent(unit, actor, id, {
-          action: 'status_changed',
-          data: { from, to, reason, ...(stock ? { stock } : {}), ...(creditBalance ? { creditBalance } : {}) },
-        })
-        return updated!
-      })
-      return toDetail(actor, row)
+    /** Las reglas y los efectos del cambio viven en `status.ts`. */
+    async changeStatus(actor: SessionUser, id: string, input: ChangeOrderStatusInput) {
+      return toDetail(actor, await inTransaction((unit) => changeOrderStatus(unit, actor, id, input)))
     },
 
     /** PDF de la cotización con los datos y el logo del taller. No cambia el estado de la orden. */

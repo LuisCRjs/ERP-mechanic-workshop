@@ -1,4 +1,4 @@
-import { type SearchCustomersInput, type Customer, formatPhone } from '@erp/shared'
+import { type SearchCustomersInput, type Customer, formatPhone, can } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight, Pencil, Plus, Search } from 'lucide-react'
@@ -9,7 +9,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useCurrentUser } from '@/features/auth/session'
 import { customersQueryOptions } from './api'
 import { CustomerDialog } from './customer-dialog'
-import { canEditCustomers } from './permissions'
 
 type DialogState = { kind: 'create' } | { kind: 'edit'; customer: Customer } | null
 
@@ -22,7 +21,7 @@ export function CustomersPage({
   onSearch: (b: SearchCustomersInput) => void
 }) {
   const me = useCurrentUser()
-  const canEdit = canEditCustomers(me.role)
+  const canEdit = can(me.role, 'customers.edit')
   const { data, isPending, isError, isPlaceholderData } = useQuery(customersQueryOptions(filters))
   const [dialog, setDialog] = useState<DialogState>(null)
 

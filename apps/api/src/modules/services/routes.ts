@@ -2,13 +2,13 @@ import { categoryInputSchema, searchServicesSchema, serviceInputSchema, serviceP
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { validate } from '../../lib/validate.ts'
-import { type AuthedEnv, requireRole } from '../../middleware/auth.ts'
+import { type AuthedEnv, requirePermission } from '../../middleware/auth.ts'
 import type { ServicesService } from './service.ts'
 
 const idParam = z.object({ id: z.uuid('Id inválido') })
 
 /** Solo el mostrador (admin, recepción, caja); el mecánico no entra aquí. */
-const counter = requireRole('admin', 'reception', 'cashier')
+const counter = requirePermission('services.edit')
 
 export function servicesRoutes(service: ServicesService) {
   return new Hono<AuthedEnv>()

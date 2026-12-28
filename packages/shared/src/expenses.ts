@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import type { Role } from './users.ts'
 import { optionalText } from './fields.ts'
 import { fromHundredths, moneySchema, toHundredths } from './money.ts'
 import { IVA_RATE_PERCENT } from './quotes.ts'
@@ -156,9 +155,3 @@ export type ExpenseList = z.infer<typeof expenseListSchema>
 
 /** Folio de lo que se debe: `EN-000045` (entrada) o `GA-000123` (gasto). */
 export const formatPayableNumber = (kind: PayableKind, n: number) => (kind === 'expense' ? formatExpenseNumber(n) : formatReceiptNumber(n))
-
-/** Registran y consultan gastos: mostrador (admin, recepción, caja). */
-export const EXPENSE_ROLES: readonly Role[] = ['admin', 'reception', 'cashier']
-export const canUseExpenses = (role: Role) => EXPENSE_ROLES.includes(role)
-/** Solo el Administrador cancela un gasto. */
-export const canCancelExpenses = (role: Role) => role === 'admin'

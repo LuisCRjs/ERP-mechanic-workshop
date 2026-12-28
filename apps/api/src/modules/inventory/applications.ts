@@ -1,6 +1,5 @@
 import {
   applicationLabel,
-  canSeePrices,
   type ImportApplicationsInput,
   type ImportEquivalencesInput,
   type ImportResult,
@@ -9,6 +8,7 @@ import {
   type PartApplicationInput,
   type PartApplicationsInput,
   partNumberKey,
+  can,
 } from '@erp/shared'
 import { BusinessError, notFound } from '../../lib/errors.ts'
 import { fieldError, PART_AUDIT_ENTITY, toSummary } from './helpers.ts'
@@ -101,7 +101,7 @@ export function createApplications(ctx: InventoryContext) {
       if (!key) return []
       const ids = (await repo.partIdsWithKey(actor.workshopId, key)).filter((id) => id !== excludeId)
       const listId = (await defaultPriceList(actor.workshopId)).id
-      return (await repo.getPartSummaries(actor.workshopId, ids, listId)).map((r) => toSummary(r, canSeePrices(actor.role)))
+      return (await repo.getPartSummaries(actor.workshopId, ids, listId)).map((r) => toSummary(r, can(actor.role, 'prices.see')))
     },
 
     linkEquivalents,

@@ -1,6 +1,5 @@
 import type { ServiceRow } from '@erp/db'
 import {
-  canSeePrices,
   type Category,
   type CategoryInput,
   formatServiceCode,
@@ -11,6 +10,7 @@ import {
   type ServicePackage,
   type ServicePackageInput,
   SERVICES_PER_PAGE,
+  can,
 } from '@erp/shared'
 import { BusinessError, notFound, uniqueViolation } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
@@ -69,7 +69,7 @@ export function createServicesService({
   async function get(actor: SessionUser, id: string) {
     const [row] = await repo.getMany(actor.workshopId, [id])
     if (!row) throw notFound('Servicio')
-    return toService(row, canSeePrices(actor.role))
+    return toService(row, can(actor.role, 'prices.see'))
   }
 
   /** Valida la categoría y completa código y claves SAT por defecto. */
@@ -140,7 +140,7 @@ export function createServicesService({
         limit: perPage,
         offset: (page - 1) * perPage,
       })
-      const show = canSeePrices(actor.role)
+      const show = can(actor.role, 'prices.see')
       return { items: items.map((r) => toService(r, show)), total, page, perPage }
     },
 
@@ -149,7 +149,7 @@ export function createServicesService({
     /** Varios servicios por id. Lo usa el módulo de órdenes para validar partidas. */
     async getMany(actor: SessionUser, ids: string[]) {
       const rows = await repo.getMany(actor.workshopId, [...new Set(ids)])
-      return rows.map((r) => toService(r, canSeePrices(actor.role)))
+      return rows.map((r) => toService(r, can(actor.role, 'prices.see')))
     },
 
     async create(actor: SessionUser, input: ServiceInput) {

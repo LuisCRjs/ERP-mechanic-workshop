@@ -6,6 +6,7 @@ import {
   isWorkEditable,
   ORDER_STATUS_LABELS,
   type OrderStatus,
+  statusBlocker,
   statusChanges,
   vehicleLabel,
   type WorkItem,
@@ -236,18 +237,16 @@ function NextStep({ order, unsaved }: { order: WorkOrderDetail; unsaved: boolean
     return message ? <p className="text-sm text-muted-foreground">{message}</p> : null
   }
   const undone = order.items.filter((i) => i.kind === 'labor' && !i.done)
-  const missing = order.items.filter((i) => i.part && !isPartReady(i.part.situation))
   const blocked = unsaved
     ? 'Guarda el diagnóstico antes de continuar.'
-    : change.to === 'quote' && !order.diagnosis
-      ? 'Escribe y guarda el diagnóstico o la revisión para mandarla a cotizar.'
-      : change.to === 'finished' && order.timer.stale
-        ? 'El tiempo se quedó corriendo desde otro día: pausa el trabajo e indica a qué hora paraste.'
-      : change.to === 'finished' && order.pendingDrafts
-        ? 'Falta que el mostrador confirme lo que se le va a poner.'
-      : change.to === 'finished' && missing.length
-        ? `Para terminar falta que llegue: ${missing.map((i) => i.description).join(', ')}.`
-        : null
+    : statusBlocker({ from: order.status, to: change.to }, 'mechanic', {
+        diagnosis: order.diagnosis,
+        pendingDrafts: order.drafts.filter((d) => d.dismissReason === null).map((d) => d.description),
+        missingParts: order.items.filter((i) => i.part && !isPartReady(i.part.situation)).map((i) => i.description),
+        timerStale: order.timer.stale,
+        // El saldo no se le muestra al mecánico, y él no entrega.
+        balance: '0.00',
+      })?.message
 
   async function confirm() {
     try {

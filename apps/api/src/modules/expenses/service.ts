@@ -14,6 +14,7 @@ import {
 import { BusinessError, notFound, uniqueViolation } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
 import type { AuditService } from '../audit/service.ts'
+import type { CreditSource, DocumentDebt } from '../suppliers/debt.ts'
 import type { UsersService } from '../users/service.ts'
 import type { ExpenseData, ExpensesRepo } from './repo.ts'
 
@@ -23,6 +24,9 @@ export const EXPENSE_AUDIT_ENTITY = 'expense'
 /** Servicios ligados a una misma conexión: el gasto y su bitácora se guardan juntos. */
 export type ExpensesUnit = { repo: ExpensesRepo; audit: AuditService }
 
+/** Además, lo que se debe por el gasto (módulo `suppliers`). */
+export type ExpensesTx = ExpensesUnit & { debt: DocumentDebt }
+
 /** Lo que este módulo consulta de los proveedores (módulo `suppliers`). */
 export type SupplierLookup = {
   get: (actor: SessionUser, id: string) => Promise<{ id: string; name: string; active: boolean } | null>
@@ -31,21 +35,10 @@ export type SupplierLookup = {
   paidFor: (actor: SessionUser, expenseId: string) => Promise<string>
 }
 
-/** Gasto a crédito vigente: una factura por pagar de este módulo. */
-export type CreditExpense = {
-  expenseId: string
-  expenseNumber: number
-  supplierId: string
-  supplierInvoice: string | null
-  spentOn: string
-  dueOn: string
-  total: string
-}
-
 type Deps = ExpensesUnit & {
   users: Pick<UsersService, 'getNames'>
   suppliers: SupplierLookup
-  inTransaction: <T>(fn: (unit: ExpensesUnit) => Promise<T>) => Promise<T>
+  inTransaction: <T>(fn: (unit: ExpensesTx) => Promise<T>) => Promise<T>
 }
 
 const fieldError = (field: string, message: string, status: 400 | 409 = 400) =>
@@ -136,12 +129,21 @@ export function createExpensesService({ repo, audit, users, suppliers, inTransac
     if (!supplier.active) throw fieldError('supplierId', 'El proveedor está inactivo')
   }
 
-  /** Un gasto con pagos no se edita ni se cancela: primero se cancelan los pagos. */
-  async function checkNoPayments(actor: SessionUser, row: ExpenseRow, what: string) {
-    if (row.paymentTerms !== 'credit') return
-    if (toHundredths(await suppliers.paidFor(actor, row.id)) > 0) {
-      throw new BusinessError(409, `El gasto tiene pagos: cancélalos antes de ${what}`)
-    }
+  /**
+   * Bloquea el gasto para editarlo o cancelarlo. Con pagos no se puede: primero
+   * se cancelan los pagos. Antes se bloquea la deuda con el proveedor, para que
+   * nadie le abone mientras tanto.
+   */
+  async function lockUnpaid(actor: SessionUser, unit: ExpensesTx, id: string, { what, cancelled }: { what: string; cancelled: string }) {
+    const found = await unit.repo.get(actor.workshopId, id)
+    if (!found) throw notFound('Gasto')
+    const settled = await unit.debt.lockSettled(actor, found.supplierId, 'expense', id)
+    const row = (await unit.repo.get(actor.workshopId, id, { lock: true }))!
+    if (row.cancelledAt) throw new BusinessError(409, cancelled)
+    // Lo bloqueado fue la deuda con el proveedor anterior.
+    if (row.supplierId !== found.supplierId) throw new BusinessError(409, 'Alguien más cambió el gasto: revísalo y vuelve a intentar')
+    if (settled) throw new BusinessError(409, `El gasto tiene pagos: cancélalos antes de ${what}`)
+    return row
   }
 
   return {
@@ -194,10 +196,7 @@ export function createExpensesService({ repo, audit, users, suppliers, inTransac
     async update(actor: SessionUser, id: string, input: ExpenseInput) {
       await checkSupplier(actor, input.supplierId)
       await inTransaction(async (unit) => {
-        const row = await unit.repo.get(actor.workshopId, id, { lock: true })
-        if (!row) throw notFound('Gasto')
-        if (row.cancelledAt) throw new BusinessError(409, 'El gasto está cancelado')
-        await checkNoPayments(actor, row, 'editarlo')
+        const row = await lockUnpaid(actor, unit, id, { what: 'editarlo', cancelled: 'El gasto está cancelado' })
         const data = toData(input)
         await unit.repo.update(actor.workshopId, id, data).catch(translateDuplicate)
         await unit.audit.record(actor, {
@@ -213,30 +212,28 @@ export function createExpensesService({ repo, audit, users, suppliers, inTransac
     /** Cancela el gasto (solo Administrador, con motivo). Si tiene pagos, no. */
     async cancel(actor: SessionUser, id: string, reason: string) {
       await inTransaction(async (unit) => {
-        const row = await unit.repo.get(actor.workshopId, id, { lock: true })
-        if (!row) throw notFound('Gasto')
-        if (row.cancelledAt) throw new BusinessError(409, 'El gasto ya está cancelado')
-        await checkNoPayments(actor, row, 'cancelarlo')
+        await lockUnpaid(actor, unit, id, { what: 'cancelarlo', cancelled: 'El gasto ya está cancelado' })
         await unit.repo.cancel(actor.workshopId, id, { cancelledById: actor.id, cancelReason: reason })
         await unit.audit.record(actor, { entityType: EXPENSE_AUDIT_ENTITY, entityId: id, action: 'cancelled', data: { reason } })
       })
       return get(actor, id)
     },
-
-    /** Gastos a crédito vigentes: lo que el módulo de proveedores cuenta como por pagar. */
-    async creditExpenses(actor: SessionUser, opts: { supplierId?: string; ids?: string[] }): Promise<CreditExpense[]> {
-      const rows = await repo.creditExpenses(actor.workshopId, opts)
-      return rows.map((r) => ({
-        expenseId: r.id,
-        expenseNumber: r.number,
-        supplierId: r.supplierId,
-        supplierInvoice: r.supplierInvoice,
-        spentOn: r.spentOn,
-        dueOn: r.dueOn!,
-        total: r.total,
-      }))
-    },
   }
 }
+
+/** Facturas por pagar de este módulo (para `suppliers`): gastos a crédito vigentes. */
+export const createCreditExpenses =
+  (repo: ExpensesRepo): CreditSource =>
+  async (actor, opts) =>
+    (await repo.creditExpenses(actor.workshopId, opts)).map((r) => ({
+      kind: 'expense',
+      documentId: r.id,
+      documentNumber: r.number,
+      supplierId: r.supplierId,
+      supplierInvoice: r.supplierInvoice,
+      date: r.spentOn,
+      dueOn: r.dueOn!,
+      total: r.total,
+    }))
 
 export type ExpensesService = ReturnType<typeof createExpensesService>

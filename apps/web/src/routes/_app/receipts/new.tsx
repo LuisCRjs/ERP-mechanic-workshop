@@ -1,9 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { ReceiptForm } from '@/features/inventory/receipt-form'
-import { requireInventoryEditor } from '@/features/inventory/route-guard'
+import { requirePermission } from '@/features/auth/route-guard'
 
 export const Route = createFileRoute('/_app/receipts/new')({
-  beforeLoad: ({ context }) => requireInventoryEditor(context.user),
+  beforeLoad: ({ context }) => requirePermission(context.user, 'inventory.edit', '/parts'),
   component: NewReceipt,
 })
 

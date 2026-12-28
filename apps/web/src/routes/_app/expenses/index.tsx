@@ -3,10 +3,10 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { expensesQueryOptions } from '@/features/expenses/api'
 import { currentMonth, ExpensesPage } from '@/features/expenses/expenses-page'
-import { requireExpenseUser } from '@/features/expenses/route-guard'
+import { requirePermission } from '@/features/auth/route-guard'
 
 export const Route = createFileRoute('/_app/expenses/')({
-  beforeLoad: ({ context }) => requireExpenseUser(context.user),
+  beforeLoad: ({ context }) => requirePermission(context.user, 'expenses.use'),
   validateSearch: searchExpensesSchema,
   // Sin mes en la URL se ven los del mes actual.
   loaderDeps: ({ search }) => ({ ...search, month: search.month ?? currentMonth() }),

@@ -2,11 +2,11 @@ import { searchReceiptsSchema } from '@erp/shared'
 import { createFileRoute } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { receiptsQueryOptions } from '@/features/inventory/api'
-import { requireInventoryEditor } from '@/features/inventory/route-guard'
+import { requirePermission } from '@/features/auth/route-guard'
 import { ReceiptsPage } from '@/features/inventory/receipts-page'
 
 export const Route = createFileRoute('/_app/receipts/')({
-  beforeLoad: ({ context }) => requireInventoryEditor(context.user),
+  beforeLoad: ({ context }) => requirePermission(context.user, 'inventory.edit', '/parts'),
   validateSearch: searchReceiptsSchema,
   loaderDeps: ({ search }) => search,
   loader: ({ context, deps }) => context.queryClient.ensureQueryData(receiptsQueryOptions(deps)),

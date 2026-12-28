@@ -1,11 +1,10 @@
-import { formatOrderNumber, partRequestList, pendingKind, type Role, vehicleLabel } from '@erp/shared'
+import { formatOrderNumber, partRequestList, pendingKind, type Role, vehicleLabel, can } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { draftOrdersQueryOptions, pendingOrdersQueryOptions } from './api'
 import { pendingPartsQueryOptions } from './parts-api'
-import { canUseOrders } from './permissions'
 
 /**
  * Consulta la bandeja del mostrador y avisa en pantalla cuando llega una orden
@@ -14,9 +13,9 @@ import { canUseOrders } from './permissions'
  */
 export function usePendingNotice(role: Role): number {
   const router = useRouter()
-  const { data } = useQuery({ ...pendingOrdersQueryOptions, enabled: canUseOrders(role) })
-  const { data: parts } = useQuery({ ...pendingPartsQueryOptions, enabled: canUseOrders(role) })
-  const { data: drafts } = useQuery({ ...draftOrdersQueryOptions, enabled: canUseOrders(role) })
+  const { data } = useQuery({ ...pendingOrdersQueryOptions, enabled: can(role, 'orders.use') })
+  const { data: parts } = useQuery({ ...pendingPartsQueryOptions, enabled: can(role, 'orders.use') })
+  const { data: drafts } = useQuery({ ...draftOrdersQueryOptions, enabled: can(role, 'orders.use') })
   const knownDrafts = useRef<Set<string> | null>(null)
   const knownRejected = useRef<Set<string> | null>(null)
   const known = useRef<Set<string> | null>(null)
@@ -82,7 +81,7 @@ export function usePendingNotice(role: Role): number {
   const requests =
     parts?.requests.filter((r) => {
       const list = partRequestList(r)
-      return list === 'to_capture' || list === 'to_return' || r.overdue || (role === 'admin' && r.priceReview === 'pending')
+      return list === 'to_capture' || list === 'to_return' || r.overdue || (can(role, 'orders.decidePrice') && r.priceReview === 'pending')
     }).length ?? 0
   return orders + (drafts?.length ?? 0) + (parts?.toOrder.length ?? 0) + requests
 }

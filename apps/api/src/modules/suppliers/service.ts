@@ -1,6 +1,5 @@
 import type { SupplierRow } from '@erp/db'
 import {
-  canSeePrices,
   fromHundredths,
   type Payable,
   type PayableKind,
@@ -12,12 +11,14 @@ import {
   type SupplierPaymentInput,
   SUPPLIERS_PER_PAGE,
   toHundredths,
+  can,
 } from '@erp/shared'
 import { mexicoToday } from '../../lib/dates.ts'
 import { BusinessError, notFound, uniqueViolation } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
 import type { AuditService } from '../audit/service.ts'
 import type { UsersService } from '../users/service.ts'
+import { refKey, type SupplierDebt } from './debt.ts'
 import { createCreditNotes, type PurchasesLookup, type ReturnStock } from './credit-notes.ts'
 import type { SuppliersRepo } from './repo.ts'
 
@@ -28,38 +29,13 @@ export const SUPPLIER_AUDIT_ENTITY = 'supplier'
  * Servicios ligados a una misma conexión: el pago (o la nota de crédito), su
  * bitácora y la devolución de piezas al almacén se guardan juntos.
  */
-export type SuppliersUnit = { repo: SuppliersRepo; audit: AuditService; returns: ReturnStock }
-
-/**
- * Factura por pagar: una entrada (módulo `inventory`) o un gasto (módulo
- * `expenses`) a crédito, vigente, con lo que se debe pagar por ella.
- */
-export type CreditDocument = {
-  kind: PayableKind
-  documentId: string
-  documentNumber: number
-  supplierId: string
-  supplierInvoice: string | null
-  date: string
-  dueOn: string
-  total: string
-}
-
-export type DocumentRef = { kind: PayableKind; id: string }
-
-/** Lo que este módulo consulta de las compras y los gastos. */
-export type PayablesLookup = {
-  creditDocuments: (actor: SessionUser, opts: { supplierId?: string; refs?: DocumentRef[] }) => Promise<CreditDocument[]>
-}
-
-export const refKey = (kind: PayableKind, id: string) => `${kind}:${id}`
+export type SuppliersUnit = { repo: SuppliersRepo; audit: AuditService; returns: ReturnStock; debt: SupplierDebt }
 
 /** Por proveedor, en centésimas: lo que se debe, lo vencido y el saldo a favor. */
 type Balance = { balance: number; overdue: number; credit: number }
 
 type Deps = SuppliersUnit & {
   users: Pick<UsersService, 'getNames'>
-  documents: PayablesLookup
   /** Entradas, gastos y almacén, para las notas de crédito. */
   purchases: PurchasesLookup
   inTransaction: <T>(fn: (unit: SuppliersUnit) => Promise<T>) => Promise<T>
@@ -77,31 +53,11 @@ function translateDuplicate(err: unknown): never {
   throw err
 }
 
-export function createSuppliersService({ repo, audit, returns, users, documents, purchases, inTransaction, today = mexicoToday }: Deps) {
-  /** Lo abonado a cada documento por `kind:id`: en pagos vigentes y en notas de crédito vigentes, en centésimas. */
-  async function settledBy(workshopId: string, refs: DocumentRef[], conn: SuppliersRepo = repo) {
-    const ids = (kind: PayableKind) => refs.filter((r) => r.kind === kind).map((r) => r.id)
-    const [paidReceipts, paidExpenses, creditedReceipts, creditedExpenses] = await Promise.all([
-      conn.paidByDocument(workshopId, 'receipt', ids('receipt')),
-      conn.paidByDocument(workshopId, 'expense', ids('expense')),
-      conn.creditedByDocument(workshopId, 'receipt', ids('receipt')),
-      conn.creditedByDocument(workshopId, 'expense', ids('expense')),
-    ])
-    const byKey = (kind: PayableKind, map: Map<string, string>) => [...map].map(([id, v]) => [refKey(kind, id), toHundredths(v)] as const)
-    const paid = new Map([...byKey('receipt', paidReceipts), ...byKey('expense', paidExpenses)])
-    const credited = new Map([...byKey('receipt', creditedReceipts), ...byKey('expense', creditedExpenses)])
-    return {
-      paid: (key: string) => paid.get(key) ?? 0,
-      credited: (key: string) => credited.get(key) ?? 0,
-      /** Pagado + notas de crédito. */
-      settled: (key: string) => (paid.get(key) ?? 0) + (credited.get(key) ?? 0),
-    }
-  }
-
+export function createSuppliersService({ repo, audit, returns, debt, users, purchases, inTransaction, today = mexicoToday }: Deps) {
   /** Facturas con lo pagado, lo que restan las notas y el saldo (todas o solo las que deben). */
   async function payables(actor: SessionUser, { supplierId, open = true }: SearchPayablesInput = {}): Promise<Payable[]> {
-    const docs = await documents.creditDocuments(actor, { supplierId })
-    const settled = await settledBy(actor.workshopId, docs.map((d) => ({ kind: d.kind, id: d.documentId })))
+    const docs = await debt.creditDocuments(actor, { supplierId })
+    const settled = await debt.settledBy(actor.workshopId, docs.map((d) => ({ kind: d.kind, id: d.documentId })))
     const names = new Map(
       (await repo.getMany(actor.workshopId, [...new Set(docs.map((d) => d.supplierId))])).map((s) => [s.id, s.name]),
     )
@@ -129,7 +85,7 @@ export function createSuppliersService({ repo, audit, returns, users, documents,
       .filter((x) => !open || toHundredths(x.balance) > 0)
   }
 
-  const creditNotes = createCreditNotes({ repo, users, documents, purchases, inTransaction, settledBy })
+  const creditNotes = createCreditNotes({ repo, users, debt, purchases, inTransaction })
 
   /** Saldo, vencido y saldo a favor (notas de crédito sin abonar) por proveedor. */
   async function balances(actor: SessionUser, supplierId?: string) {
@@ -174,7 +130,7 @@ export function createSuppliersService({ repo, audit, returns, users, documents,
 
   async function get(actor: SessionUser, id: string) {
     const row = await getRow(actor, id)
-    const show = canSeePrices(actor.role)
+    const show = can(actor.role, 'prices.see')
     return toSupplier(row, show ? (await balances(actor, id)).get(id) : undefined, show)
   }
 
@@ -188,7 +144,7 @@ export function createSuppliersService({ repo, audit, returns, users, documents,
   async function toPayments(actor: SessionUser, rows: Awaited<ReturnType<SuppliersRepo['listPayments']>>): Promise<SupplierPayment[]> {
     const allocations = await repo.listAllocations(actor.workshopId, rows.map((r) => r.id))
     const refs = allocations.map((a) => (a.expenseId ? { kind: 'expense' as const, id: a.expenseId } : { kind: 'receipt' as const, id: a.receiptId! }))
-    const numbers = new Map((await documents.creditDocuments(actor, { refs })).map((d) => [refKey(d.kind, d.documentId), d.documentNumber]))
+    const numbers = new Map((await debt.creditDocuments(actor, { refs })).map((d) => [refKey(d.kind, d.documentId), d.documentNumber]))
     const names = new Map((await users.getNames(actor, rows.map((r) => r.createdById))).map((u) => [u.id, u.name]))
     return rows.map((r) => ({
       id: r.id,
@@ -215,7 +171,7 @@ export function createSuppliersService({ repo, audit, returns, users, documents,
 
   return {
     async search(actor: SessionUser, { q, page = 1, active = true, withBalance }: SearchSuppliersInput) {
-      const show = canSeePrices(actor.role)
+      const show = can(actor.role, 'prices.see')
       const bal = show ? await balances(actor) : new Map()
       const ids = withBalance && show ? [...bal.entries()].filter(([, b]) => b.balance > 0).map(([id]) => id) : undefined
       const perPage = SUPPLIERS_PER_PAGE
@@ -229,7 +185,7 @@ export function createSuppliersService({ repo, audit, returns, users, documents,
       return inTransaction(async (unit) => {
         const row = await unit.repo.create(actor.workshopId, data).catch(translateDuplicate)
         await unit.audit.record(actor, { entityType: SUPPLIER_AUDIT_ENTITY, entityId: row.id, action: 'created', data: {} })
-        return toSupplier(row, undefined, canSeePrices(actor.role))
+        return toSupplier(row, undefined, can(actor.role, 'prices.see'))
       })
     },
 
@@ -270,9 +226,7 @@ export function createSuppliersService({ repo, audit, returns, users, documents,
     },
 
     /** Lo abonado a una entrada o un gasto en pagos y notas de crédito vigentes ("0.00" si nada). */
-    async paidFor(actor: SessionUser, kind: PayableKind, id: string) {
-      return fromHundredths((await settledBy(actor.workshopId, [{ kind, id }])).settled(refKey(kind, id)))
-    },
+    paidFor: debt.paidFor,
 
     // ── Cuentas por pagar ───────────────────────────────────────────────────
 
@@ -286,31 +240,14 @@ export function createSuppliersService({ repo, audit, returns, users, documents,
     },
 
     /**
-     * Registra un pago repartido entre facturas del proveedor. Cada abono debe
-     * ser de una factura suya con saldo y no pasarse de él. El proveedor se
-     * bloquea mientras tanto: dos pagos simultáneos no cubren dos veces el mismo saldo.
+     * Registra un pago repartido entre facturas del proveedor, con él bloqueado:
+     * dos pagos simultáneos no cubren dos veces el mismo saldo (ver `debt.ts`).
      */
     async createPayment(actor: SessionUser, input: SupplierPaymentInput) {
       const id = await inTransaction(async (unit) => {
-        const supplier = await unit.repo.get(actor.workshopId, input.supplierId, { lock: true })
-        if (!supplier) throw fieldError('supplierId', 'Proveedor no encontrado')
-        // Los renglones en cero no abonan; los errores se reportan con el índice original (el del formulario).
-        const used = input.allocations.map((a, i) => ({ ...a, i })).filter((a) => toHundredths(a.amount) > 0)
-        const refs = used.map((a) => ({ kind: a.kind, id: a.documentId }))
-        const keys = refs.map((r) => refKey(r.kind, r.id))
-        if (new Set(keys).size !== keys.length) throw fieldError('allocations', 'Una factura aparece dos veces')
-        const docs = new Map((await documents.creditDocuments(actor, { refs })).map((d) => [refKey(d.kind, d.documentId), d]))
-        const settled = await settledBy(actor.workshopId, refs, unit.repo)
-        used.forEach(({ i, ...a }) => {
-          const key = refKey(a.kind, a.documentId)
-          const d = docs.get(key)
-          if (!d || d.supplierId !== supplier.id) throw fieldError(`allocations.${i}.amount`, 'La factura no es de este proveedor o no es a crédito')
-          const balance = toHundredths(d.total) - settled.settled(key)
-          if (toHundredths(a.amount) > balance) {
-            throw fieldError(`allocations.${i}.amount`, `Excede el saldo de la factura (${fromHundredths(balance)})`)
-          }
-        })
-        const amount = fromHundredths(used.reduce((s, a) => s + toHundredths(a.amount), 0))
+        const supplier = await unit.debt.lockSupplier(actor, input.supplierId)
+        const { sum, rows } = await unit.debt.allocate(actor, supplier.id, input.allocations)
+        const amount = fromHundredths(sum)
         const row = await unit.repo.insertPayment(actor.workshopId, {
           supplierId: supplier.id,
           paidOn: input.paidOn,
@@ -319,9 +256,7 @@ export function createSuppliersService({ repo, audit, returns, users, documents,
           notes: input.notes,
           amount,
           createdById: actor.id,
-          allocations: used.map(({ kind, documentId, amount }) =>
-            kind === 'expense' ? { expenseId: documentId, amount } : { receiptId: documentId, amount },
-          ),
+          allocations: rows,
         })
         await unit.audit.record(actor, {
           entityType: SUPPLIER_AUDIT_ENTITY,

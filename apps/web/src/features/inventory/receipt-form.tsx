@@ -1,5 +1,4 @@
 import {
-  addDays,
   costAmount,
   PAYMENT_TERMS_LABELS,
   purchaseTotal,
@@ -9,7 +8,6 @@ import {
   formatReceiptNumber,
   type Part,
   type PartSummary,
-  type SupplierFormValues,
   IVA_RATE_PERCENT,
   PART_UNIT_LABELS,
   type PartRequest,
@@ -22,9 +20,8 @@ import {
   stockQuantitySchema,
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { CheckCircle2, Receipt as ReceiptIcon, X } from 'lucide-react'
+import { Receipt as ReceiptIcon, X } from 'lucide-react'
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -34,9 +31,8 @@ import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { showServerErrors } from '@/features/orders/server-errors'
-import { SupplierDialog } from '@/features/suppliers/supplier-dialog'
-import { SupplierPicker } from '@/features/suppliers/supplier-picker'
-import { workshopQueryOptions } from '@/features/workshop/api'
+import { InvoiceSource, PdfNotice, readFromText, SupplierField, useSupplierDocument } from '@/features/suppliers/supplier-document'
+import { today } from '@/lib/dates'
 import type { CfdiInvoice } from './cfdi'
 import { CfdiButton, type PendingConcept, PendingConcepts, type ProposalsState } from './cfdi-import'
 import { ExpectedParts, useExpectedParts } from './expected-parts'
@@ -45,8 +41,6 @@ import { PartPicker } from './part-picker'
 
 /** Datos de la refacción para mostrar en el renglón (no se mandan a la API). */
 type LineInfo = { code: string; name: string; detail: string; unit: PartUnit }
-
-const today = () => new Date().toLocaleDateString('en-CA')
 
 /** Captura o edición de una entrada en borrador. */
 export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt; onSaved: (r: Receipt) => void; onCancel: () => void }) {
@@ -77,8 +71,21 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
         }
       : { supplierId: '', supplierInvoice: '', receivedOn: today(), paymentTerms: 'cash', dueOn: null, invoiceTotal: '', cfdiUuid: null, notes: '', lines: [] },
   })
-  const [supplier, setSupplier] = useState<{ name: string; creditDays: number | null } | null>(
-    receipt ? { name: receipt.supplier.name, creditDays: null } : null,
+  const doc = useSupplierDocument(
+    {
+      setSupplierId: (id) => {
+        form.setValue('supplierId', id)
+        form.clearErrors('supplierId')
+      },
+      terms: {
+        date: () => form.getValues('receivedOn'),
+        set: (terms, dueOn) => {
+          form.setValue('paymentTerms', terms)
+          form.setValue('dueOn', dueOn)
+        },
+      },
+    },
+    receipt ? { id: receipt.supplier.id, name: receipt.supplier.name, creditDays: null } : null,
   )
   const {
     register,
@@ -90,18 +97,14 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
   // Del XML: conceptos que falta ligar a una refacción, y el proveedor por dar de alta.
   const [pending, setPending] = useState<PendingConcept[]>([])
   const [proposals, setProposals] = useState<ProposalsState>('unavailable')
-  const [fromPdf, setFromPdf] = useState(false)
   // La factura cargada y los conceptos que van a Gastos (índices en la factura).
   const [invoiceLoaded, setInvoiceLoaded] = useState<CfdiInvoice | null>(null)
   const [toExpense, setToExpense] = useState<{ at: number; item: PendingConcept }[]>([])
   const navigate = useNavigate()
-  const [newSupplier, setNewSupplier] = useState<Partial<SupplierFormValues> | null>(null)
-  const { data: workshop } = useQuery(workshopQueryOptions)
   const cfdiUuid = watch('cfdiUuid')
   const lines = watch('lines')
   const terms = watch('paymentTerms')
   const expected = useExpectedParts(watch('supplierId')).filter((r) => !lines.some((l) => l.partId === r.part.id))
-  const receivedOn = watch('receivedOn')
 
   const amountOf = (quantity: unknown, unitCost: unknown) => {
     const q = stockQuantitySchema().safeParse(quantity)
@@ -125,9 +128,7 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
       toast.error(`Esa factura ya se capturó en la entrada ${formatReceiptNumber(match.duplicate.number)}`)
       return
     }
-    if (workshop?.rfc && invoice.receiverRfc && workshop.rfc.toUpperCase() !== invoice.receiverRfc) {
-      toast.warning(`Ojo: la factura está a nombre del RFC ${invoice.receiverRfc}, no del taller`)
-    }
+    doc.checkReceiver(invoice, 'factura')
     setWithVat(false)
     form.setValue('supplierInvoice', invoice.invoice ?? '')
     form.setValue('invoiceTotal', invoice.total)
@@ -142,18 +143,10 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
     setToExpense([])
     const unknown = invoice.lines.filter((_, i) => !match.lines[i]?.part)
     setPending(unknown.map((line) => ({ line, proposal: null })))
-    setFromPdf(invoice.source === 'pdf')
     void loadProposals(invoice, unknown)
-    if (match.supplier) {
-      if (!match.supplier.active) toast.warning(`${match.supplier.name} está inactivo: actívalo o elige otro proveedor`)
-      pickSupplier(match.supplier)
-    } else {
-      setSupplier(null)
-      form.setValue('supplierId', '')
-      setNewSupplier({ name: invoice.issuer.name ?? invoice.issuer.rfc, legalName: invoice.issuer.name ?? '', rfc: invoice.issuer.rfc })
-    }
+    doc.recognize(invoice, match.supplier)
     toast.success(
-      `${invoice.source === 'pdf' ? 'PDF leído por la IA' : 'XML leído'}: ${known.length} de ${invoice.lines.length} conceptos reconocidos`,
+      `${readFromText(invoice)}: ${known.length} de ${invoice.lines.length} conceptos reconocidos`,
     )
   }
 
@@ -194,20 +187,6 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
     const total = expected.filter((x) => x.part.id === p.id).reduce((n, x) => n + Number(x.quantity), 0)
     setInfo((m) => ({ ...m, [p.id]: { code: p.code, name: p.name, detail: [p.brandName, p.partNumber].filter(Boolean).join(' '), unit: p.unit } }))
     append({ partId: p.id, quantity: from?.quantity ?? String(total), unitCost: from?.unitCost ?? r.quotedCost ?? '', supplierCode: from?.code })
-  }
-
-  /** Al elegir proveedor se propone contado o crédito con su plazo. */
-  function pickSupplier(s: { id: string; name: string; creditDays: number }) {
-    setSupplier({ name: s.name, creditDays: s.creditDays })
-    form.setValue('supplierId', s.id)
-    form.clearErrors('supplierId')
-    setTerms(s.creditDays > 0 ? 'credit' : 'cash', s.creditDays)
-  }
-
-  function setTerms(t: 'cash' | 'credit', days = supplier?.creditDays ?? 30) {
-    form.setValue('paymentTerms', t)
-    const valid = /^\d{4}-\d{2}-\d{2}$/.test(receivedOn)
-    form.setValue('dueOn', t === 'credit' && valid ? addDays(receivedOn, days || 30) : null)
   }
 
   /** El concepto es gasto: sale de la entrada y se registrará en Gastos. */
@@ -254,34 +233,11 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
   return (
     <form onSubmit={onSubmit} noValidate aria-label="Entrada de mercancía" className="grid gap-6">
       {!receipt ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <CfdiButton onLoaded={applyCfdi} />
-          {cfdiUuid ? (
-            <span className="text-sm text-muted-foreground">
-              Folio fiscal <span className="font-mono text-xs">{cfdiUuid}</span>
-            </span>
-          ) : (
-            <span className="text-sm text-muted-foreground">o captura la entrada a mano.</span>
-          )}
-        </div>
+        <InvoiceSource button={<CfdiButton onLoaded={applyCfdi} />} cfdiUuid={cfdiUuid} hint="o captura la entrada a mano." />
       ) : null}
       <section className="grid gap-4 sm:grid-cols-6">
         <div className="sm:col-span-3">
-          <Field id="receipt-supplier" label="Proveedor" error={errors.supplierId?.message}>
-            {supplier ? (
-              <div className="flex items-center justify-between gap-2 rounded-md border bg-background px-3 py-1.5 text-sm">
-                <span className="flex items-center gap-2">
-                  <CheckCircle2 className="size-4 text-success" aria-hidden />
-                  <span className="font-medium">{supplier.name}</span>
-                </span>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setSupplier(null)}>
-                  Cambiar
-                </Button>
-              </div>
-            ) : (
-              <SupplierPicker id="receipt-supplier" autoFocus invalid={!!errors.supplierId} onPick={pickSupplier} />
-            )}
-          </Field>
+          <SupplierField id="receipt-supplier" doc={doc} error={errors.supplierId?.message} autoFocus />
         </div>
         <div className="sm:col-span-2">
           <Field id="receipt-supplierInvoice" label="Factura (opcional)" error={errors.supplierInvoice?.message}>
@@ -301,7 +257,7 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
           <div className="flex gap-4 text-sm">
             {(['cash', 'credit'] as const).map((t) => (
               <label key={t} className="flex items-center gap-2">
-                <input type="radio" name="paymentTerms" checked={terms === t} onChange={() => setTerms(t)} />
+                <input type="radio" name="paymentTerms" checked={terms === t} onChange={() => doc.setTerms(t)} />
                 {PAYMENT_TERMS_LABELS[t]}
               </label>
             ))}
@@ -321,11 +277,9 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
         </div>
       </section>
 
-      {fromPdf ? (
-        <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-          La IA leyó esta factura del PDF. Revisa cantidades, costos y total antes de guardar. Si tienes el archivo XML, úsalo: los datos salen exactos.
-        </p>
-      ) : null}
+      <PdfNotice doc={doc}>
+        La IA leyó esta factura del PDF. Revisa cantidades, costos y total antes de guardar. Si tienes el archivo XML, úsalo: los datos salen exactos.
+      </PdfNotice>
 
       {allExpense ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand/30 bg-brand-soft p-4">
@@ -468,13 +422,6 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
       <Field id="receipt-notes" label="Notas (opcional)" error={errors.notes?.message}>
         <Textarea id="receipt-notes" rows={2} {...register('notes')} />
       </Field>
-
-      <SupplierDialog
-        open={newSupplier !== null}
-        defaults={newSupplier ?? undefined}
-        onClose={() => setNewSupplier(null)}
-        onSaved={(s) => pickSupplier(s)}
-      />
 
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onCancel}>

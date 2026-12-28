@@ -1,4 +1,4 @@
-import { type Role, roleSchema } from '@erp/shared'
+import { type Permission, PERMISSIONS, type Role, roleSchema } from '@erp/shared'
 import { createMiddleware } from 'hono/factory'
 import type { Auth } from '../modules/users/auth.ts'
 
@@ -45,5 +45,8 @@ export function requireRole(...roles: Role[]) {
     await next()
   })
 }
+
+/** 403 si el rol no tiene el permiso (`PERMISSIONS`, en `@erp/shared`). */
+export const requirePermission = (permission: Permission) => requireRole(...PERMISSIONS[permission])
 
 export const requireSession = requireRole()

@@ -9,11 +9,13 @@ import type { PartUsage } from '@erp/shared'
 import type { SessionUser } from '../../middleware/auth.ts'
 import type { AiService } from '../ai/service.ts'
 import type { AuditService } from '../audit/service.ts'
+import type { DocumentDebt } from '../suppliers/debt.ts'
 import type { UsersService } from '../users/service.ts'
 import type { InventoryRepo } from './repo.ts'
 
 export { PART_AUDIT_ENTITY, RECEIPT_AUDIT_ENTITY } from './helpers.ts'
 export { createOrderStock, fromThousandths, type OrderStock, type OrderStockMove, toThousandths } from './order-stock.ts'
+export { createCreditReceipts } from './receipts.ts'
 export { createSupplierReturnStock, type SupplierReturnMove, type SupplierReturnStock } from './supplier-returns.ts'
 
 /** Servicios ligados a una misma conexión: el cambio y su bitácora se guardan juntos. */
@@ -27,7 +29,11 @@ export type PartRequestCapture = {
   ) => Promise<void>
   receiptCancelled: (actor: SessionUser, receiptId: string) => Promise<void>
 }
-export type InventoryTx = InventoryUnit & { partRequests: PartRequestCapture }
+export type InventoryTx = InventoryUnit & {
+  partRequests: PartRequestCapture
+  /** Lo que se debe por la entrada (módulo `suppliers`). */
+  debt: DocumentDebt
+}
 
 /** Catálogo de vehículos (módulo `vehicles`), para las aplicaciones. */
 export type VehicleCatalog = {
@@ -51,19 +57,6 @@ export type SupplierLookup = {
   names: (actor: SessionUser, ids: string[]) => Promise<{ id: string; name: string }[]>
   searchIds: (actor: SessionUser, q: string) => Promise<string[]>
   byRfc: (actor: SessionUser, rfc: string) => Promise<{ id: string; name: string; active: boolean; creditDays: number } | null>
-  /** Lo abonado a la entrada en pagos y notas de crédito vigentes ("0.00" si nada). */
-  paidFor: (actor: SessionUser, receiptId: string) => Promise<string>
-}
-
-/** Factura por pagar: entrada a crédito aplicada, con lo que se debe pagar por ella. */
-export type CreditReceipt = {
-  receiptId: string
-  receiptNumber: number
-  supplierId: string
-  supplierInvoice: string | null
-  receivedOn: string
-  dueOn: string
-  total: string
 }
 
 export type InventoryDeps = InventoryUnit & {

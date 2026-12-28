@@ -1,5 +1,4 @@
 import {
-  canPaySuppliers,
   type CfdiMatch,
   type CreatePartFormValues,
   formatCost,
@@ -9,6 +8,7 @@ import {
   type PartProposal,
   type PartRequest,
   type PartSummary,
+  can,
 } from '@erp/shared'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -109,7 +109,7 @@ export function CfdiButton({ onLoaded }: { onLoaded: (invoice: CfdiInvoice, matc
       onRead={async (invoice) => {
         const who = invoice.issuer.name ?? invoice.issuer.rfc
         if (invoice.type === 'E') {
-          if (!canPaySuppliers(me.role)) {
+          if (!can(me.role, 'suppliers.pay')) {
             toast.warning(`Este documento de ${who} es una nota de crédito: la registra el Administrador o Caja en Notas de crédito.`)
             return
           }

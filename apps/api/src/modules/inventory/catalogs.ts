@@ -1,4 +1,4 @@
-import { type BrandInput, canManageInventory, type CategoryInput, type PriceListInput } from '@erp/shared'
+import { type BrandInput, type CategoryInput, type PriceListInput, can } from '@erp/shared'
 import { notFound } from '../../lib/errors.ts'
 import { fieldError, toBrand, toCategory, toPriceList, translateDuplicate } from './helpers.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
@@ -15,7 +15,7 @@ export function createCatalogs(ctx: InventoryContext) {
 
     /** Recepción y Caja dan de alta marcas; la prioridad solo la pone el Administrador. */
     async createBrand(actor: SessionUser, data: BrandInput) {
-      const priority = canManageInventory(actor.role) ? data.priority : 0
+      const priority = can(actor.role, 'inventory.manage') ? data.priority : 0
       return toBrand(await repo.createBrand(actor.workshopId, { ...data, priority }).catch(translateDuplicate))
     },
 

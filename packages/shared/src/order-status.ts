@@ -1,12 +1,15 @@
 import { z } from 'zod'
 import { optionalText } from './fields.ts'
+import { formatMoney, toHundredths } from './money.ts'
 import {
   CLOSED_ORDER_STATUSES,
+  isQuoteEditable,
   ORDER_STATUS_LABELS,
   type OrderStatus,
   orderStatusSchema,
   STOCK_ISSUED_STATUSES,
 } from './orders.ts'
+import { can } from './permissions.ts'
 import type { Role } from './users.ts'
 
 /*
@@ -38,9 +41,6 @@ export type StatusChange = {
   /** Cancelar y reabrir piden motivo; avanzar o regresar, solo una nota opcional. */
   reasonRequired: boolean
 }
-
-/** Roles que pueden reabrir una orden entregada o cancelada. */
-export const REOPEN_ROLES: readonly Role[] = ['admin']
 
 /**
  * Pasos que da el mecánico en sus órdenes: empieza el diagnóstico (o la revisión),
@@ -74,7 +74,7 @@ export function statusChanges(
   }
   if (isClosed(order.status)) {
     const to = reopenTarget(order)
-    return to && REOPEN_ROLES.includes(role) ? [{ to, kind: 'reopen', reasonRequired: true }] : []
+    return to && can(role, 'orders.reopen') ? [{ to, kind: 'reopen', reasonRequired: true }] : []
   }
   const i = ORDER_FLOW.indexOf(order.status as (typeof ORDER_FLOW)[number])
   const changes: StatusChange[] = ORDER_FLOW.slice(i + 1).map((to) => ({ to, kind: 'forward', reasonRequired: false }))
@@ -114,6 +114,58 @@ export function stockEffect(from: OrderStatus, to: OrderStatus): 'issue' | 'retu
   if (to === 'cancelled') return from === 'finished' ? 'ask' : null
   if (isIssued(to) && !isIssued(from)) return 'issue'
   if (isIssued(from) && !isIssued(to)) return 'return'
+  return null
+}
+
+/** Lo que hay que saber de la orden para decir si algo impide moverla. */
+export type StatusFacts = {
+  diagnosis: string | null
+  /** Lo que pidió el mecánico (o un paquete) y el mostrador no ha elegido ni quitado. */
+  pendingDrafts: string[]
+  /** Refacciones que todavía no están en el taller. */
+  missingParts: string[]
+  /** El tiempo se quedó corriendo desde otro día. */
+  timerStale: boolean
+  /** Lo que debe el cliente. */
+  balance: string
+}
+export type StatusBlocker = { code: 'diagnosis' | 'drafts' | 'timer' | 'parts' | 'balance'; message: string }
+
+/**
+ * Qué impide un cambio que el rol sí puede hacer; null si nada. Lo usan la API
+ * para rechazarlo y las pantallas para avisar antes.
+ */
+export function statusBlocker(
+  { from, to }: { from: OrderStatus; to: OrderStatus },
+  role: Role,
+  facts: StatusFacts,
+): StatusBlocker | null {
+  const mechanic = role === 'mechanic'
+  if (mechanic && to === 'quote' && !facts.diagnosis) {
+    return { code: 'diagnosis', message: 'Escribe y guarda el diagnóstico o la revisión para mandarla a cotizar.' }
+  }
+  if (mechanic && from === 'in_progress' && facts.timerStale) {
+    return { code: 'timer', message: 'El tiempo se quedó corriendo desde otro día: pausa el trabajo e indica a qué hora paraste.' }
+  }
+  // Después la cotización se bloquea y las refacciones salen del almacén.
+  if (isQuoteEditable(from) && isIssued(to) && facts.pendingDrafts.length) {
+    return {
+      code: 'drafts',
+      message: mechanic
+        ? 'Falta que el mostrador confirme lo que se le va a poner.'
+        : `Antes de terminar, falta elegir o quitar: ${facts.pendingDrafts.join(', ')}`,
+    }
+  }
+  // El mostrador sí puede terminarla con piezas pendientes: solo se le avisa.
+  if (mechanic && to === 'finished' && facts.missingParts.length) {
+    return { code: 'parts', message: `Para terminar falta que llegue: ${facts.missingParts.join(', ')}.` }
+  }
+  if (to === 'delivered' && toHundredths(facts.balance) > 0 && !can(role, 'orders.deliverWithBalance')) {
+    return {
+      code: 'balance',
+      message: `La orden tiene saldo pendiente de ${formatMoney(facts.balance)}: regístralo como cobro o pide al Administrador que la entregue a crédito`,
+    }
+  }
   return null
 }
 

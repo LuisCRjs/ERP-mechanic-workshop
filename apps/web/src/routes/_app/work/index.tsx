@@ -1,11 +1,11 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { requireWorkAccess } from '@/features/orders/route-guard'
+import { requirePermission } from '@/features/auth/route-guard'
 import { workQueryOptions } from '@/features/work/api'
 import { WorkPage } from '@/features/work/work-page'
 
 export const Route = createFileRoute('/_app/work/')({
-  beforeLoad: ({ context }) => requireWorkAccess(context.user),
+  beforeLoad: ({ context }) => requirePermission(context.user, 'work.use'),
   loader: ({ context }) => context.queryClient.ensureQueryData(workQueryOptions),
   component: Work,
 })

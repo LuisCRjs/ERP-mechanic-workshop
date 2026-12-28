@@ -21,6 +21,7 @@ import {
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { inventoryKeys } from '@/features/inventory/api'
 import { api } from '@/lib/api'
+import { refresh } from '@/lib/refresh'
 
 export const suppliersKeys = {
   all: ['suppliers'] as const,
@@ -67,7 +68,7 @@ export function useSaveSupplier() {
   return useMutation({
     mutationFn: async ({ id, data }: { id?: string; data: SupplierInput }) =>
       supplierSchema.parse((id ? await api.put(`/suppliers/${id}`, data) : await api.post('/suppliers', data)).data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: suppliersKeys.all }),
+    onSuccess: () => refresh(qc, 'supplier'),
   })
 }
 
@@ -75,7 +76,7 @@ export function useCreateSupplierPayment() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (data: SupplierPaymentInput) => supplierPaymentSchema.parse((await api.post('/suppliers/payments', data)).data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: suppliersKeys.all }),
+    onSuccess: () => refresh(qc, 'supplierPayment'),
   })
 }
 
@@ -84,7 +85,7 @@ export function useCancelSupplierPayment() {
   return useMutation({
     mutationFn: async ({ id, reason }: { id: string; reason: string }) =>
       supplierPaymentSchema.parse((await api.post(`/suppliers/payments/${id}/cancel`, { reason })).data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: suppliersKeys.all }),
+    onSuccess: () => refresh(qc, 'supplierPayment'),
   })
 }
 
@@ -122,12 +123,7 @@ function useCreditNoteMutation<TVars, TResult>(fn: (vars: TVars) => Promise<TRes
   const qc = useQueryClient()
   return useMutation({
     mutationFn: fn,
-    onSuccess: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: suppliersKeys.all }),
-        qc.invalidateQueries({ queryKey: inventoryKeys.all }),
-        qc.invalidateQueries({ queryKey: ['expenses'] }),
-      ]),
+    onSuccess: () => refresh(qc, 'creditNote'),
   })
 }
 

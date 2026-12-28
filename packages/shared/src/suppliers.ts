@@ -3,24 +3,12 @@ import { phoneSchema, rfcSchema } from './customers.ts'
 import { optional, optionalText, queryBool } from './fields.ts'
 import { fromHundredths, moneySchema, toHundredths } from './money.ts'
 import { IVA_RATE_PERCENT } from './quotes.ts'
-import type { Role } from './users.ts'
 
 /*
  * Proveedores y cuentas por pagar (módulo `suppliers`). Las compras son las
  * entradas de inventario: una entrada a crédito queda como factura por pagar
  * hasta que los pagos la cubren.
  */
-
-/** Ven y capturan proveedores (y eligen proveedor en las entradas). */
-export const SUPPLIER_ROLES: readonly Role[] = ['admin', 'reception', 'cashier']
-export const canUseSuppliers = (role: Role) => SUPPLIER_ROLES.includes(role)
-/** Registran pagos a proveedores. */
-export const PAYMENT_ROLES: readonly Role[] = ['admin', 'cashier']
-export const canPaySuppliers = (role: Role) => PAYMENT_ROLES.includes(role)
-/** Solo el Administrador cancela un pago. */
-export const canCancelSupplierPayments = (role: Role) => role === 'admin'
-/** Las notas de crédito las registran y aplican quienes pagan; cancelarlas, solo el Administrador. */
-export const canCancelCreditNotes = (role: Role) => role === 'admin'
 
 /** Nombre del proveedor genérico para compras sueltas, de contado. */
 export const COUNTER_SUPPLIER_NAME = 'Mostrador'

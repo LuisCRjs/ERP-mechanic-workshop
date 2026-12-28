@@ -1,6 +1,7 @@
 import { type SearchCustomersInput, type CustomerInput, customerSchema, customerListSchema, customerImportResultSchema } from '@erp/shared'
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+import { refresh } from '@/lib/refresh'
 
 export const customersKeys = {
   all: ['customers'] as const,
@@ -29,7 +30,7 @@ export function useSaveCustomer() {
   return useMutation({
     mutationFn: async ({ id, data }: { id?: string; data: CustomerInput }) =>
       customerSchema.parse((id ? await api.put(`/customers/${id}`, data) : await api.post('/customers', data)).data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: customersKeys.all }),
+    onSuccess: () => refresh(qc, 'customer'),
   })
 }
 
@@ -39,6 +40,6 @@ export function useImportCustomers() {
   return useMutation({
     mutationFn: async (rows: Record<string, string>[]) =>
       customerImportResultSchema.parse((await api.post('/customers/import', { rows })).data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: customersKeys.all }),
+    onSuccess: () => refresh(qc, 'customer'),
   })
 }

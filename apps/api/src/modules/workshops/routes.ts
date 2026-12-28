@@ -2,11 +2,11 @@ import { LOGO_MAX_BYTES, workshopAppearanceSchema, workshopSettingsSchema } from
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { validate } from '../../lib/validate.ts'
-import { type AuthedEnv, requireRole, requireSession } from '../../middleware/auth.ts'
+import { type AuthedEnv, requirePermission, requireSession } from '../../middleware/auth.ts'
 import type { WorkshopsService } from './service.ts'
 
 /** Todos leen los datos del taller (la tarifa se propone al capturar partidas); solo el admin los cambia. */
-const admin = requireRole('admin')
+const admin = requirePermission('workshop.manage')
 
 export function workshopRoutes(service: WorkshopsService) {
   return new Hono<AuthedEnv>()

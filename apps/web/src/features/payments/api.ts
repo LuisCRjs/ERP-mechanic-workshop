@@ -6,8 +6,8 @@ import {
   type SearchCollectionsInput,
 } from '@erp/shared'
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
-import { ordersKeys } from '@/features/orders/api'
 import { api } from '@/lib/api'
+import { refresh } from '@/lib/refresh'
 
 export const paymentsKeys = {
   all: ['payments'] as const,
@@ -51,9 +51,7 @@ function usePaymentMutation<V>(orderId: string, request: (vars: V) => Promise<{ 
     mutationFn: async (vars: V) => orderPaymentsSchema.parse((await request(vars)).data),
     onSuccess: (data) => {
       qc.setQueryData(paymentsKeys.order(orderId), data)
-      void qc.invalidateQueries({ queryKey: ordersKeys.all })
-      void qc.invalidateQueries({ queryKey: [...paymentsKeys.all, 'collections'] })
-      void qc.invalidateQueries({ queryKey: paymentsKeys.receivables })
+      void refresh(qc, 'customerPayment')
     },
   })
 }

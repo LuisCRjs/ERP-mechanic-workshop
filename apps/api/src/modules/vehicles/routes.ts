@@ -2,13 +2,13 @@ import { importVehiclesSchema, resolveModelSchema, searchVehiclesSchema, vehicle
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { validate } from '../../lib/validate.ts'
-import { type AuthedEnv, requireRole } from '../../middleware/auth.ts'
+import { type AuthedEnv, requirePermission } from '../../middleware/auth.ts'
 import type { VehiclesService } from './service.ts'
 
 const idParam = z.object({ id: z.uuid('Id inválido') })
 
 /** Solo el mostrador (admin, recepción, caja); el mecánico no entra aquí. */
-const counter = requireRole('admin', 'reception', 'cashier')
+const counter = requirePermission('vehicles.edit')
 
 export function vehiclesRoutes(service: VehiclesService) {
   return new Hono<AuthedEnv>()
@@ -21,7 +21,7 @@ export function vehiclesRoutes(service: VehiclesService) {
     .post('/models', validate('json', resolveModelSchema), async (c) =>
       c.json(await service.resolveModel(c.var.user, c.req.valid('json')), 201),
     )
-    .post('/import', requireRole('admin'), validate('json', importVehiclesSchema), async (c) =>
+    .post('/import', requirePermission('vehicles.import'), validate('json', importVehiclesSchema), async (c) =>
       c.json(await service.importMany(c.var.user, c.req.valid('json'))),
     )
     .get('/', validate('query', searchVehiclesSchema), async (c) =>

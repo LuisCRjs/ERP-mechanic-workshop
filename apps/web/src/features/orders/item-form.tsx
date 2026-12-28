@@ -110,7 +110,7 @@ export function ItemForm({
         aria-label={item ? 'Editar partida' : 'Nueva partida'}
         className="grid gap-4 rounded-md border bg-muted/30 p-4"
       >
-        <ItemFields orderId={orderId} customerId={customerId} vehicleId={vehicleId} onFitChange={onFitChange} requested={draft?.description} />
+        <ItemFields orderId={orderId} customerId={customerId} vehicleId={vehicleId} onFitChange={onFitChange} draft={draft} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <AmountPreview />
           <div className="flex gap-2">
@@ -132,13 +132,13 @@ function ItemFields({
   customerId,
   vehicleId,
   onFitChange,
-  requested,
+  draft,
 }: {
   orderId: string
   customerId: string
   vehicleId: string
   onFitChange: (f: PendingFit) => void
-  requested?: string
+  draft?: ItemDraft
 }) {
   const {
     register,
@@ -183,7 +183,7 @@ function ItemFields({
         {errors.laborMode ? <p className="text-sm text-destructive">{errors.laborMode.message}</p> : null}
       </div>
       <div className="sm:col-span-6">
-        {kind === 'part' ? <CatalogPart orderId={orderId} customerId={customerId} vehicleId={vehicleId} onFitChange={onFitChange} requested={requested} /> : <CatalogService />}
+        {kind === 'part' ? <CatalogPart orderId={orderId} customerId={customerId} vehicleId={vehicleId} onFitChange={onFitChange} draft={draft} /> : <CatalogService draft={draft} />}
       </div>
       <div className="sm:col-span-6">
         <Field id="item-description" label="Descripción" error={errors.description?.message}>

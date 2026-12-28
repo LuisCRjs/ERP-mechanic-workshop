@@ -6,6 +6,7 @@ import {
 } from '@erp/shared'
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+import { refresh } from '@/lib/refresh'
 
 export const usersQueryOptions = queryOptions({
   queryKey: ['users'],
@@ -16,7 +17,7 @@ export function useCreateUser() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (data: CreateUserInput) => userSchema.parse((await api.post('/users', data)).data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: usersQueryOptions.queryKey }),
+    onSuccess: () => refresh(qc, 'user'),
   })
 }
 
@@ -25,7 +26,7 @@ export function useUpdateUser() {
   return useMutation({
     mutationFn: async ({ id, ...data }: UpdateUserInput & { id: string }) =>
       userSchema.parse((await api.patch(`/users/${id}`, data)).data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: usersQueryOptions.queryKey }),
+    onSuccess: () => refresh(qc, 'user'),
   })
 }
 

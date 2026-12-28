@@ -8,6 +8,7 @@ import {
   type ServiceFormValues,
   type ServiceInput,
   serviceInputSchema,
+  can,
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
@@ -25,7 +26,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentUser } from '@/features/auth/session'
 import { MessageRow } from '@/features/inventory/parts-page'
-import { canEditInventory, canSeePrices } from '@/features/inventory/permissions'
 import { showServerErrors } from '@/features/orders/server-errors'
 import { serviceCategoriesQueryOptions, servicesQueryOptions, useSaveService } from './api'
 
@@ -35,8 +35,8 @@ export const servicePriceLabel = (s: Pick<Service, 'laborMode' | 'price' | 'hour
 
 export function ServicesPage({ filters, onSearch }: { filters: SearchServicesInput; onSearch: (f: SearchServicesInput) => void }) {
   const me = useCurrentUser()
-  const canEdit = canEditInventory(me.role)
-  const showPrices = canSeePrices(me.role)
+  const canEdit = can(me.role, 'inventory.edit')
+  const showPrices = can(me.role, 'prices.see')
   const { data, isPending, isError, isPlaceholderData } = useQuery(servicesQueryOptions(filters))
   const [dialog, setDialog] = useState<{ service?: Service } | null>(null)
 

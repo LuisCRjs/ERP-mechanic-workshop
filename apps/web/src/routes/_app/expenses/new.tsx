@@ -1,9 +1,9 @@
 import { createFileRoute, useRouterState } from '@tanstack/react-router'
 import { ExpenseForm } from '@/features/expenses/expense-form'
-import { requireExpenseUser } from '@/features/expenses/route-guard'
+import { requirePermission } from '@/features/auth/route-guard'
 
 export const Route = createFileRoute('/_app/expenses/new')({
-  beforeLoad: ({ context }) => requireExpenseUser(context.user),
+  beforeLoad: ({ context }) => requirePermission(context.user, 'expenses.use'),
   component: NewExpense,
 })
 

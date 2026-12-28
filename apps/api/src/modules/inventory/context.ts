@@ -1,5 +1,5 @@
 import type { PartRow } from '@erp/db'
-import { canSeePrices, type Part, type PartsForVehicleQuery, type VehiclePart } from '@erp/shared'
+import { type Part, type PartsForVehicleQuery, type VehiclePart, can } from '@erp/shared'
 import { notFound } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
 import { toSummary } from './helpers.ts'
@@ -26,7 +26,7 @@ export function createInventoryContext(deps: InventoryDeps) {
   }
 
   async function toPart(actor: SessionUser, row: PartRow, unit: InventoryUnit = { repo, audit }): Promise<Part> {
-    const show = canSeePrices(actor.role)
+    const show = can(actor.role, 'prices.see')
     const list = await defaultPriceList(actor.workshopId)
     const [[summary], refs, prices] = await Promise.all([
       unit.repo.getPartSummaries(actor.workshopId, [row.id], list.id),
@@ -66,7 +66,7 @@ export function createInventoryContext(deps: InventoryDeps) {
     const [apps, usage] = await Promise.all([repo.applicationsFor(actor.workshopId, modelId, year), orders.usageForModel(actor, modelId)])
     const notes = new Map(apps.map((a) => [a.partId, a.note]))
     const used = new Map(usage.map(({ partId, ...u }) => [partId, u]))
-    const show = canSeePrices(actor.role)
+    const show = can(actor.role, 'prices.see')
     const summaries = new Map(
       (await repo.getPartSummaries(actor.workshopId, [...new Set([...notes.keys(), ...used.keys()])], listId))
         .filter((r) => r.part.active)

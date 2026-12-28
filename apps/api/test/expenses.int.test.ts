@@ -171,3 +171,38 @@ describe('gastos a crédito en Por pagar', () => {
     expect(edited).toMatchObject({ category: 'food', total: '200.00', lines: [{ description: 'Comida del equipo', amount: '200.00' }] })
   })
 })
+
+describe('pagar y cancelar al mismo tiempo', () => {
+  const pay = (kind: string, documentId: string) =>
+    call('POST', '/api/suppliers/payments', {
+      supplierId: lathe, paidOn: '2026-12-21', method: 'cash', reference: null, notes: null, allocations: [{ kind, documentId, amount: '50.00' }],
+    }, cashierCookie)
+
+  /** Gana uno de los dos: nunca queda un pago sobre algo cancelado. */
+  async function race(kind: 'receipt' | 'expense', create: () => Promise<{ id: string; cancel: string }>) {
+    for (let i = 0; i < 8; i++) {
+      const { id, cancel } = await create()
+      const [paid, cancelled] = await Promise.all([pay(kind, id), call('POST', cancel, { reason: 'Prueba' })])
+      expect([[201, 409], [400, 200]]).toContainEqual([paid.status, cancelled.status])
+    }
+  }
+
+  it('una entrada', async () => {
+    const partId = await env.createPart(adminCookie, { name: 'Pieza carrera' })
+    await race('receipt', async () => {
+      const { id } = (await (await call('POST', '/api/inventory/receipts', {
+        supplierId: lathe, supplierInvoice: null, receivedOn: '2026-12-20', paymentTerms: 'credit', dueOn: '2027-01-20', invoiceTotal: null, notes: null,
+        lines: [{ partId, quantity: '1', unitCost: '100' }],
+      })).json()) as { id: string }
+      expect((await call('POST', `/api/inventory/receipts/${id}/apply`)).status).toBe(200)
+      return { id, cancel: `/api/inventory/receipts/${id}/cancel` }
+    })
+  })
+
+  it('un gasto', async () => {
+    await race('expense', async () => {
+      const { id } = await json(await call('POST', '/api/expenses', expenseInput(lathe, { paymentTerms: 'credit', dueOn: '2027-01-20' })), 201, expenseSchema)
+      return { id, cancel: `/api/expenses/${id}/cancel` }
+    })
+  })
+})

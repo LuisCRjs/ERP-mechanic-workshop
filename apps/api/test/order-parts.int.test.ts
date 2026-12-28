@@ -100,7 +100,7 @@ describe('seguimiento de piezas', () => {
     await json(await move(o.id, 'approved', 'in_progress', mechanic.cookie, 'work'), 200, workOrderDetailSchema)
     const early = await move(o.id, 'in_progress', 'finished', mechanic.cookie, 'work')
     expect(early.status).toBe(409)
-    expect(((await early.json()) as { error: string }).error).toMatch(/falta que llegue Pieza/)
+    expect(((await early.json()) as { error: string }).error).toMatch(/falta que llegue: Pieza/)
 
     await ok(await order(o, '2', { promisedOn: '2020-01-01' }))
     expect((await order(o, '1')).status).toBe(409)
@@ -184,6 +184,21 @@ describe('seguimiento de piezas', () => {
     expect((await track(o)).situation).toBe('arrived')
     const steps = (await json(await call('GET', `/api/orders/${o.id}/history`), 200, orderHistorySchema)).flatMap((e) => (e.action === 'part_tracking' ? [e.data.step] : []))
     expect(steps).toEqual(['ordered', 'arrived', 'price_reauthorized'])
+  })
+
+  it('reautorizar una orden en proceso para el tiempo del mecánico, que puede empezar otra', async () => {
+    const part = await newPart('Pzx caro en proceso')
+    const o = await approved(part)
+    await ok(await order(o, '1'))
+    await json(await move(o.id, 'approved', 'in_progress', mechanic.cookie, 'work'), 200, workOrderDetailSchema)
+    await receive(part, '1', '150')
+    const [r] = await requestsOf(o)
+    await ok(await call('POST', `/api/orders/parts/${r!.id}/price`, { decision: 'reauthorize' }, admin))
+    const work = await json(await call('GET', `/api/work/${o.id}`, undefined, mechanic.cookie), 200, workOrderDetailSchema)
+    expect(work).toMatchObject({ status: 'quote', timer: { runningSince: null, stop: { reason: 'moved' } } })
+    expect((await track(o)).situation).toBe('arrived')
+    const other = await approved(await newPart('Pzx siguiente', '1'))
+    await json(await move(other.id, 'approved', 'in_progress', mechanic.cookie, 'work'), 200, workOrderDetailSchema)
   })
 
   it('si costó igual o menos no se revisa, y dos pedidos a la vez no se duplican', async () => {

@@ -20,7 +20,7 @@ import {
 } from '@erp/shared'
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
-import { inventoryKeys } from '@/features/inventory/api'
+import { refresh, type WorkshopEvent } from '@/lib/refresh'
 
 export const ordersKeys = {
   all: ['orders'] as const,
@@ -62,7 +62,7 @@ export function useCreateOrder() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (data: CreateOrderInput) => orderSchema.parse((await api.post('/orders', data)).data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ordersKeys.all }),
+    onSuccess: () => refresh(qc, 'orderCreated'),
   })
 }
 
@@ -74,23 +74,13 @@ export function useUpdateOrder() {
  * Mutaciones que devuelven la orden con su cotización: se guarda en caché la
  * respuesta (sin volver a pedirla) y se invalidan las listas y su historial.
  */
-function useOrderDetailMutation<V>(request: (vars: V) => Promise<{ data: unknown }>, onSaved?: () => void) {
+function useOrderDetailMutation<V>(request: (vars: V) => Promise<{ data: unknown }>, event: WorkshopEvent = 'order') {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (vars: V) => orderDetailSchema.parse((await request(vars)).data),
     onSuccess: (order: OrderDetail) => {
       qc.setQueryData(ordersKeys.detail(order.id), order)
-      void qc.invalidateQueries({ queryKey: [...ordersKeys.all, 'filters'] })
-      void qc.invalidateQueries({ queryKey: ordersKeys.pending })
-      void qc.invalidateQueries({ queryKey: ordersKeys.parts })
-      void qc.invalidateQueries({ queryKey: ordersKeys.floor })
-      void qc.invalidateQueries({ queryKey: ordersKeys.drafts })
-      void qc.invalidateQueries({ queryKey: ordersKeys.work(order.id) })
-      void qc.invalidateQueries({ queryKey: ordersKeys.history(order.id) })
-      void qc.invalidateQueries({ queryKey: ordersKeys.stock(order.id) })
-      // El total o el estado cambian el saldo (módulo de cobros: `paymentsKeys`).
-      void qc.invalidateQueries({ queryKey: ['payments'] })
-      onSaved?.()
+      void refresh(qc, event)
     },
   })
 }
@@ -211,11 +201,7 @@ export function orderStockQueryOptions(id: string) {
 
 /** El cambio de estado puede sacar o reponer refacciones: se refrescan existencias. */
 export function useChangeOrderStatus(orderId: string) {
-  const qc = useQueryClient()
-  return useOrderDetailMutation(
-    (data: ChangeOrderStatusInput) => api.post(`/orders/${orderId}/status`, data),
-    () => void qc.invalidateQueries({ queryKey: inventoryKeys.parts }),
-  )
+  return useOrderDetailMutation((data: ChangeOrderStatusInput) => api.post(`/orders/${orderId}/status`, data), 'orderStatus')
 }
 
 /** URL del PDF de la cotización (mismo origen: la cookie de sesión viaja sola). */

@@ -6,6 +6,7 @@ import {
   formatQuantity,
   type PriceList,
   priceListInputSchema,
+  can,
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
@@ -23,7 +24,6 @@ import { useCurrentUser } from '@/features/auth/session'
 import { showServerErrors } from '@/features/orders/server-errors'
 import { serviceCategoriesQueryOptions, useSaveServiceCategory } from '@/features/services/api'
 import { brandsQueryOptions, categoriesQueryOptions, priceListsQueryOptions, useSaveBrand, useSaveCategory, useSavePriceList } from './api'
-import { canManageInventory } from './permissions'
 
 type FieldDef = { name: string; label: string; type?: 'text' | 'number' | 'checkbox'; adminOnly?: boolean }
 
@@ -74,7 +74,7 @@ function CatalogDialog<V extends FieldValues>({
         </DialogHeader>
         <form id="catalog-form" onSubmit={onSubmit} noValidate className="grid gap-4">
           {fields
-            .filter((f) => !f.adminOnly || canManageInventory(me.role))
+            .filter((f) => !f.adminOnly || can(me.role, 'inventory.manage'))
             .map((f) =>
               f.type === 'checkbox' ? (
                 <label key={f.name} className="flex items-center gap-2 text-sm">
@@ -167,7 +167,7 @@ type Editing =
 
 export function CatalogsPage() {
   const me = useCurrentUser()
-  const admin = canManageInventory(me.role)
+  const admin = can(me.role, 'inventory.manage')
   const { data: brands = [] } = useQuery(brandsQueryOptions)
   const { data: categories = [] } = useQuery(categoriesQueryOptions)
   const { data: serviceCategories = [] } = useQuery(serviceCategoriesQueryOptions)

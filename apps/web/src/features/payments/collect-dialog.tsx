@@ -26,10 +26,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { showServerErrors } from '@/features/orders/server-errors'
+import { today } from '@/lib/dates'
 import { useCreateCustomerPayment } from './api'
-
-/** Fecha de hoy en la zona del navegador (AAAA-MM-DD). */
-export const today = () => new Date().toLocaleDateString('en-CA')
 
 const isAmount = (v: string) => /^\d+(\.\d{1,2})?$/.test(v.replace(/[\s$,]/g, ''))
 

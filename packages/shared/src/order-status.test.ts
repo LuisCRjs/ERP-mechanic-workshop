@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { diffFields } from './order-history.ts'
-import { changeOrderStatusSchema, reopenTarget, statusChanges, stockEffect } from './order-status.ts'
+import { changeOrderStatusSchema, reopenTarget, statusBlocker, statusChanges, stockEffect } from './order-status.ts'
 
 const at = (status: Parameters<typeof statusChanges>[0]['status'], statusBeforeCancel = null) => ({
   status,
@@ -96,5 +96,40 @@ describe('changeOrderStatusSchema', () => {
     const base = { from: 'finished', to: 'cancelled', reason: 'No pagó' }
     expect(changeOrderStatusSchema.safeParse(base).success).toBe(false)
     expect(changeOrderStatusSchema.safeParse({ ...base, returnItemIds: [] }).success).toBe(true)
+  })
+})
+
+describe('statusBlocker', () => {
+  const ready = { diagnosis: 'Balatas gastadas', pendingDrafts: [], missingParts: [], timerStale: false, balance: '0.00' }
+  const code = (from: string, to: string, role: string, facts: object = {}) =>
+    statusBlocker({ from, to } as Parameters<typeof statusBlocker>[0], role as Parameters<typeof statusBlocker>[1], { ...ready, ...facts })?.code ?? null
+
+  it('sin nada pendiente, nada lo impide', () => {
+    expect(code('in_progress', 'finished', 'mechanic')).toBeNull()
+    expect(code('finished', 'delivered', 'cashier')).toBeNull()
+  })
+
+  it('al mecánico le pide diagnóstico, tiempo cerrado y todas las piezas; al mostrador no', () => {
+    expect(code('diagnosis', 'quote', 'mechanic', { diagnosis: null })).toBe('diagnosis')
+    expect(code('diagnosis', 'quote', 'reception', { diagnosis: null })).toBeNull()
+    expect(code('in_progress', 'finished', 'mechanic', { timerStale: true })).toBe('timer')
+    expect(code('in_progress', 'finished', 'reception', { timerStale: true })).toBeNull()
+    expect(code('in_progress', 'finished', 'mechanic', { missingParts: ['Disco'] })).toBe('parts')
+    expect(code('in_progress', 'finished', 'reception', { missingParts: ['Disco'] })).toBeNull()
+  })
+
+  it('nadie termina con algo sin elegir, pero sí se puede regresar o cancelar', () => {
+    const facts = { pendingDrafts: ['Bujías'] }
+    expect(code('in_progress', 'finished', 'mechanic', facts)).toBe('drafts')
+    expect(code('approved', 'delivered', 'admin', facts)).toBe('drafts')
+    expect(code('approved', 'quote', 'reception', facts)).toBeNull()
+    expect(code('approved', 'cancelled', 'reception', facts)).toBeNull()
+    expect(code('finished', 'delivered', 'reception', facts)).toBeNull()
+  })
+
+  it('con saldo solo entrega el Administrador', () => {
+    expect(code('finished', 'delivered', 'reception', { balance: '10.00' })).toBe('balance')
+    expect(code('finished', 'delivered', 'admin', { balance: '10.00' })).toBeNull()
+    expect(code('finished', 'delivered', 'reception', { balance: '-10.00' })).toBeNull()
   })
 })

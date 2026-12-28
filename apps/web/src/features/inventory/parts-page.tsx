@@ -1,4 +1,4 @@
-import { formatMoney, formatQuantity, isBelowMin, PART_UNIT_LABELS, type SearchPartsInput } from '@erp/shared'
+import { formatMoney, formatQuantity, isBelowMin, PART_UNIT_LABELS, type SearchPartsInput, can } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Link2, Plus, Search } from 'lucide-react'
@@ -13,7 +13,6 @@ import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useCurrentUser } from '@/features/auth/session'
 import { categoriesQueryOptions, partsQueryOptions, useLinkEquivalents } from './api'
-import { canEditInventory, canSeePrices } from './permissions'
 
 /** Existencia con aviso si está bajo mínimo o en negativo. */
 export function StockCell({ stock, minStock }: { stock: string; minStock: string | null }) {
@@ -36,7 +35,7 @@ export function StockCell({ stock, minStock }: { stock: string; minStock: string
 
 export function PartsPage({ filters, onSearch }: { filters: SearchPartsInput; onSearch: (f: SearchPartsInput) => void }) {
   const me = useCurrentUser()
-  const showPrices = canSeePrices(me.role)
+  const showPrices = can(me.role, 'prices.see')
   const { data, isPending, isError, isPlaceholderData } = useQuery(partsQueryOptions(filters))
   const { data: categories = [] } = useQuery(categoriesQueryOptions)
 
@@ -49,7 +48,7 @@ export function PartsPage({ filters, onSearch }: { filters: SearchPartsInput; on
     return () => clearTimeout(t)
   }, [text, filters, onSearch])
 
-  const canEdit = canEditInventory(me.role)
+  const canEdit = can(me.role, 'inventory.edit')
   const columns = (showPrices ? 6 : 5) + (canEdit ? 1 : 0)
   // Selección para marcar equivalentes en lote (se conserva entre búsquedas).
   const [selected, setSelected] = useState<Map<string, string>>(new Map())
