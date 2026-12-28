@@ -247,12 +247,12 @@ export function CreditNoteForm({
 
       {fromPdf ? (
         <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-          La IA leyó esta nota del PDF: revisa conceptos, importes e IVA antes de guardar.
+          La IA leyó esta nota del PDF. Revisa qué incluye, los importes y el IVA antes de guardar.
         </p>
       ) : null}
       {aiUnavailable ? (
         <p className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
-          La IA no está disponible: indica a mano si cada concepto es devolución de piezas o descuento.
+          La IA no está disponible. Indica tú si cada renglón es una devolución de piezas o un descuento.
         </p>
       ) : null}
 
@@ -550,7 +550,7 @@ function Allocations({ form, payables, total, allocated }: { form: Form; payable
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-medium">Se abona a</h2>
-          <p className="text-sm text-muted-foreground">Resta de lo que se le debe. Lo que no se abone queda a favor del taller para otra factura.</p>
+          <p className="text-sm text-muted-foreground">Elige a qué facturas se descuenta.</p>
         </div>
         {payables?.length ? (
           <Button
@@ -565,7 +565,7 @@ function Allocations({ form, payables, total, allocated }: { form: Form; payable
       </div>
       {!payables?.length ? (
         <p className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
-          {payables ? 'No se le debe nada a este proveedor: la nota queda completa a favor.' : 'Elige el proveedor para ver sus facturas por pagar.'}
+          {payables ? 'No le debes nada a este proveedor: todo queda a tu favor.' : 'Elige el proveedor para ver sus facturas por pagar.'}
         </p>
       ) : (
         <table className="w-full text-sm">

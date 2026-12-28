@@ -165,10 +165,10 @@ export function ReceiptDetailPage({ receipt }: { receipt: Receipt }) {
             </DialogTitle>
             <DialogDescription>
               {confirm === 'apply'
-                ? 'Se sumarán las existencias y se actualizará el último costo (y los precios con margen) de cada refacción. Ya no se podrá editar.'
+                ? 'Las piezas se suman al almacén y se actualizan su costo y los precios que dependen de él. Después ya no podrás editar la entrada.'
                 : confirm === 'cancel'
-                  ? 'Se restarán las existencias que sumó y el costo regresará al anterior. Queda registrado quién la canceló y por qué.'
-                  : 'El borrador no afectó existencias; se borra por completo.'}
+                  ? 'Las piezas se restan del almacén y vuelve el costo anterior. Se guarda quién la canceló y por qué.'
+                  : 'Se borra por completo. No cambia nada en el almacén.'}
             </DialogDescription>
           </DialogHeader>
           {confirm === 'apply' && expected.length ? (
@@ -179,7 +179,7 @@ export function ReceiptDetailPage({ receipt }: { receipt: Receipt }) {
                   <li key={r.id}>{expectedText(r)}</li>
                 ))}
               </ul>
-              <p className="text-muted-foreground">Se marcan como recibidas hasta donde alcance la cantidad.</p>
+              <p className="text-muted-foreground">Se marcarán como recibidas. Si llegaron menos, el resto sigue por llegar.</p>
             </div>
           ) : null}
           {confirm === 'cancel' ? (

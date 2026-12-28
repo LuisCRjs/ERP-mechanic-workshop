@@ -44,7 +44,7 @@ import { showServerErrors } from './server-errors'
 const DESCRIPTIONS: Record<StatusChange['kind'], (from: string, to: string) => string> = {
   forward: (from, to) => `La orden pasará de ${from} a ${to}.`,
   back: (from, to) => `La orden regresará de ${from} a ${to}.`,
-  cancel: () => 'La orden quedará cerrada: ya no se podrá editar la recepción ni la cotización.',
+  cancel: () => 'La orden se cierra y ya no se podrá cambiar nada en ella.',
   reopen: (from, to) => `La orden dejará de estar ${from.toLowerCase()} y volverá a ${to}.`,
 }
 
@@ -141,7 +141,7 @@ export function StatusDialog({
                   <p className="text-muted-foreground">
                     {blocked
                       ? 'Registra el cobro antes de entregar. Solo el Administrador puede entregarla a crédito.'
-                      : 'Se entregará a crédito y quedará en Por cobrar. Escribe el motivo.'}
+                      : 'El cliente se lleva el vehículo y queda debiendo; lo verás en Por cobrar. Escribe el motivo.'}
                   </p>
                 </div>
               ) : null}
@@ -164,7 +164,7 @@ export function StatusDialog({
                       </li>
                     ))}
                   </ul>
-                  <p className="text-muted-foreground">Si ya están instaladas, márcalas primero con “Ya llegó” en Trabajo.</p>
+                  <p className="text-muted-foreground">Si ya están puestas, primero márcalas con “Ya llegó” en la pestaña Trabajo.</p>
                 </div>
               ) : null}
               {effect && stock ? (
@@ -277,7 +277,7 @@ function StockChanges({
         {negative ? (
           <p className="flex items-center gap-2 text-destructive">
             <AlertTriangle className="size-4 shrink-0" aria-hidden />
-            Alguna existencia quedará negativa: falta registrar una entrada o hacer un ajuste.
+            Según el sistema no hay suficientes piezas. Falta registrar la compra o corregir la existencia.
           </p>
         ) : null}
       </section>
@@ -299,7 +299,7 @@ function StockChanges({
             </li>
           ))}
         </ul>
-        <p className="text-muted-foreground">Vuelven a salir cuando la orden se termine otra vez.</p>
+        <p className="text-muted-foreground">Se descontarán de nuevo cuando la orden se termine.</p>
       </section>
     )
   }
@@ -308,7 +308,7 @@ function StockChanges({
     <fieldset className="grid gap-2 rounded-md border p-3 text-sm">
       <legend className="px-1 font-medium">¿Qué piezas regresan al almacén?</legend>
       <p className="text-muted-foreground">
-        Marca las que regresan físicamente. Las demás (por ejemplo, una pieza que ya quedó instalada) se quedan como salida.
+        Marca solo las que vas a guardar otra vez. Las que ya quedaron puestas en el vehículo déjalas sin marcar.
       </p>
       {out.map((l) => (
         <label key={l.itemId} className="flex items-center gap-2">

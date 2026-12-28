@@ -368,13 +368,14 @@ describe('ajustes', () => {
 })
 
 describe('servicios', () => {
-  it('folio automático; precio fijo o por horas; el mecánico no ve el precio', async () => {
+  it('folio automático; precio fijo o por horas; el mecánico no tiene acceso', async () => {
     const base = { code: null, name: 'Alineación', categoryId: null, laborMode: 'fixed', price: '450', hours: null, satProductKey: null, satUnitKey: null, notes: null }
     const fixed = await json(await call('POST', '/api/services', base, receptionCookie), 201, serviceSchema)
     expect(fixed).toMatchObject({ code: 'S-0001', price: '450.00', hours: null, satUnitKey: 'E48' })
     const hourly = await json(await call('POST', '/api/services', { ...base, name: 'Cambio de clutch', laborMode: 'hourly', price: null, hours: '4' }), 201, serviceSchema)
     expect(hourly).toMatchObject({ code: 'S-0002', price: null, hours: '4.00' })
-    expect((await json(await call('GET', `/api/services/${fixed.id}`, undefined, mechanicCookie), 200, serviceSchema)).price).toBeNull()
+    expect((await call('GET', `/api/services/${fixed.id}`, undefined, mechanicCookie)).status).toBe(403)
+    expect((await call('GET', '/api/inventory/price-lists', undefined, mechanicCookie)).status).toBe(403)
     expect((await call('POST', '/api/services', base, mechanicCookie)).status).toBe(403)
     expect((await call('POST', '/api/services', { ...base, code: 'S-0001' })).status).toBe(409)
   })

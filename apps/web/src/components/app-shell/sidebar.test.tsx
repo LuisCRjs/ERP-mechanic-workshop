@@ -2,7 +2,7 @@ import type { Role } from '@erp/shared'
 import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { renderWithRouter } from '@/test/render-with-router'
-import { sectionsFor } from './navigation'
+import { canVisit, sectionsFor } from './navigation'
 import { Sidebar } from './sidebar'
 import { useSidebar } from './sidebar-store'
 
@@ -21,10 +21,12 @@ describe('sectionsFor', () => {
     expect(sectionsFor('admin').map((s) => s.label)).toEqual(['Servicio', 'Caja', 'Inventario', 'Compras', 'Administración'])
   })
 
-  it('el mecánico no ve caja, compras ni administración, ni órdenes o entradas', () => {
-    const sections = sectionsFor('mechanic')
-    expect(sections.map((s) => s.label)).toEqual(['Servicio', 'Inventario'])
-    expect(sections.flatMap((s) => s.items.map((i) => i.label))).toEqual(['Mis órdenes', 'Clientes', 'Vehículos', 'Refacciones', 'Servicios'])
+  it('el mecánico solo entra a sus órdenes y a refacciones', () => {
+    for (const path of ['/work', '/work/1', '/parts', '/parts/1']) expect(canVisit('mechanic', path)).toBe(true)
+    for (const path of ['/', '/lookup', '/customers', '/vehicles', '/services', '/orders/1', '/partsx']) {
+      expect(canVisit('mechanic', path)).toBe(false)
+      expect(canVisit('reception', path)).toBe(true)
+    }
   })
 
   it('recepción cobra y registra gastos, pero no ve Por pagar', () => {
@@ -42,6 +44,14 @@ describe('Sidebar', () => {
     const search = await screen.findByRole('link', { name: /Consulta: buscar refacciones/ })
     expect(search.getAttribute('href')).toBe('/lookup')
     expect(screen.queryByRole('link', { name: 'Consulta' })).toBeNull()
+  })
+
+  it('el menú del mecánico son solo Mis órdenes y Refacciones, sin búsqueda', async () => {
+    renderSidebar('mechanic')
+    const nav = await screen.findByRole('navigation')
+    expect(within(nav).getAllByRole('link').map((l) => l.textContent)).toEqual(['Mis órdenes', 'Refacciones'])
+    expect(within(nav).queryAllByRole('button')).toEqual([])
+    expect(screen.queryByRole('link', { name: /Consulta/ })).toBeNull()
   })
 
   it('las secciones se despliegan y se recuerdan', async () => {

@@ -40,7 +40,7 @@ export function PendingBar({ order }: { order: OrderDetail }) {
               <Button
                 size="sm"
                 disabled={setSent.isPending || order.quote.items.length === 0}
-                title={order.quote.items.length === 0 ? 'Agrega partidas a la cotización primero' : undefined}
+                title={order.quote.items.length === 0 ? 'Primero agrega refacciones o mano de obra a la cotización' : undefined}
                 onClick={() => void markSent(true)}
               >
                 Ya la envié al cliente

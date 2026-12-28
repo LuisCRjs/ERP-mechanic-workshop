@@ -2,11 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Outlet, redirect, useRouter, useRouterState } from '@tanstack/react-router'
 import { Menu } from 'lucide-react'
 import { useEffect } from 'react'
-import { isActive, SEARCH_ITEM } from '@/components/app-shell/navigation'
+import { canVisit, isActive, SEARCH_ITEM } from '@/components/app-shell/navigation'
 import { SearchButton, Sidebar, WorkshopBrand } from '@/components/app-shell/sidebar'
 import { useSidebar } from '@/components/app-shell/sidebar-store'
 import { sessionQueryOptions, useCurrentUser } from '@/features/auth/session'
 import { usePendingNotice } from '@/features/orders/use-pending-notice'
+import { useWorkNotice } from '@/features/work/work-news'
 import { workshopQueryOptions } from '@/features/workshop/api'
 import { authClient } from '@/lib/auth-client'
 import { applyBrand } from '@/lib/theme'
@@ -16,6 +17,7 @@ export const Route = createFileRoute('/_app')({
   beforeLoad: async ({ context, location }) => {
     const user = await context.queryClient.ensureQueryData(sessionQueryOptions)
     if (!user) throw redirect({ to: '/login', search: { redirect: location.href } })
+    if (!canVisit(user.role, location.pathname)) throw redirect({ to: '/work' })
     return { user }
   },
   component: AppLayout,
@@ -27,7 +29,8 @@ function AppLayout() {
   const { queryClient } = Route.useRouteContext()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const { mobileOpen, setMobileOpen } = useSidebar()
-  const pendingCount = usePendingNotice(user.role)
+  // Cada uno consulta solo si le toca a ese rol.
+  const pendingCount = usePendingNotice(user.role) + useWorkNotice(user.role)
   const { data: workshop } = useQuery(workshopQueryOptions)
 
   // La app toma el color del taller; se recuerda para pintarlo al recargar sin esperar a la API.
@@ -59,7 +62,7 @@ function AppLayout() {
             <Menu className="size-5" aria-hidden />
           </button>
           <WorkshopBrand workshop={workshop} />
-          <SearchButton active={isActive(SEARCH_ITEM.to, pathname)} className="ml-auto" />
+          {canVisit(user.role, SEARCH_ITEM.to) ? <SearchButton active={isActive(SEARCH_ITEM.to, pathname)} className="ml-auto" /> : null}
         </header>
         <main className="mx-auto max-w-7xl px-4 py-8 md:px-8">
           <Outlet />

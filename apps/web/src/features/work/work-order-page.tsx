@@ -14,7 +14,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -31,14 +31,20 @@ import { PartSituationText } from '@/features/orders/part-situation'
 import { OrderStatusBadge } from '@/features/orders/status-badge'
 import { DiagnosisForm, NotesSection } from '@/features/orders/work-sections'
 import { readApiError } from '@/lib/api'
-import { useAddWorkNote, useChangeWorkStatus, useSetWorkDiagnosis, workKeys } from './api'
+import { useAddWorkNote, useChangeWorkStatus, useSetTaskDone, useSetWorkDiagnosis, workKeys } from './api'
+import { InspectionSection } from './inspection-section'
+import { PhotosSection } from './photos-section'
+import { VisitsSection } from './visits-section'
+import { useSeenOrders } from './work-news'
+import { WorkTimerBar } from './work-timer'
+import { RequestedItems } from './requested-items'
 import { RejectPartDialog } from './reject-part-dialog'
 
 /** Botón y confirmación del siguiente paso, según el estado actual. */
 const NEXT_STEP: Partial<Record<OrderStatus, { action: string; confirm: string }>> = {
   reception: { action: 'Empezar diagnóstico o revisión', confirm: 'La orden pasará a Diagnóstico.' },
-  diagnosis: { action: 'Mandar a cotizar', confirm: 'El mostrador hará la cotización con lo que escribiste.' },
-  approved: { action: 'Empezar trabajo', confirm: 'La orden pasará a En proceso.' },
+  diagnosis: { action: 'Mandar a cotizar', confirm: 'El mostrador hará la cotización con tu diagnóstico y lo que pediste.' },
+  approved: { action: 'Empezar trabajo', confirm: 'Empieza a contar tu tiempo. Si trabajabas en otra orden, esa queda en pausa.' },
   in_progress: {
     action: 'Terminar trabajo',
     confirm: 'La orden pasará a Terminada y sus refacciones saldrán del almacén.',
@@ -52,6 +58,9 @@ const WAITING: Partial<Record<OrderStatus, string>> = {
 
 export function WorkOrderPage({ order }: { order: WorkOrderDetail }) {
   const [unsaved, setUnsaved] = useState(false)
+  const markSeen = useSeenOrders((s) => s.markSeen)
+  // Abierta, sus novedades ya se vieron.
+  useEffect(() => markSeen(order), [markSeen, order])
   const setDiagnosis = useSetWorkDiagnosis(order.id)
   const addNote = useAddWorkNote(order.id)
   const editable = isWorkEditable(order.status)
@@ -66,6 +75,37 @@ export function WorkOrderPage({ order }: { order: WorkOrderDetail }) {
     ['Golpes y daños', order.damageNotes],
     ['Objetos', belongings],
   ].filter(([, value]) => value)
+
+  // Al diagnosticar manda el diagnóstico; ya autorizada, lo que hay que hacer.
+  const inWork = ['approved', 'in_progress', 'finished'].includes(order.status)
+  const diagnosisCard = (
+      <Card>
+        <CardContent>
+          <DiagnosisForm
+            diagnosis={order.diagnosis}
+            editable={editable}
+            onSave={setDiagnosis.mutateAsync}
+            onDirtyChange={setUnsaved}
+          />
+        </CardContent>
+      </Card>
+  )
+  const itemsCard = (
+      <Card>
+        <CardContent className="grid gap-4">
+          <h2 className="font-semibold">Qué se le va a hacer</h2>
+          {order.items.length === 0 && order.drafts.length ? null : order.items.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Todavía no hay piezas ni mano de obra.</p>
+          ) : (
+            <>
+              <Items order={order} title="Refacciones" items={order.items.filter((i) => i.kind === 'part')} />
+              <Items order={order} title="Mano de obra" items={order.items.filter((i) => i.kind === 'labor')} />
+            </>
+          )}
+          <RequestedItems order={order} />
+        </CardContent>
+      </Card>
+  )
 
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-4">
@@ -87,38 +127,35 @@ export function WorkOrderPage({ order }: { order: WorkOrderDetail }) {
             </p>
           </div>
           <p className="whitespace-pre-line wrap-anywhere">{order.reason ?? 'Sin motivo anotado.'}</p>
+          <WorkTimerBar order={order} />
           <NextStep order={order} unsaved={unsaved} />
         </CardContent>
       </Card>
 
+      {inWork ? itemsCard : null}
+      {diagnosisCard}
       <Card>
         <CardContent>
-          <DiagnosisForm
-            diagnosis={order.diagnosis}
-            editable={editable}
-            onSave={setDiagnosis.mutateAsync}
-            onDirtyChange={setUnsaved}
-          />
+          <InspectionSection order={order} editable={editable} />
         </CardContent>
       </Card>
+      {inWork ? null : itemsCard}
 
       <Card>
-        <CardContent className="grid gap-4">
-          <h2 className="font-semibold">Qué se le va a hacer</h2>
-          {order.items.length === 0 ? (
-            <p className="text-sm text-muted-foreground">El mostrador todavía no agrega refacciones ni mano de obra.</p>
-          ) : (
-            <>
-              <Items orderId={order.id} title="Refacciones" items={order.items.filter((i) => i.kind === 'part')} />
-              <Items orderId={order.id} title="Mano de obra" items={order.items.filter((i) => i.kind === 'labor')} />
-            </>
-          )}
+        <CardContent>
+          <PhotosSection order={order} editable={editable} />
         </CardContent>
       </Card>
 
       <Card>
         <CardContent>
           <NotesSection notes={order.notes} editable={editable} onAdd={addNote.mutateAsync} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent>
+          <VisitsSection orderId={order.id} />
         </CardContent>
       </Card>
 
@@ -138,7 +175,8 @@ export function WorkOrderPage({ order }: { order: WorkOrderDetail }) {
   )
 }
 
-function Items({ orderId, title, items }: { orderId: string; title: string; items: WorkItem[] }) {
+function Items({ order, title, items }: { order: WorkOrderDetail; title: string; items: WorkItem[] }) {
+  const setDone = useSetTaskDone(order.id)
   const [rejecting, setRejecting] = useState<WorkItem | null>(null)
   if (items.length === 0) return null
   return (
@@ -148,7 +186,25 @@ function Items({ orderId, title, items }: { orderId: string; title: string; item
         {items.map((i) => (
           <li key={i.id} className="flex items-start justify-between gap-4 px-3 py-2.5">
             <span className="grid min-w-0 gap-1">
-              <span className="wrap-anywhere">{i.description}</span>
+              {i.kind === 'labor' && order.status === 'in_progress' ? (
+                <label className="flex items-start gap-3 max-sm:py-1.5">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-5 shrink-0"
+                    checked={i.done}
+                    disabled={setDone.isPending}
+                    onChange={(e) =>
+                      setDone.mutate({ itemId: i.id, done: e.target.checked }, { onError: (err) => toast.error(readApiError(err).message) })
+                    }
+                  />
+                  <span className={i.done ? 'text-muted-foreground line-through' : undefined}>{i.description}</span>
+                </label>
+              ) : (
+                <span className="wrap-anywhere">
+                  {i.description}
+                  {i.done ? <span className="text-sm text-success"> Hecho</span> : null}
+                </span>
+              )}
               {i.part ? <PartSituationText part={i.part} className="text-sm" /> : null}
               {i.part && isPartReady(i.part.situation) ? (
                 <Button variant="outline" size="sm" className="justify-self-start max-sm:h-10" onClick={() => setRejecting(i)}>
@@ -163,7 +219,7 @@ function Items({ orderId, title, items }: { orderId: string; title: string; item
           </li>
         ))}
       </ul>
-      {rejecting ? <RejectPartDialog orderId={orderId} item={rejecting} onClose={() => setRejecting(null)} /> : null}
+      {rejecting ? <RejectPartDialog orderId={order.id} item={rejecting} onClose={() => setRejecting(null)} /> : null}
     </section>
   )
 }
@@ -179,11 +235,16 @@ function NextStep({ order, unsaved }: { order: WorkOrderDetail; unsaved: boolean
     const message = WAITING[order.status]
     return message ? <p className="text-sm text-muted-foreground">{message}</p> : null
   }
+  const undone = order.items.filter((i) => i.kind === 'labor' && !i.done)
   const missing = order.items.filter((i) => i.part && !isPartReady(i.part.situation))
   const blocked = unsaved
     ? 'Guarda el diagnóstico antes de continuar.'
     : change.to === 'quote' && !order.diagnosis
       ? 'Escribe y guarda el diagnóstico o la revisión para mandarla a cotizar.'
+      : change.to === 'finished' && order.timer.stale
+        ? 'El tiempo se quedó corriendo desde otro día: pausa el trabajo e indica a qué hora paraste.'
+      : change.to === 'finished' && order.pendingDrafts
+        ? 'Falta que el mostrador elija o descarte lo que pediste.'
       : change.to === 'finished' && missing.length
         ? `Para terminar falta que llegue: ${missing.map((i) => i.description).join(', ')}.`
         : null
@@ -212,6 +273,16 @@ function NextStep({ order, unsaved }: { order: WorkOrderDetail; unsaved: boolean
             <DialogTitle>{step.action}</DialogTitle>
             <DialogDescription>{step.confirm}</DialogDescription>
           </DialogHeader>
+          {change.to === 'finished' && undone.length ? (
+            <div className="rounded-md border border-warning/40 p-3 text-sm">
+              <p className="font-medium text-warning">No has marcado como hecho:</p>
+              <ul>
+                {undone.map((i) => (
+                  <li key={i.id}>{i.description}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <DialogFooter>
             <Button variant="outline" className="max-sm:h-11" onClick={() => setOpen(false)}>
               Volver

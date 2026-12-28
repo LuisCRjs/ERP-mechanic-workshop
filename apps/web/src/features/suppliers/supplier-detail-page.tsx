@@ -202,7 +202,7 @@ function CancelPaymentDialog({ payment, onClose }: { payment: SupplierPayment | 
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Cancelar pago de {payment ? formatMoney(payment.amount) : ''}</DialogTitle>
-          <DialogDescription>Las facturas a las que se abonó vuelven a tener ese saldo. El pago queda en el historial como cancelado.</DialogDescription>
+          <DialogDescription>Vuelves a deber ese dinero en las facturas que cubría. El pago seguirá en la lista como cancelado.</DialogDescription>
         </DialogHeader>
         <label htmlFor="cancel-payment-reason" className="text-sm font-medium">
           Motivo

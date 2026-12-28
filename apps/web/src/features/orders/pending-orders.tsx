@@ -19,9 +19,9 @@ import { TakeButton } from './take-button'
 
 const EMPTY: Record<PendingKind, string> = {
   unassigned: 'Todas las órdenes tienen mecánico.',
-  to_quote: 'Nada por cotizar.',
-  awaiting_approval: 'Ningún cliente tiene una cotización por autorizar.',
-  to_deliver: 'Ningún vehículo por entregar.',
+  to_quote: 'No hay cotizaciones pendientes.',
+  awaiting_approval: 'No hay clientes por responder.',
+  to_deliver: 'No hay vehículos por entregar.',
 }
 
 /** Bandeja del mostrador: qué órdenes esperan que alguien haga algo, la que más lleva primero. */

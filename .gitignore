@@ -17,3 +17,5 @@ examples_xml/
 # Salidas de scripts locales (limpiezas, pruebas de IA)
 scripts/**/out/
 docs/
+# Fotos de las órdenes en desarrollo
+.data/

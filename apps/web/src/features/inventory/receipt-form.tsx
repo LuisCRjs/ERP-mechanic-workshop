@@ -323,7 +323,7 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
 
       {fromPdf ? (
         <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-          La IA leyó esta factura del PDF: revisa cantidades, costos y el total antes de guardar. Con el XML los datos salen exactos.
+          La IA leyó esta factura del PDF. Revisa cantidades, costos y total antes de guardar. Si tienes el archivo XML, úsalo: los datos salen exactos.
         </p>
       ) : null}
 
@@ -355,8 +355,8 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
 
       {toExpense.length && !allExpense ? (
         <p className="rounded-md border px-3 py-2 text-sm text-muted-foreground">
-          {toExpense.length === 1 ? '1 concepto va' : `${toExpense.length} conceptos van`} a Gastos: al guardar la entrada se abre el gasto
-          ya llenado.{' '}
+          {toExpense.length === 1 ? '1 cosa de la factura va' : `${toExpense.length} cosas de la factura van`} a Gastos. Al guardar la entrada se abre
+          el gasto ya llenado.{' '}
           <button
             type="button"
             className="underline"

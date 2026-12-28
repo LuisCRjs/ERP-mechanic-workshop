@@ -32,7 +32,7 @@ export function RejectPartDialog({ orderId, item, onClose }: { orderId: string; 
       <DialogContent>
         <DialogHeader>
           <DialogTitle>No le queda: {item.description}</DialogTitle>
-          <DialogDescription>El mostrador la vuelve a pedir y devuelve esta.</DialogDescription>
+          <DialogDescription>Cuéntale al mostrador qué pasó.</DialogDescription>
         </DialogHeader>
         <form id="reject-part" onSubmit={onSubmit} noValidate>
           <Field id="reject-note" label="Por qué no le queda" error={errors.note?.message}>

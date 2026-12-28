@@ -16,7 +16,7 @@ import type { SessionUser } from '@/features/auth/session'
 import { logoUrl } from '@/features/workshop/api'
 import { THEME_MODE_LABELS, type ThemeMode, useThemeMode } from '@/lib/theme'
 import { cn } from '@/lib/utils'
-import { HOME_ITEM, isActive, type NavItem, type NavSection, SEARCH_ITEM, sectionsFor } from './navigation'
+import { canVisit, isActive, type NavItem, type NavSection, SEARCH_ITEM, sectionsFor, topItemsFor } from './navigation'
 import { useSidebar } from './sidebar-store'
 
 const usePathname = () => useRouterState({ select: (s) => s.location.pathname })
@@ -35,7 +35,7 @@ export function Sidebar({
   user: SessionUser
   /** Mientras carga, se muestra el nombre genérico. */
   workshop?: Workshop
-  /** Pendientes del mostrador: se muestran junto a Inicio, donde está la bandeja. */
+  /** Pendientes: junto a Inicio (mostrador) o a Mis órdenes (mecánico). */
   pendingCount?: number
   onLogout: () => void
 }) {
@@ -77,11 +77,11 @@ export function Sidebar({
       >
         <div className="flex h-14 shrink-0 items-center gap-2 border-b px-3">
           <WorkshopBrand workshop={workshop} />
-          <SearchButton active={isActive(SEARCH_ITEM.to, pathname)} className="ml-auto" />
+          {canVisit(user.role, SEARCH_ITEM.to) ? <SearchButton active={isActive(SEARCH_ITEM.to, pathname)} className="ml-auto" /> : null}
           <button
             type="button"
             aria-label="Cerrar menú"
-            className="rounded-md p-1.5 text-muted-foreground hover:bg-muted md:hidden"
+            className="ml-auto rounded-md p-1.5 text-muted-foreground hover:bg-muted md:hidden"
             onClick={() => setMobileOpen(false)}
           >
             <X className="size-4" aria-hidden />
@@ -90,9 +90,11 @@ export function Sidebar({
 
         <nav className="flex-1 overflow-y-auto px-2 py-3 text-sm">
           <ul className="grid gap-0.5">
-            <li>
-              <NavLink item={HOME_ITEM} active={isActive(HOME_ITEM.to, pathname)} count={pendingCount} />
-            </li>
+            {topItemsFor(user.role).map((item, i) => (
+              <li key={item.to}>
+                <NavLink item={item} active={isActive(item.to, pathname)} count={i === 0 ? pendingCount : 0} />
+              </li>
+            ))}
           </ul>
           {sections.map((section) => (
             <Section

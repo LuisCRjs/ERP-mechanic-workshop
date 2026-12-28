@@ -52,7 +52,7 @@ export function OrderNewPage({
   return (
     <FormProvider {...form}>
       <form onSubmit={onSubmit} noValidate className="grid gap-6">
-        <FormHeader title="Recibir vehículo" description="Se crea una orden de servicio en recepción." />
+        <FormHeader title="Recibir vehículo" description="Anota de quién es, qué vehículo trae y qué necesita." />
         <FormSection step={1} title="Vehículo">
           <div className="grid gap-4">
             <VehicleSection selected={selected} onSelect={setSelected} />

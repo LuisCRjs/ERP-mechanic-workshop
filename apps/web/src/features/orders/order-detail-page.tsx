@@ -25,9 +25,11 @@ import { PendingBar } from './pending-bar'
 import { PendingParts } from './pending-parts'
 import { QuoteSection } from './quote-section'
 import { OrderStatusBadge } from './status-badge'
+import { ItemDrafts } from './item-drafts'
 import { MechanicSelect } from './mechanic-select'
 import { StatusBar } from './status-bar'
 import { DiagnosisForm, NotesSection } from './work-sections'
+import { OrderWorkPanel } from './work-tracking'
 
 const dash = <span className="text-muted-foreground">—</span>
 
@@ -101,6 +103,7 @@ function OrderWork({ order }: { order: OrderDetail }) {
         <NotesSection notes={order.notes} editable={editable} onAdd={addNote.mutateAsync} />
       </CardContent>
     </Card>
+    <OrderWorkPanel orderId={order.id} editable={editable} />
     <PendingParts orderId={order.id} />
     </div>
   )
@@ -220,6 +223,7 @@ export function OrderDetailPage({ order }: { order: OrderDetail }) {
         </TabsList>
         <TabsContent value="quote" className="grid gap-4">
           <PendingBar order={order} />
+          {isQuoteEditable(order.status) ? <ItemDrafts order={order} /> : null}
           <QuoteSection order={order} editable={isQuoteEditable(order.status)} />
         </TabsContent>
         <TabsContent value="work">

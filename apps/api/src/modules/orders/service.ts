@@ -12,7 +12,6 @@ import {
   ORDER_AUDIT_ENTITY,
   ORDER_STATUS_LABELS,
   type OrderEvent,
-  type OrderEventData,
   orderHistorySchema,
   statusChanges,
   type CreateOrderInput,
@@ -57,6 +56,11 @@ import { renderQuotePdf } from './quote-pdf.ts'
 import type { PartRequestsRepo } from './part-requests-repo.ts'
 import { checkPartsReady, createOrderParts, partTracks, type SupplierContacts } from './parts.ts'
 import type { OrdersRepo } from './repo.ts'
+import { checkNoDrafts, createItemDrafts, openDraft, pendingDrafts } from './item-drafts.ts'
+import { logEvent, visible } from './access.ts'
+import type { PhotoStorage } from './photo-storage.ts'
+import { createOrderWork, stopTimer, timerOnStatus, workTimers } from './work.ts'
+import type { WorkRepo } from './work-repo.ts'
 
 /** Máximo de vehículos/clientes que una búsqueda de texto considera. */
 const MATCH_LIMIT = 500
@@ -69,6 +73,8 @@ export type OrderUnit = {
   repo: OrdersRepo
   /** Piezas pedidas para las órdenes. */
   requests: PartRequestsRepo
+  /** Tiempo, tareas, revisión y fotos. */
+  work: WorkRepo
   customers: CustomersService
   vehicles: VehiclesService
   audit: AuditService
@@ -89,6 +95,7 @@ type Deps = OrderUnit & {
   workshops: WorkshopsService
   catalog: OrderCatalog
   suppliers: SupplierContacts
+  photos: PhotoStorage | null
   /** Corre `fn` con servicios ligados a una transacción: o se guarda todo o nada. */
   inTransaction: <T>(fn: (unit: OrderUnit) => Promise<T>) => Promise<T>
 }
@@ -110,18 +117,8 @@ const itemSnapshot = (r: OrderItemRow): ItemSnapshot => ({
 const discountSnapshot = (r: ServiceOrderRow): DiscountSnapshot =>
   r.discountType ? { type: r.discountType, value: r.discountValue } : { type: 'none' }
 
-/** Registra un evento de la orden en la bitácora (con la conexión de la unidad: misma transacción). */
-const logEvent = (unit: OrderUnit, actor: SessionUser, orderId: string, event: OrderEventData) =>
-  unit.audit.record(actor, { entityType: ORDER_AUDIT_ENTITY, entityId: orderId, ...event })
-
 /** Órdenes cuyas piezas ve el mecánico: aprobadas y sin terminar. */
 const isTracked = (o: ServiceOrderRow) => o.status === 'approved' || o.status === 'in_progress'
-
-/** El mecánico solo ve y trabaja las órdenes que tiene asignadas; las demás no existen para él. */
-function visible(actor: SessionUser, row: ServiceOrderRow | null): ServiceOrderRow {
-  if (!row || (actor.role === 'mechanic' && row.mechanicId !== actor.id)) throw notFound('Orden')
-  return row
-}
 
 /** Conserva cuándo se aprobó; volver a antes de aprobarse la saca del reparto de existencias. */
 function approvedAfter(order: ServiceOrderRow, to: OrderStatus): Date | null {
@@ -197,6 +194,7 @@ async function resolveVehicle(actor: SessionUser, choice: VehicleChoice, { custo
 export function createOrdersService({
   repo,
   requests,
+  work: workRepo,
   customers,
   vehicles,
   audit,
@@ -206,10 +204,13 @@ export function createOrdersService({
   workshops,
   catalog,
   suppliers,
+  photos,
   inTransaction,
 }: Deps) {
-  const unit: OrderUnit = { repo, requests, customers, vehicles, audit, stock, payments }
+  const unit: OrderUnit = { repo, requests, work: workRepo, customers, vehicles, audit, stock, payments }
   const parts = createOrderParts({ unit, users, vehicles, suppliers, inTransaction })
+  const tracking = createOrderWork({ unit, users, vehicles, photos, inTransaction })
+  const drafts = createItemDrafts({ unit, users, vehicles, inTransaction })
 
   /** Último costo de la refacción al cotizarla; null si no es refacción o no se conoce. */
   async function quotedCost(actor: SessionUser, unit: OrderUnit, partId: string | null | undefined) {
@@ -297,9 +298,11 @@ export function createOrdersService({
     tracks: Map<string, OrderPartTrack[]>,
   ): Promise<WorkOrder[]> {
     if (rows.length === 0) return []
-    const [cs, vs] = await Promise.all([
+    const [cs, vs, timers, requested] = await Promise.all([
       customers.getMany(actor, rows.map((r) => r.customerId)),
       vehicles.getMany(actor, rows.map((r) => r.vehicleId)),
+      workTimers(unit, actor, rows.map((r) => r.id)),
+      pendingDrafts(unit, actor, rows.map((r) => r.id)),
     ])
     const customerById = new Map(cs.map((c) => [c.id, c]))
     const vehicleById = new Map(vs.map((v) => [v.id, v]))
@@ -319,6 +322,8 @@ export function createOrdersService({
         diagnosis: r.diagnosis,
         createdAt: r.createdAt,
         missingParts: isTracked(r) ? (tracks.get(r.id) ?? []).filter((t) => !isPartReady(t.situation)).length : null,
+        timer: timers.get(r.id)!,
+        pendingDrafts: requested.filter((d) => d.orderId === r.id).length,
       }
     })
   }
@@ -445,6 +450,8 @@ export function createOrdersService({
 
   return {
     ...parts,
+    ...tracking,
+    ...drafts,
 
     async search(actor: SessionUser, { q, status, page = 1, perPage = ORDERS_PER_PAGE, vehicleId, customerId }: SearchOrdersInput) {
       let match
@@ -579,11 +586,14 @@ export function createOrdersService({
       })
     },
 
-    async addItem(actor: SessionUser, id: string, data: OrderItemInput) {
+    /** Con `draftId`, la partida atiende ese renglón del pedido del mecánico. */
+    async addItem(actor: SessionUser, id: string, data: OrderItemInput, draftId?: string) {
       return mutateQuote(actor, id, async (unit, row) => {
+        const draft = draftId ? await openDraft(unit, actor, id, draftId) : null
         await checkCatalog(actor, data, null)
         const item = await unit.repo.addItem(actor.workshopId, id, { ...data, unitCost: await quotedCost(actor, unit, data.partId) })
-        await logEvent(unit, actor, id, { action: 'item_added', data: { item: itemSnapshot(item) } })
+        await logEvent(unit, actor, id, { action: 'item_added', data: { item: itemSnapshot(item), ...(draft ? { requested: draft.description } : {}) } })
+        if (draft) await unit.work.setDraft(actor.workshopId, draft.id, { orderItemId: item.id })
         return row
       })
     },
@@ -628,6 +638,7 @@ export function createOrdersService({
         if (sent && (await unit.repo.listItems(actor.workshopId, id)).length === 0) {
           throw new BusinessError(400, 'La cotización no tiene partidas: agrégalas antes de enviarla')
         }
+        if (sent) await checkNoDrafts(unit, actor, id, 'Antes de enviarla')
         const after = (await unit.repo.setPending(actor.workshopId, id, {
           quoteSentAt: sent ? new Date() : null,
           takenById: null,
@@ -670,6 +681,8 @@ export function createOrdersService({
       }
       return mutate(actor, id, async (unit, before) => {
         if (before.mechanicId === mechanicId) return before
+        // El tiempo es de quien la trabajaba: quien la reciba empieza el suyo.
+        await stopTimer(unit, actor, id, 'moved')
         const [previous] = before.mechanicId ? await users.getNames(actor, [before.mechanicId]) : []
         const wasUnassigned = pendingKind({ ...before, mechanic: null }) === 'unassigned' && !before.mechanicId
         // Asignarla resuelve ese pendiente: ya nadie lo atiende.
@@ -710,16 +723,21 @@ export function createOrdersService({
       const row = await getRow(actor, id)
       const tracks = await partTracks(unit, actor)
       const trackOf = new Map((isTracked(row) ? (tracks.get(id) ?? []) : []).map((t) => [t.itemId, t]))
-      const [[order], items, notes] = await Promise.all([
+      const [[order], items, notes, { inspection, photos }, requested] = await Promise.all([
         toWorkOrders(actor, [row], tracks),
         repo.listItems(actor.workshopId, id),
         getNotes(actor, id),
+        tracking.orderWork(actor, id),
+        drafts.itemDrafts(actor, id),
       ])
       return {
         ...order!,
-        items: items.map(({ id, kind, laborMode, description, quantity }) => {
+        drafts: requested,
+        inspection,
+        photos,
+        items: items.map(({ id, kind, laborMode, description, quantity, doneAt }) => {
           const t = trackOf.get(id)
-          return { id, kind, laborMode, description, quantity, part: t ? { situation: t.situation, promisedOn: t.promisedOn } : null }
+          return { id, kind, laborMode, description, quantity, part: t ? { situation: t.situation, promisedOn: t.promisedOn } : null, done: !!doneAt }
         }),
         notes,
       }
@@ -764,6 +782,8 @@ export function createOrdersService({
         if (actor.role === 'mechanic' && to === 'quote' && !current.diagnosis) {
           throw new BusinessError(400, 'Escribe el diagnóstico o la revisión antes de mandarla a cotizar')
         }
+        // Después la cotización se bloquea y las refacciones salen del almacén.
+        if (isQuoteEditable(from) && (to === 'finished' || to === 'delivered')) await checkNoDrafts(unit, actor, id, 'Antes de terminar')
         if (actor.role === 'mechanic' && to === 'finished') await checkPartsReady(unit, actor, id)
         const creditBalance = to === 'delivered' ? await deliveryBalance(unit, actor, current, reason) : null
         const updated = await unit.repo.setStatus(actor.workshopId, id, {
@@ -773,6 +793,7 @@ export function createOrdersService({
           deliveredAt: to === 'delivered' ? new Date() : null,
           approvedAt: approvedAfter(current, to),
         })
+        await timerOnStatus(unit, actor, current, to)
         const effect = stockEffect(from, to)
         const stock = effect ? await syncStock(unit, actor, id, effect, returnItemIds) : null
         await logEvent(unit, actor, id, {

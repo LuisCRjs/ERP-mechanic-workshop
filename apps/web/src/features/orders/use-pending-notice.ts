@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
-import { pendingOrdersQueryOptions } from './api'
+import { draftOrdersQueryOptions, pendingOrdersQueryOptions } from './api'
 import { pendingPartsQueryOptions } from './parts-api'
 import { canUseOrders } from './permissions'
 
@@ -16,6 +16,8 @@ export function usePendingNotice(role: Role): number {
   const router = useRouter()
   const { data } = useQuery({ ...pendingOrdersQueryOptions, enabled: canUseOrders(role) })
   const { data: parts } = useQuery({ ...pendingPartsQueryOptions, enabled: canUseOrders(role) })
+  const { data: drafts } = useQuery({ ...draftOrdersQueryOptions, enabled: canUseOrders(role) })
+  const knownDrafts = useRef<Set<string> | null>(null)
   const knownRejected = useRef<Set<string> | null>(null)
   const known = useRef<Set<string> | null>(null)
 
@@ -57,6 +59,24 @@ export function usePendingNotice(role: Role): number {
     }
   }, [parts, router])
 
+  // Pidió algo más con la cotización ya enviada o autorizada.
+  useEffect(() => {
+    if (!drafts) return
+    const previous = knownDrafts.current
+    knownDrafts.current = new Set(drafts.flatMap((o) => o.drafts.map((d) => d.id)))
+    if (!previous) return
+    for (const o of drafts) {
+      const added = o.drafts.filter((d) => !previous.has(d.id))
+      if (added.length === 0 || router.state.location.pathname === `/orders/${o.id}`) continue
+      toast.info(`${added[0]!.author.name} pidió algo más para ${vehicleLabel(o.vehicle)}`, {
+        id: `drafts-${o.id}`,
+        description: added.map((d) => d.description).join(', '),
+        duration: 15_000,
+        action: { label: 'Atender', onClick: () => void router.navigate({ to: '/orders/$orderId', params: { orderId: o.id } }) },
+      })
+    }
+  }, [drafts, router])
+
   const orders = data?.filter((o) => pendingKind(o) !== 'awaiting_approval').length ?? 0
   // Lo que viene en camino solo cuenta si ya se atrasó.
   const requests =
@@ -64,5 +84,5 @@ export function usePendingNotice(role: Role): number {
       const list = partRequestList(r)
       return list === 'to_capture' || list === 'to_return' || r.overdue || (role === 'admin' && r.priceReview === 'pending')
     }).length ?? 0
-  return orders + (parts?.toOrder.length ?? 0) + requests
+  return orders + (drafts?.length ?? 0) + (parts?.toOrder.length ?? 0) + requests
 }

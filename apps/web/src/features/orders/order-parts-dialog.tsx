@@ -68,7 +68,7 @@ export function OrderPartsDialog({ rows, onClose }: { rows: PartToOrder[]; onClo
       <DialogContent className="max-h-[90svh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{rows.length === 1 ? `Pedir ${rows[0]!.part.name}` : `Pedir ${rows.length} piezas`}</DialogTitle>
-          <DialogDescription>Al guardar, el mecánico ve que ya se pidieron y para cuándo llegan.</DialogDescription>
+          <DialogDescription>Anota a quién se la pides y cuándo llega.</DialogDescription>
         </DialogHeader>
         <form id="order-parts" onSubmit={(e) => (e.stopPropagation(), void onSubmit(e))} className="grid gap-4" noValidate>
           <Field id="parts-supplier" label="Proveedor" error={errors.supplierId?.message}>

@@ -5,6 +5,7 @@ import {
   itemAmounts,
   LABOR_MODE_LABELS,
   LABOR_MODES,
+  type ItemDraft,
   type OrderItem,
   type OrderItemFormValues,
   type OrderItemInput,
@@ -52,6 +53,7 @@ export function ItemForm({
   customerId,
   vehicleId,
   item,
+  draft,
   kind = 'part',
   onDone,
 }: {
@@ -63,12 +65,18 @@ export function ItemForm({
   /** Si viene, edita esa partida; si no, agrega una nueva del tipo `kind`. */
   item?: OrderItem
   kind?: OrderItemFormValues['kind']
+  /** Renglón que pidió el mecánico: la partida lo atiende. */
+  draft?: ItemDraft
   onDone: () => void
 }) {
   const save = useSaveOrderItem(orderId)
   const form = useForm<OrderItemFormValues, unknown, OrderItemInput>({
     resolver: zodResolver(orderItemInputSchema),
-    defaultValues: item ? toFormValues(item) : empty(kind),
+    defaultValues: item
+      ? toFormValues(item)
+      : draft
+        ? { ...empty(draft.kind), description: draft.kind === 'labor' ? draft.description : '', quantity: draft.quantity }
+        : empty(kind),
   })
 
   // Lo marca la refacción elegida: al guardar la partida se liga con el vehículo.
@@ -80,7 +88,7 @@ export function ItemForm({
 
   const onSubmit = form.handleSubmit(async (data) => {
     try {
-      await save.mutateAsync({ itemId: item?.id, data })
+      await save.mutateAsync({ itemId: item?.id, draftId: draft?.id, data })
       const f = fit.current
       if (f && f.partId === data.partId) {
         await addApplication
@@ -102,7 +110,7 @@ export function ItemForm({
         aria-label={item ? 'Editar partida' : 'Nueva partida'}
         className="grid gap-4 rounded-md border bg-muted/30 p-4"
       >
-        <ItemFields orderId={orderId} customerId={customerId} vehicleId={vehicleId} onFitChange={onFitChange} />
+        <ItemFields orderId={orderId} customerId={customerId} vehicleId={vehicleId} onFitChange={onFitChange} requested={draft?.description} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <AmountPreview />
           <div className="flex gap-2">
@@ -124,11 +132,13 @@ function ItemFields({
   customerId,
   vehicleId,
   onFitChange,
+  requested,
 }: {
   orderId: string
   customerId: string
   vehicleId: string
   onFitChange: (f: PendingFit) => void
+  requested?: string
 }) {
   const {
     register,
@@ -173,7 +183,7 @@ function ItemFields({
         {errors.laborMode ? <p className="text-sm text-destructive">{errors.laborMode.message}</p> : null}
       </div>
       <div className="sm:col-span-6">
-        {kind === 'part' ? <CatalogPart orderId={orderId} customerId={customerId} vehicleId={vehicleId} onFitChange={onFitChange} /> : <CatalogService />}
+        {kind === 'part' ? <CatalogPart orderId={orderId} customerId={customerId} vehicleId={vehicleId} onFitChange={onFitChange} requested={requested} /> : <CatalogService />}
       </div>
       <div className="sm:col-span-6">
         <Field id="item-description" label="Descripción" error={errors.description?.message}>

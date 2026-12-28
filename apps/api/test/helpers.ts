@@ -1,6 +1,10 @@
 import { createDb } from '@erp/db'
 import { DEFAULT_WORKSHOP_ID } from '@erp/shared'
 import { createApp } from '../src/app.ts'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createDiskStorage } from '../src/modules/orders/photo-storage.ts'
 import type { AiClient } from '../src/modules/ai/client.ts'
 import { createAuth } from '../src/modules/users/auth.ts'
 
@@ -11,7 +15,7 @@ export const ADMIN = { email: 'admin@prueba.com', password: 'admin-secreto-1', n
 export async function createTestEnv({ ai = null }: { ai?: AiClient | null } = {}) {
   const { db, client } = createDb(process.env.DATABASE_URL_TEST!, { max: 3 })
   const auth = createAuth({ db, secret: 'x'.repeat(32), baseURL: ORIGIN })
-  const { app, users, inventory } = createApp({ db, auth, version: 'test', ai })
+  const { app, users, inventory } = createApp({ db, auth, version: 'test', ai, photos: createDiskStorage(mkdtempSync(join(tmpdir(), 'erp-photos-'))) })
   await users.ensureInitialAdmin(DEFAULT_WORKSHOP_ID, ADMIN)
 
   async function request(path: string, init: { method?: string; body?: unknown; cookie?: string } = {}) {

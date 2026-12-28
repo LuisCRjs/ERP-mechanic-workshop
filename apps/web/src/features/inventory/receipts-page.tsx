@@ -45,7 +45,7 @@ export function ReceiptsPage({ filters, onSearch }: { filters: SearchReceiptsInp
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Entradas</h1>
-          <p className="text-muted-foreground">Mercancía recibida. Un borrador no suma existencias hasta aplicarlo.</p>
+          <p className="text-muted-foreground">Las refacciones que compras y llegan al taller.</p>
         </div>
         <Button asChild>
           <Link to="/receipts/new">

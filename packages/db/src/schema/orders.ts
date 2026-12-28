@@ -1,5 +1,8 @@
 import {
   BELONGINGS,
+  INSPECTION_RESULTS,
+  PHOTO_STAGES,
+  WORK_STOPS,
   DISCOUNT_TYPES,
   FUEL_LEVELS,
   ITEM_KINDS,
@@ -127,6 +130,8 @@ export const orderItems = pgTable(
     discountPercent: numeric({ precision: 5, scale: 2 }).notNull().default('0'),
     /** Último costo de la refacción al cotizarla (sin IVA), para avisar si al comprarla salió más cara. */
     unitCost: numeric({ precision: 12, scale: 4 }),
+    /** Solo mano de obra: cuándo la marcó hecha el mecánico. */
+    doneAt: timestamp({ withTimezone: true }),
     ...timestamps,
   },
   (t) => [index().on(t.workshopId, t.orderId, t.position), index().on(t.partId), index().on(t.serviceId)],
@@ -204,3 +209,105 @@ export const orderPartRequests = pgTable(
 )
 
 export type OrderPartRequestRow = typeof orderPartRequests.$inferSelect
+
+/**
+ * Periodos de trabajo del mecánico en una orden. Sin `ended_at` = trabaja ahora.
+ * Un mecánico solo trabaja en una orden a la vez.
+ */
+export const orderWorkSessions = pgTable(
+  'order_work_sessions',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workshopId: uuid()
+      .notNull()
+      .references(() => workshops.id),
+    orderId: uuid()
+      .notNull()
+      .references(() => serviceOrders.id, { onDelete: 'cascade' }),
+    mechanicId: uuid()
+      .notNull()
+      .references(() => users.id),
+    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp({ withTimezone: true }),
+    endReason: text({ enum: WORK_STOPS }),
+    note: text(),
+  },
+  (t) => [
+    index().on(t.workshopId, t.orderId),
+    uniqueIndex('order_work_sessions_open_mechanic').on(t.mechanicId).where(sql`${t.endedAt} is null`),
+    uniqueIndex('order_work_sessions_open_order').on(t.orderId).where(sql`${t.endedAt} is null`),
+  ],
+)
+
+export type OrderWorkSessionRow = typeof orderWorkSessions.$inferSelect
+
+/** Lista de revisión: solo los puntos revisados. */
+export const orderInspection = pgTable(
+  'order_inspection',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workshopId: uuid()
+      .notNull()
+      .references(() => workshops.id),
+    orderId: uuid()
+      .notNull()
+      .references(() => serviceOrders.id, { onDelete: 'cascade' }),
+    /** Clave de `INSPECTION_AREAS`. */
+    point: text().notNull(),
+    result: text({ enum: INSPECTION_RESULTS }).notNull(),
+    note: text(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex('order_inspection_order_id_point_unique').on(t.orderId, t.point)],
+)
+
+/** Fotos de la orden. El archivo vive en S3 (o en una carpeta, en desarrollo); aquí solo su llave. */
+export const orderPhotos = pgTable(
+  'order_photos',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workshopId: uuid()
+      .notNull()
+      .references(() => workshops.id),
+    orderId: uuid()
+      .notNull()
+      .references(() => serviceOrders.id, { onDelete: 'cascade' }),
+    authorId: uuid()
+      .notNull()
+      .references(() => users.id),
+    stage: text({ enum: PHOTO_STAGES }).notNull(),
+    storageKey: text().notNull(),
+    mimeType: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index().on(t.workshopId, t.orderId, t.createdAt)],
+)
+
+/**
+ * Lo que pide el mecánico en genérico. Está pendiente mientras no tenga partida
+ * ni motivo de descarte: si la partida que lo atendió se borra, vuelve a estarlo.
+ */
+export const orderItemDrafts = pgTable(
+  'order_item_drafts',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workshopId: uuid()
+      .notNull()
+      .references(() => workshops.id),
+    orderId: uuid()
+      .notNull()
+      .references(() => serviceOrders.id, { onDelete: 'cascade' }),
+    authorId: uuid()
+      .notNull()
+      .references(() => users.id),
+    kind: text({ enum: ITEM_KINDS }).notNull(),
+    description: text().notNull(),
+    quantity: numeric({ precision: 10, scale: 2 }).notNull(),
+    orderItemId: uuid().references(() => orderItems.id, { onDelete: 'set null' }),
+    dismissReason: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index().on(t.workshopId, t.orderId), index().on(t.orderItemId)],
+)
+
+export type OrderItemDraftRow = typeof orderItemDrafts.$inferSelect

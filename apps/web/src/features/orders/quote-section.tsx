@@ -66,7 +66,7 @@ export function QuoteSection({ order, editable }: { order: OrderDetail; editable
         {issued ? (
           <p className="flex items-center gap-2 rounded-md bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
             <Lock className="size-4 shrink-0" aria-hidden />
-            Las refacciones ya salieron del almacén y la cotización está bloqueada. Para cambiarla, regresa la orden a En proceso.
+            El trabajo ya se terminó y la cotización no se puede cambiar. Si necesitas corregirla, regresa la orden a En proceso.
           </p>
         ) : null}
         <Table>
@@ -86,7 +86,7 @@ export function QuoteSection({ order, editable }: { order: OrderDetail; editable
             {items.length === 0 && editing?.mode !== 'new' ? (
               <TableRow>
                 <TableCell colSpan={COLUMNS} className="h-20 text-center text-muted-foreground">
-                  Todavía no hay partidas.
+                  Todavía no hay nada en la cotización.
                   {editable ? ' Agrega refacciones o mano de obra.' : null}
                 </TableCell>
               </TableRow>

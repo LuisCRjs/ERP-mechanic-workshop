@@ -142,7 +142,7 @@ export function NotesSection({
           ))}
         </ol>
       ) : (
-        <p className="text-sm text-muted-foreground">Sin avances todavía.</p>
+        <p className="text-sm text-muted-foreground">Todavía no hay avances anotados.</p>
       )}
     </section>
   )

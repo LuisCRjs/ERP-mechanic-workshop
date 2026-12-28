@@ -29,6 +29,8 @@ import { createVehiclesService } from './modules/vehicles/service.ts'
 import { createOrdersRepo } from './modules/orders/repo.ts'
 import { createPartRequestsRepo } from './modules/orders/part-requests-repo.ts'
 import { createPartRequestCapture } from './modules/orders/parts.ts'
+import type { PhotoStorage } from './modules/orders/photo-storage.ts'
+import { createWorkRepo } from './modules/orders/work-repo.ts'
 import { ordersRoutes, workRoutes } from './modules/orders/routes.ts'
 import { createOrderBilling, createOrdersService } from './modules/orders/service.ts'
 import { createPaymentsRepo } from './modules/payments/repo.ts'
@@ -50,6 +52,8 @@ export type AppDeps = {
   logRequests?: boolean
   /** Modelo de IA (Anthropic o respuestas grabadas); null = sin IA, el ERP funciona sin propuestas. */
   ai?: AiClient | null
+  /** Dónde se guardan las fotos de las órdenes; null = sin configurar (responde 503). */
+  photos?: PhotoStorage | null
 }
 
 type UsersService = ReturnType<typeof createUsersService>
@@ -64,7 +68,7 @@ function orderUnit(conn: DbConn, users: UsersService, priceLists: PriceListsLook
   const audit = createAuditService({ repo: createAuditRepo(conn), users })
   const stock = createOrderStock(createInventoryRepo(conn))
   const payments = createOrderPayments(createPaymentsRepo(conn))
-  return { customers, vehicles, audit, stock, payments, repo: createOrdersRepo(conn), requests: createPartRequestsRepo(conn) }
+  return { customers, vehicles, audit, stock, payments, repo: createOrdersRepo(conn), requests: createPartRequestsRepo(conn), work: createWorkRepo(conn) }
 }
 
 type PriceListsLookup = Parameters<typeof createCustomersService>[0]['priceLists']
@@ -107,7 +111,7 @@ function paymentsUnit(conn: DbConn, users: UsersService): PaymentsUnit {
 }
 
 /** Construye la app a partir de sus dependencias (BD y auth), para poder testearla. */
-export function createApp({ db, auth, version, logRequests, ai = null }: AppDeps) {
+export function createApp({ db, auth, version, logRequests, ai = null, photos = null }: AppDeps) {
   const users = createUsersService({ auth, repo: createUsersRepo(db) })
   const workshops = createWorkshopsService({ repo: createWorkshopsRepo(db) })
   // `vehicles` y `orders` se crean después (dependen de clientes, que usa las
@@ -211,6 +215,7 @@ export function createApp({ db, auth, version, logRequests, ai = null }: AppDeps
       services: (actor, ids) => services.getMany(actor, ids),
     },
     suppliers: { contacts: (actor, ids) => suppliers.contacts(actor, ids) },
+    photos,
     inTransaction: (fn) => db.transaction((tx) => fn(orderUnit(tx, users, priceLists))),
   })
   const payments = createPaymentsService({

@@ -30,6 +30,10 @@ const envSchema = z
     AI_MODEL: z.string().optional(),
     /** Solo desarrollo: carpeta con respuestas grabadas de la IA, para probar sin clave. */
     AI_REPLAY_DIR: z.string().optional(),
+    /** Fotos de las órdenes: bucket de S3 (con las credenciales AWS_*) o, sin bucket, una carpeta. */
+    PHOTOS_BUCKET: z.string().optional(),
+    AWS_REGION: z.string().default('us-east-1'),
+    PHOTOS_DIR: z.string().optional(),
   })
   .refine((e) => !e.ADMIN_EMAIL === !e.ADMIN_PASSWORD, {
     message: 'ADMIN_EMAIL y ADMIN_PASSWORD van juntos',

@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { optionalText } from './fields.ts'
 import { belongingSchema, isOrderEditable, type OrderStatus, orderNoteSchema, orderStatusSchema } from './orders.ts'
 import { partSituationSchema } from './order-parts.ts'
+import { inspectionEntrySchema, orderPhotoSchema, workTimerSchema } from './work-tracking.ts'
+import { itemDraftSchema } from './item-drafts.ts'
 import { itemKindSchema, laborModeSchema } from './quotes.ts'
 
 /*
@@ -47,6 +49,9 @@ export const workOrderSchema = z.object({
   createdAt: z.coerce.date(),
   /** Refacciones que todavía no están en el taller; null si la orden no está aprobada. */
   missingParts: z.number().int().nullable(),
+  timer: workTimerSchema,
+  /** Lo que pidió y el mostrador todavía no elige ni descarta. */
+  pendingDrafts: z.number().int(),
 })
 export type WorkOrder = z.infer<typeof workOrderSchema>
 
@@ -59,12 +64,17 @@ export const workItemSchema = z.object({
   quantity: z.string(),
   /** Solo refacciones de una orden aprobada: si ya la tiene o cuándo llega. */
   part: z.object({ situation: partSituationSchema, promisedOn: z.string().nullable() }).nullable(),
+  /** Mano de obra que el mecánico marcó como hecha. */
+  done: z.boolean(),
 })
 export type WorkItem = z.infer<typeof workItemSchema>
 
 export const workOrderDetailSchema = workOrderSchema.extend({
   items: workItemSchema.array(),
   notes: orderNoteSchema.array(),
+  drafts: itemDraftSchema.array(),
+  inspection: inspectionEntrySchema.array(),
+  photos: orderPhotoSchema.array(),
 })
 export type WorkOrderDetail = z.infer<typeof workOrderDetailSchema>
 

@@ -22,7 +22,7 @@ export function ReceivablesPage() {
     <div className="grid gap-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Cuentas por cobrar</h1>
-        <p className="text-muted-foreground">Órdenes entregadas con saldo pendiente. Para cobrar, entra a la orden.</p>
+        <p className="text-muted-foreground">Clientes que ya se llevaron su vehículo y todavía deben.</p>
       </div>
       <div className="flex flex-wrap gap-4">
         <Stat label="Por cobrar" value={formatMoney(total)} />

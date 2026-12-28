@@ -139,7 +139,7 @@ export function PendingParts({ orderId }: { orderId?: string }) {
                   <span className="text-foreground">{r.note}</span>
                   <br />
                   {r.supplier ? `De ${r.supplier.name}. ` : 'Salió del almacén. '}
-                  {r.captured && r.supplier ? 'Su factura ya está capturada: registra también la nota de crédito.' : null}
+                  {r.captured && r.supplier ? 'Su factura ya está registrada: si la devuelves, registra también la nota de crédito.' : null}
                 </>
               }
             >
@@ -278,7 +278,7 @@ function PriceDecision({ request }: { request: PartRequest }) {
         <Button
           size="sm"
           variant="outline"
-          title="La orden vuelve a Cotización para cambiar el precio y pedir autorización"
+          title="La orden regresa a Cotización para cambiar el precio y volver a preguntarle al cliente"
           disabled={mutation.isPending}
           onClick={() => decide('reauthorize')}
         >

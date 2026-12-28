@@ -1,4 +1,4 @@
-import { formatMoney, formatQuantity, type OrderItemFormValues, type Part, type PartSummary, type Service, vehiclePartHint } from '@erp/shared'
+import { draftSearch, formatMoney, formatQuantity, type OrderItemFormValues, type Part, type PartSummary, type Service, vehiclePartHint } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Plus, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -35,11 +35,14 @@ export function CatalogPart({
   customerId,
   vehicleId,
   onFitChange,
+  requested,
 }: {
   orderId: string
   customerId: string
   vehicleId: string
   onFitChange: (fit: PendingFit) => void
+  /** Lo que pidió el mecánico ("Filtro de aceite"): se busca de entrada y se respeta su cantidad. */
+  requested?: string
 }) {
   const {
     watch,
@@ -68,7 +71,7 @@ export function CatalogPart({
     setValue('partId', p.id)
     setValue('description', partDescription(p))
     if (p.price) setValue('unitPrice', p.price)
-    if (quantity) setValue('quantity', quantity)
+    if (quantity && !requested) setValue('quantity', quantity)
     const fits = p.fits ?? fitIds.has(p.id)
     setPicked({ code: p.code, stock: p.stock, fits })
     setYears({ from: vehicle?.year ?? null, to: vehicle?.year ?? null })
@@ -87,6 +90,8 @@ export function CatalogPart({
     setCreating(null)
   }
 
+  // Si no cambió la búsqueda propuesta, la nueva se llama como la pidió el mecánico.
+  const newName = (q: string) => (requested && q === draftSearch(requested) ? requested : q)
   const vehicleName = vehicle ? `${vehicle.make} ${vehicle.model}` : 'este vehículo'
 
   return (
@@ -139,13 +144,14 @@ export function CatalogPart({
           <PartPicker
             id="item-part"
             autoFocus
+            defaultText={requested && draftSearch(requested)}
             priceListId={priceListId}
             vehicleId={vehicleId}
             invalid={!!errors.partId}
             onPick={(p) => pick(p)}
             footer={(q) => (
-              <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted" onClick={() => setCreating(q)}>
-                <Plus className="size-4" aria-hidden /> Nueva refacción “{q}”
+              <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted" onClick={() => setCreating(newName(q))}>
+                <Plus className="size-4" aria-hidden /> Nueva refacción “{newName(q)}”
               </button>
             )}
           />
@@ -186,7 +192,7 @@ export function CatalogPart({
         <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>Nueva refacción</DialogTitle>
-            <DialogDescription>Alta rápida; los demás datos se completan después en Refacciones.</DialogDescription>
+            <DialogDescription>Llena lo básico; lo demás puede esperar.</DialogDescription>
           </DialogHeader>
           {creating !== null ? <PartForm compact defaultName={creating} onSaved={created} onCancel={() => setCreating(null)} /> : null}
         </DialogContent>
@@ -285,7 +291,7 @@ export function CatalogService() {
               </li>
             ))
           ) : (
-            <li className="px-3 py-2 text-muted-foreground">Ningún servicio coincide; escríbelo abajo.</li>
+            <li className="px-3 py-2 text-muted-foreground">No encontramos ese servicio. Escríbelo abajo.</li>
           )}
         </ul>
       ) : null}

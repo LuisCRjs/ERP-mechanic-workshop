@@ -17,6 +17,7 @@ export function PartPicker({
   invalid,
   autoFocus,
   footer,
+  defaultText = '',
 }: {
   id: string
   onPick: (p: PartSummary) => void
@@ -28,9 +29,11 @@ export function PartPicker({
   autoFocus?: boolean
   /** Algo al final de los resultados (p. ej. "Nueva refacción"). */
   footer?: (q: string) => React.ReactNode
+  /** Búsqueda con la que abre. */
+  defaultText?: string
 }) {
-  const [text, setText] = useState('')
-  const [q, setQ] = useState('')
+  const [text, setText] = useState(defaultText)
+  const [q, setQ] = useState(defaultText)
   useEffect(() => {
     const t = setTimeout(() => setQ(text.trim()), 250)
     return () => clearTimeout(t)
