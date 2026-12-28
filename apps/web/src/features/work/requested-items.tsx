@@ -3,20 +3,22 @@ import { Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { useCurrentUser } from '@/features/auth/session'
 import { readApiError } from '@/lib/api'
 import { useRemoveDraft } from './api'
 import { RequestItemsDialog } from './request-items-dialog'
 
-/** Lo que el mecánico pidió y todavía no es partida, con el botón para pedir más. */
+/** Lo que se pidió (el mecánico o un paquete) y todavía no es partida, con el botón para pedir más. */
 export function RequestedItems({ order }: { order: WorkOrderDetail }) {
+  const me = useCurrentUser()
   const [adding, setAdding] = useState(false)
   const remove = useRemoveDraft(order.id)
   const editable = isOrderEditable(order.status) && isQuoteEditable(order.status)
   return (
     <>
       {order.drafts.length ? (
-        <section className="grid gap-2" aria-label="Lo que pediste">
-          <h3 className="text-sm text-muted-foreground">Lo que pediste</h3>
+        <section className="grid gap-2" aria-label="Por confirmar">
+          <h3 className="text-sm text-muted-foreground">Por confirmar</h3>
           <ul className="grid divide-y rounded-md border">
             {order.drafts.map((d) => (
               <li key={d.id} className="flex items-start justify-between gap-3 px-3 py-2.5">
@@ -28,7 +30,7 @@ export function RequestedItems({ order }: { order: WorkOrderDetail }) {
                     {d.dismissReason ? `No se agregó: ${d.dismissReason}` : 'El mostrador está por elegirla'}
                   </span>
                 </span>
-                {editable && !d.dismissReason ? (
+                {editable && !d.dismissReason && d.author.id === me.id ? (
                   <Button
                     variant="ghost"
                     size="icon"

@@ -1,6 +1,6 @@
-import { LABOR_MODES } from '@erp/shared'
+import { LABOR_MODES, type ServicePackage } from '@erp/shared'
 import { sql } from 'drizzle-orm'
-import { boolean, check, integer, numeric, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, integer, jsonb, numeric, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { timestamps } from './_columns.ts'
 import { workshops } from './workshops.ts'
 
@@ -63,3 +63,18 @@ export const services = pgTable(
 )
 
 export type ServiceRow = typeof services.$inferSelect
+
+/** Paquetes de servicio: su lista genérica se lee y se guarda completa. */
+export const servicePackages = pgTable(
+  'service_packages',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workshopId: uuid()
+      .notNull()
+      .references(() => workshops.id),
+    name: text().notNull(),
+    items: jsonb().$type<ServicePackage['items']>().notNull(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex('service_packages_workshop_id_name_unique').on(t.workshopId, sql`lower(${t.name})`)],
+)

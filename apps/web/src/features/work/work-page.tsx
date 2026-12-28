@@ -56,7 +56,7 @@ export function WorkPage({ orders }: { orders: WorkOrder[] }) {
                       {o.reason ? <span className="line-clamp-2 text-sm wrap-anywhere">{o.reason}</span> : null}
                       {o.pendingDrafts ? (
                         <span className="text-sm text-warning">
-                          {o.pendingDrafts === 1 ? 'El mostrador está por elegir 1 cosa que pediste' : `El mostrador está por elegir ${o.pendingDrafts} cosas que pediste`}
+                          {o.pendingDrafts === 1 ? 'Falta 1 cosa por confirmar' : `Faltan ${o.pendingDrafts} cosas por confirmar`}
                         </span>
                       ) : null}
                       {o.missingParts !== null && (o.missingParts > 0 || !o.pendingDrafts) ? (

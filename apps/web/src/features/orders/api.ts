@@ -133,6 +133,15 @@ export const draftOrdersQueryOptions = queryOptions({
   refetchInterval: 30_000,
 })
 
+export function useAddPackage(orderId: string) {
+  return useOrderDetailMutation((packageId: string) => api.post(`/orders/${orderId}/packages`, { packageId }))
+}
+
+/** Quita un renglón que salió de un paquete. */
+export function useRemoveOrderDraft(orderId: string) {
+  return useOrderDetailMutation((draftId: string) => api.delete(`/orders/${orderId}/drafts/${draftId}`))
+}
+
 export function useDismissDraft(orderId: string) {
   return useOrderDetailMutation(({ draftId, reason }: { draftId: string; reason: string }) =>
     api.post(`/orders/${orderId}/drafts/${draftId}/dismiss`, { reason }),

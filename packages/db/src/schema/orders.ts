@@ -303,6 +303,8 @@ export const orderItemDrafts = pgTable(
     kind: text({ enum: ITEM_KINDS }).notNull(),
     description: text().notNull(),
     quantity: numeric({ precision: 10, scale: 2 }).notNull(),
+    /** Paquete de servicio del que salió; null si lo pidió el mecánico. */
+    packageName: text(),
     orderItemId: uuid().references(() => orderItems.id, { onDelete: 'set null' }),
     dismissReason: text(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),

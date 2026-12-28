@@ -3,6 +3,7 @@ import { type DraftOrder, isOrderEditable, isQuoteEditable, type ItemDraft, type
 import { BusinessError, notFound } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
 import type { UsersService } from '../users/service.ts'
+import type { ServicesService } from '../services/service.ts'
 import type { VehiclesService } from '../vehicles/service.ts'
 import { logEvent, visible } from './access.ts'
 import type { OrderUnit } from './service.ts'
@@ -11,6 +12,7 @@ type Deps = {
   unit: OrderUnit
   users: Pick<UsersService, 'getNames'>
   vehicles: Pick<VehiclesService, 'getMany'>
+  packages: { get: ServicesService['getPackage'] }
   inTransaction: <T>(fn: (unit: OrderUnit) => Promise<T>) => Promise<T>
 }
 
@@ -24,7 +26,7 @@ export async function checkNoDrafts(unit: OrderUnit, actor: SessionUser, orderId
   const pending = await pendingDrafts(unit, actor, [orderId])
   if (pending.length) {
     const names = pending.map((d) => d.description).join(', ')
-    throw new BusinessError(409, `${before}, el mostrador debe elegir o descartar lo que pidió el mecánico: ${names}`)
+    throw new BusinessError(409, `${before}, falta elegir o quitar: ${names}`)
   }
 }
 
@@ -36,8 +38,8 @@ export async function openDraft(unit: OrderUnit, actor: SessionUser, orderId: st
   return draft
 }
 
-/** Lo que el mecánico pide en genérico para la orden. */
-export function createItemDrafts({ unit: base, users, vehicles, inTransaction }: Deps) {
+/** Renglones genéricos de la orden: los pide el mecánico o salen de un paquete de servicio. */
+export function createItemDrafts({ unit: base, users, vehicles, packages, inTransaction }: Deps) {
   function change(actor: SessionUser, id: string, fn: (unit: OrderUnit, order: ServiceOrderRow) => Promise<void>) {
     return inTransaction(async (unit) => {
       const order = visible(actor, await unit.repo.get(actor.workshopId, id, { lock: true }))
@@ -56,6 +58,7 @@ export function createItemDrafts({ unit: base, users, vehicles, inTransaction }:
       description: d.description,
       quantity: d.quantity,
       author: names.get(d.authorId)!,
+      packageName: d.packageName,
       dismissReason: d.dismissReason,
       createdAt: d.createdAt,
     }))
@@ -72,7 +75,8 @@ export function createItemDrafts({ unit: base, users, vehicles, inTransaction }:
       const orders = (await base.repo.listByStatus(actor.workshopId, ['quote', 'approved', 'in_progress'])).filter(
         (o) => o.status !== 'quote' || o.quoteSentAt,
       )
-      const drafts = await pendingDrafts(base, actor, orders.map((o) => o.id))
+      // Lo de un paquete lo agregó el propio mostrador: no hay nada que avisarle.
+      const drafts = (await pendingDrafts(base, actor, orders.map((o) => o.id))).filter((d) => !d.packageName)
       const withDrafts = orders.filter((o) => drafts.some((d) => d.orderId === o.id))
       const [vs, all] = await Promise.all([vehicles.getMany(actor, withDrafts.map((o) => o.vehicleId)), toDrafts(actor, drafts)])
       const orderOf = new Map(drafts.map((d) => [d.id, d.orderId]))
@@ -91,10 +95,26 @@ export function createItemDrafts({ unit: base, users, vehicles, inTransaction }:
       })
     },
 
-    /** El mecánico quita algo que pidió y el mostrador todavía no atiende. */
+    async addPackage(actor: SessionUser, id: string, packageId: string) {
+      const { name, items } = await packages.get(actor, packageId)
+      await change(actor, id, async (unit) => {
+        if ((await pendingDrafts(unit, actor, [id])).some((d) => d.packageName === name)) {
+          throw new BusinessError(409, `${name} ya está en la orden: elige o quita lo que falta`)
+        }
+        await unit.work.addDrafts(
+          items.map((i) => ({ ...i, packageName: name, workshopId: actor.workshopId, orderId: id, authorId: actor.id })),
+        )
+        await logEvent(unit, actor, id, { action: 'drafts_added', data: { items, package: name } })
+      })
+    },
+
+    /** El mecánico quita lo que él pidió; el mostrador, lo de un paquete (lo del mecánico se descarta con motivo). */
     async removeDraft(actor: SessionUser, id: string, draftId: string) {
       await change(actor, id, async (unit) => {
         const draft = await openDraft(unit, actor, id, draftId)
+        if (actor.role === 'mechanic' ? draft.authorId !== actor.id : !draft.packageName) {
+          throw new BusinessError(403, 'No puedes quitar lo que pidió otra persona')
+        }
         await unit.work.deleteDraft(actor.workshopId, draftId)
         await logEvent(unit, actor, id, { action: 'draft_removed', data: { description: draft.description, reason: null } })
       })

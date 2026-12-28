@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { readApiError } from '@/lib/api'
 import { orderStockQueryOptions, useDeleteOrderItem, useSetOrderDiscount } from './api'
+import { PackageDialog } from './package-dialog'
 import { ItemForm } from './item-form'
 import { PartSituationText } from './part-situation'
 import { orderPartsQueryOptions } from './parts-api'
@@ -36,6 +37,7 @@ const COLUMNS = 6
 /** Cotización de la orden: partidas (refacciones y mano de obra), descuentos e IVA. El PDF está en el encabezado de la orden. */
 export function QuoteSection({ order, editable }: { order: OrderDetail; editable: boolean }) {
   const [editing, setEditing] = useState<Editing>(null)
+  const [choosing, setChoosing] = useState(false)
   const { items } = order.quote
   // Terminada o entregada: las refacciones ya salieron. Cancelada: pudo quedar alguna fuera.
   const issued = STOCK_ISSUED_STATUSES.includes(order.status)
@@ -58,6 +60,10 @@ export function QuoteSection({ order, editable }: { order: OrderDetail; editable
               <Button variant="outline" size="sm" onClick={() => setEditing({ mode: 'new', kind: 'labor' })}>
                 <Plus aria-hidden /> Mano de obra
               </Button>
+              <Button variant="outline" size="sm" onClick={() => setChoosing(true)}>
+                <Plus aria-hidden /> Paquete
+              </Button>
+              {choosing ? <PackageDialog orderId={order.id} onClose={() => setChoosing(false)} /> : null}
             </>
           ) : null}
         </div>

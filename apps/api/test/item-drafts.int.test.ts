@@ -1,5 +1,5 @@
 import {
-  customerSchema, draftOrderSchema, itemDraftSchema, orderDetailSchema, orderHistorySchema, orderSchema, userSchema, vehicleSchema, workOrderDetailSchema,
+  customerSchema, draftOrderSchema, itemDraftSchema, orderDetailSchema, orderHistorySchema, orderSchema, servicePackageSchema, userSchema, vehicleSchema, workOrderDetailSchema,
 } from '@erp/shared'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { ADMIN, createTestEnv } from './helpers.ts'
@@ -113,4 +113,43 @@ it('el mecánico quita lo suyo; no toca otras órdenes ni las rutas del mostrado
   expect((await call('POST', `/api/work/${id}/drafts`, { items: [] }, mia.cookie)).status).toBe(400)
   await json(await call('DELETE', `/api/work/${id}/drafts/${d!.id}`, undefined, mia.cookie), 200, workOrderDetailSchema)
   expect(await drafts(id)).toEqual([])
+})
+
+it('un paquete llena los renglones por elegir y el mostrador los confirma o los quita', async () => {
+  const input = {
+    name: 'Servicio menor',
+    items: [
+      { kind: 'part', description: 'Filtro de aceite', quantity: '1' },
+      { kind: 'labor', description: 'Cambio de aceite', quantity: '1' },
+    ],
+  }
+  const pack = await json(await call('POST', '/api/services/packages', input), 201, servicePackageSchema)
+  expect((await call('POST', '/api/services/packages', { ...input, name: 'SERVICIO MENOR' })).status).toBe(409)
+  expect((await call('POST', '/api/services/packages', { ...input, name: 'Vacío', items: [] })).status).toBe(400)
+  expect((await call('GET', '/api/services/packages', undefined, mia.cookie)).status).toBe(403)
+
+  const id = await newOrder()
+  const addPack = () => call('POST', `/api/orders/${id}/packages`, { packageId: pack.id })
+  await json(await addPack(), 201, orderDetailSchema)
+  expect((await addPack()).status).toBe(409)
+  const rows = await drafts(id)
+  expect(rows.map((d) => [d.description, d.packageName])).toEqual([['Cambio de aceite', 'Servicio menor'], ['Filtro de aceite', 'Servicio menor']])
+
+  // El mecánico lo ve, pero no lo quita; el mostrador sí, sin motivo.
+  expect((await call('DELETE', `/api/work/${id}/drafts/${rows[0]!.id}`, undefined, mia.cookie)).status).toBe(403)
+  await json(await call('DELETE', `/api/orders/${id}/drafts/${rows[0]!.id}`), 200, orderDetailSchema)
+  await json(await resolve(id, rows[1]!.id), 201, orderDetailSchema)
+  // Lo que pidió el mecánico no se quita sin motivo.
+  await ask(id, ['Bujías'])
+  const mine = (await drafts(id)).find((d) => d.packageName === null)!
+  expect((await call('DELETE', `/api/orders/${id}/drafts/${mine.id}`)).status).toBe(403)
+
+  const events = await json(await call('GET', `/api/orders/${id}/history`), 200, orderHistorySchema)
+  expect(events.some((e) => e.action === 'drafts_added' && e.data.package === 'Servicio menor')).toBe(true)
+
+  // Cambiar o borrar el paquete no toca la orden.
+  await json(await call('PUT', `/api/services/packages/${pack.id}`, { ...input, name: 'Menor' }), 200, servicePackageSchema)
+  expect((await call('DELETE', `/api/services/packages/${pack.id}`)).status).toBe(204)
+  expect((await addPack()).status).toBe(404)
+  expect((await json(await call('GET', `/api/orders/${id}`), 200, orderDetailSchema)).quote.items).toHaveLength(1)
 })

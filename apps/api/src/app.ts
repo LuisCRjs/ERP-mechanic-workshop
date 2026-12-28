@@ -213,6 +213,7 @@ export function createApp({ db, auth, version, logRequests, ai = null, photos = 
     catalog: {
       parts: (actor, ids) => inventory.getPartSummaries(actor, ids),
       services: (actor, ids) => services.getMany(actor, ids),
+      package: (actor, id) => services.getPackage(actor, id),
     },
     suppliers: { contacts: (actor, ids) => suppliers.contacts(actor, ids) },
     photos,

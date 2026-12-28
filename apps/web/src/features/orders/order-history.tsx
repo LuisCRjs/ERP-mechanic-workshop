@@ -133,9 +133,9 @@ function summary(event: OrderEvent, rest: OrderEvent[] = []): string {
     case 'work_timer':
       return event.data.step === 'paused' ? 'pausó el trabajo' : 'empezó o reanudó el trabajo'
     case 'drafts_added':
-      return `pidió ${event.data.items.map((i) => `${i.description} × ${formatQuantity(i.quantity)}`).join(', ')}`
+      return `${event.data.package ? `agregó el paquete «${event.data.package}»:` : 'pidió'} ${event.data.items.map((i) => `${i.description} × ${formatQuantity(i.quantity)}`).join(', ')}`
     case 'draft_removed':
-      return event.data.reason ? `no agregó «${event.data.description}», que pidió el mecánico` : `quitó de su pedido «${event.data.description}»`
+      return event.data.reason ? `no agregó «${event.data.description}», que pidió el mecánico` : `quitó «${event.data.description}» de lo que faltaba elegir`
     case 'task_done':
       return `${event.data.done ? 'terminó' : 'desmarcó'}: ${event.data.description}`
     case 'inspection_updated': {

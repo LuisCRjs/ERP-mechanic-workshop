@@ -1,4 +1,5 @@
 import {
+  addPackageSchema,
   dismissDraftSchema,
   itemDraftsInputSchema,
   inspectionInputSchema,
@@ -92,6 +93,16 @@ export function ordersRoutes(service: OrdersService) {
       const { id, draftId } = c.req.valid('param')
       await service.dismissDraft(c.var.user, id, draftId, c.req.valid('json').reason)
       return c.json(await service.get(c.var.user, id))
+    })
+    .delete('/:id/drafts/:draftId', validate('param', draftParam), async (c) => {
+      const { id, draftId } = c.req.valid('param')
+      await service.removeDraft(c.var.user, id, draftId)
+      return c.json(await service.get(c.var.user, id))
+    })
+    .post('/:id/packages', validate('param', idParam), validate('json', addPackageSchema), async (c) => {
+      const { id } = c.req.valid('param')
+      await service.addPackage(c.var.user, id, c.req.valid('json').packageId)
+      return c.json(await service.get(c.var.user, id), 201)
     })
     // En qué va cada orden en proceso.
     .get('/floor', async (c) => c.json(await service.floor(c.var.user)))

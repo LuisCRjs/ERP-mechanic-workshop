@@ -18,7 +18,7 @@ import { servicesQueryOptions } from '@/features/services/api'
 import { workshopQueryOptions } from '@/features/workshop/api'
 
 /** "Filtro de aceite Gonher GP-153" */
-const partDescription = (p: Pick<PartSummary, 'name' | 'partNumber' | 'brand'>) =>
+export const partDescription = (p: Pick<PartSummary, 'name' | 'partNumber' | 'brand'>) =>
   [p.name, p.brand?.name, p.partNumber].filter(Boolean).join(' ')
 
 /** Aplicación a guardar al agregar la partida ("le queda a este carro"). */

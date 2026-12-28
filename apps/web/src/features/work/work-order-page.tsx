@@ -244,7 +244,7 @@ function NextStep({ order, unsaved }: { order: WorkOrderDetail; unsaved: boolean
       : change.to === 'finished' && order.timer.stale
         ? 'El tiempo se quedó corriendo desde otro día: pausa el trabajo e indica a qué hora paraste.'
       : change.to === 'finished' && order.pendingDrafts
-        ? 'Falta que el mostrador elija o descarte lo que pediste.'
+        ? 'Falta que el mostrador confirme lo que se le va a poner.'
       : change.to === 'finished' && missing.length
         ? `Para terminar falta que llegue: ${missing.map((i) => i.description).join(', ')}.`
         : null

@@ -97,7 +97,11 @@ export const orderEventDataSchema = z.discriminatedUnion('action', [
   /** Pedido genérico del mecánico. */
   z.object({
     action: z.literal('drafts_added'),
-    data: z.object({ items: z.object({ kind: itemKindSchema, description: z.string(), quantity: z.string() }).array() }),
+    data: z.object({
+      items: z.object({ kind: itemKindSchema, description: z.string(), quantity: z.string() }).array(),
+      /** Si salió de un paquete de servicio. */
+      package: z.string().optional(),
+    }),
   }),
   /** Lo quitó el mecánico (sin motivo) o el mostrador decidió no agregarlo. */
   z.object({ action: z.literal('draft_removed'), data: z.object({ description: z.string(), reason: z.string().nullable() }) }),

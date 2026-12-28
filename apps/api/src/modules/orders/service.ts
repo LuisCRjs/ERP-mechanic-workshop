@@ -49,6 +49,7 @@ import type { AuditService } from '../audit/service.ts'
 import type { CustomersService } from '../customers/service.ts'
 import { fromThousandths, type OrderStock, type OrderStockMove, toThousandths } from '../inventory/service.ts'
 import type { BillableOrder, OrderBilling, OrderPaymentsLookup } from '../payments/service.ts'
+import type { ServicesService } from '../services/service.ts'
 import type { UsersService } from '../users/service.ts'
 import type { VehiclesService } from '../vehicles/service.ts'
 import type { WorkshopsService } from '../workshops/service.ts'
@@ -88,6 +89,7 @@ export type OrderUnit = {
 export type OrderCatalog = {
   parts: (actor: SessionUser, ids: string[]) => Promise<{ id: string; active: boolean }[]>
   services: (actor: SessionUser, ids: string[]) => Promise<{ id: string; active: boolean }[]>
+  package: ServicesService['getPackage']
 }
 
 type Deps = OrderUnit & {
@@ -210,7 +212,7 @@ export function createOrdersService({
   const unit: OrderUnit = { repo, requests, work: workRepo, customers, vehicles, audit, stock, payments }
   const parts = createOrderParts({ unit, users, vehicles, suppliers, inTransaction })
   const tracking = createOrderWork({ unit, users, vehicles, photos, inTransaction })
-  const drafts = createItemDrafts({ unit, users, vehicles, inTransaction })
+  const drafts = createItemDrafts({ unit, users, vehicles, packages: { get: catalog.package }, inTransaction })
 
   /** Último costo de la refacción al cotizarla; null si no es refacción o no se conoce. */
   async function quotedCost(actor: SessionUser, unit: OrderUnit, partId: string | null | undefined) {

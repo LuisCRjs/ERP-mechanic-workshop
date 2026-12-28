@@ -169,6 +169,13 @@
       "when": 1797606839778,
       "tag": "0023_order_item_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797606840778,
+      "tag": "0024_service_packages",
+      "breakpoints": true
     }
   ]
 }
