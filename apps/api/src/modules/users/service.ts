@@ -99,9 +99,13 @@ export function createUsersService({ auth, repo }: { auth: Auth; repo: UsersRepo
       return toUser(await get(actor.workshopId, id))
     },
 
+    /** Cierra las sesiones abiertas: quien ya había entrado con la contraseña anterior queda fuera. */
     async changePassword(actor: SessionUser, id: string, password: string, headers: Headers) {
       await get(actor.workshopId, id)
       await auth.api.setUserPassword({ headers, body: { userId: id, newPassword: password } }).catch(translate)
+      // Si es la propia, se conserva solo la sesión desde la que la cambió.
+      if (actor.id === id) await auth.api.revokeOtherSessions({ headers })
+      else await auth.api.revokeUserSessions({ headers, body: { userId: id } })
     },
 
     /**

@@ -6,7 +6,7 @@ import { persist } from 'zustand/middleware'
  * Apariencia de la app:
  * - el color de marca es del taller (viene de la API, lo elige el Administrador);
  * - claro/oscuro es de cada usuario en su navegador (estado de UI, Zustand).
- * `index.html` aplica ambos antes de pintar, con lo guardado aquí en localStorage.
+ * `public/theme-init.js` aplica ambos antes de pintar, con lo guardado aquí en localStorage.
  */
 
 const BRAND_CSS_KEY = 'erp-brand-css'

@@ -134,6 +134,34 @@ describe('/api/users', () => {
     await expect(env.login('juan@taller.com', 'nueva-clave-456')).resolves.toContain('=')
   })
 
+  it('cambiar la contraseña de otro usuario cierra sus sesiones', async () => {
+    const cookie = await env.login('juan@taller.com', 'nueva-clave-456')
+    expect((await env.request('/api/workshop', { cookie })).status).toBe(200)
+    const res = await env.request(`/api/users/${mechanic.id}/password`, {
+      method: 'PUT',
+      cookie: adminCookie,
+      body: { password: 'otra-clave-789' },
+    })
+    expect(res.status).toBe(204)
+    expect((await env.request('/api/workshop', { cookie })).status).toBe(401)
+  })
+
+  it('cambiar la propia contraseña conserva esa sesión y cierra las demás', async () => {
+    const own = await createUser({ name: 'Admin Tres', email: 'admin3@x.com', password: 'admin3-clave', role: 'admin' })
+    const current = await env.login('admin3@x.com', 'admin3-clave')
+    const stolen = await env.login('admin3@x.com', 'admin3-clave')
+    const res = await env.request(`/api/users/${own.id}/password`, {
+      method: 'PUT',
+      cookie: current,
+      body: { password: 'admin3-nueva' },
+    })
+    expect(res.status).toBe(204)
+    expect((await env.request('/api/workshop', { cookie: current })).status).toBe(200)
+    expect((await env.request('/api/workshop', { cookie: stolen })).status).toBe(401)
+    // No dejar otro administrador activo para las pruebas siguientes.
+    await env.request(`/api/users/${own.id}`, { method: 'PATCH', cookie: adminCookie, body: { active: false } })
+  })
+
   it('404 para un usuario que no existe', async () => {
     const res = await env.request('/api/users/00000000-0000-4000-8000-00000000dead', {
       method: 'PATCH',

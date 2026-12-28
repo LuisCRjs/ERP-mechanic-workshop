@@ -7,7 +7,8 @@ services:
       POSTGRES_PASSWORD: erp
       POSTGRES_DB: erp
     ports:
-      - "5432:5432"
+      # Solo esta computadora: la contraseña de desarrollo es pública.
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql
     healthcheck:

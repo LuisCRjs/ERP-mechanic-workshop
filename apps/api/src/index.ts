@@ -51,7 +51,9 @@ if (env.ADMIN_EMAIL && env.ADMIN_PASSWORD) {
   if (created) console.log(`Administrador inicial creado: ${env.ADMIN_EMAIL}`)
 }
 
-const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
+// Fuera de producción solo atiende a esta computadora; en el contenedor, a Caddy.
+const hostname = env.NODE_ENV === 'production' ? undefined : '127.0.0.1'
+const server = serve({ fetch: app.fetch, port: env.PORT, hostname }, (info) => {
   console.log(`API escuchando en http://localhost:${info.port}/api`)
 })
 
