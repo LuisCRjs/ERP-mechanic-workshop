@@ -1,4 +1,4 @@
-import { canSeePrices, type PartProposals, type ProposePartsInput, type PurchaseDocument, SUGGESTED_PART_CATEGORIES } from '@erp/shared'
+import { type PartProposals, type ProposePartsInput, type PurchaseDocument, SUGGESTED_PART_CATEGORIES, can } from '@erp/shared'
 import type { SessionUser } from '../../middleware/auth.ts'
 import { toSummary } from './helpers.ts'
 import type { InventoryContext } from './context.ts'
@@ -34,7 +34,7 @@ export function createPurchaseAi(ctx: InventoryContext) {
       )
       const listId = (await defaultPriceList(w)).id
       const ids = [...new Set(existingIds.filter((id): id is string => id !== null))]
-      const summaries = new Map((await repo.getPartSummaries(w, ids, listId)).map((r) => [r.part.id, toSummary(r, canSeePrices(actor.role))]))
+      const summaries = new Map((await repo.getPartSummaries(w, ids, listId)).map((r) => [r.part.id, toSummary(r, can(actor.role, 'prices.see'))]))
 
       const byName = <T extends { id: string; name: string }>(rows: T[], name: string | null) =>
         name ? (rows.find((r) => r.name.toLowerCase() === name.toLowerCase())?.id ?? null) : null

@@ -2,10 +2,10 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { creditNoteQueryOptions } from '@/features/suppliers/api'
 import { CreditNoteDetailPage } from '@/features/suppliers/credit-note-detail-page'
-import { requirePayer } from '@/features/suppliers/route-guard'
+import { requirePermission } from '@/features/auth/route-guard'
 
 export const Route = createFileRoute('/_app/credit-notes/$creditNoteId')({
-  beforeLoad: ({ context }) => requirePayer(context.user),
+  beforeLoad: ({ context }) => requirePermission(context.user, 'suppliers.pay'),
   loader: ({ context, params }) => context.queryClient.ensureQueryData(creditNoteQueryOptions(params.creditNoteId)),
   component: CreditNoteDetail,
   errorComponent: () => <p className="text-destructive">No se encontró la nota de crédito.</p>,

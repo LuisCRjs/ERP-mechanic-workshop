@@ -96,6 +96,3 @@ export function toReceiptSummary(
     createdAt: r.createdAt,
   }
 }
-
-/** "0.00" → 0; texto inválido cuenta como 0. */
-export const toHundredthsSafe = (v: string) => Math.round(Number(v) * 100) || 0

@@ -13,7 +13,7 @@ import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDay } from '@/features/inventory/receipts-page'
 import { collectionsQueryOptions } from './api'
-import { today } from './collect-dialog'
+import { today } from '@/lib/dates'
 
 export type CollectionsFilters = { from?: string; to?: string }
 

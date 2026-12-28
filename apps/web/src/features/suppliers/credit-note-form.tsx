@@ -11,18 +11,16 @@ import {
   formatCost,
   formatCreditNoteNumber,
   formatMoney,
-  formatPayableNumber,
   formatQuantity,
   formatReceiptNumber,
   fromHundredths,
   type Payable,
-  type SupplierFormValues,
   toHundredths,
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Plus, Sparkles, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { type UseFormReturn, useFieldArray, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { Field } from '@/components/field'
@@ -35,13 +33,11 @@ import type { CfdiInvoice } from '@/features/inventory/cfdi'
 import { InvoiceFileButton } from '@/features/inventory/cfdi-import'
 import { formatDay } from '@/features/inventory/receipts-page'
 import { showServerErrors } from '@/features/orders/server-errors'
-import { workshopQueryOptions } from '@/features/workshop/api'
+import { today } from '@/lib/dates'
+import { AllocationsTable, allocatedTotal, distribute } from './allocations'
 import { matchCreditNote, payablesQueryOptions, returnableQueryOptions, supplierQueryOptions, useCreateCreditNote } from './api'
-import { distribute } from './payment-dialog'
-import { SupplierDialog } from './supplier-dialog'
-import { SupplierPicker } from './supplier-picker'
+import { InvoiceSource, PdfNotice, readFromText, SupplierField, useSupplierDocument, invoiceTax, useIncomingInvoice } from './supplier-document'
 
-const today = () => new Date().toLocaleDateString('en-CA')
 const amountOf = (quantity: string, unitCost: string) => fromHundredths(toHundredths(costAmount(quantity, unitCost)))
 const keyOf = (p: { kind: string; documentId: string }) => `${p.kind}:${p.documentId}`
 
@@ -83,7 +79,6 @@ export function CreditNoteForm({
   onCancel: () => void
 }) {
   const create = useCreateCreditNote()
-  const { data: workshop } = useQuery(workshopQueryOptions)
   const form: Form = useForm<CreditNoteFormValues, unknown, CreditNoteInput>({
     resolver: zodResolver(creditNoteInputSchema),
     defaultValues: {
@@ -105,10 +100,13 @@ export function CreditNoteForm({
     formState: { errors, isSubmitting },
   } = form
   const { fields, append, remove, replace } = useFieldArray({ control, name: 'lines' })
-  const [supplier, setSupplier] = useState<{ id: string; name: string } | null>(null)
-  const [newSupplier, setNewSupplier] = useState<Partial<SupplierFormValues> | null>(null)
+  const doc = useSupplierDocument({
+    setSupplierId: (id) => {
+      setValue('supplierId', id)
+      form.clearErrors('supplierId')
+    },
+  })
   const [hints, setHints] = useState<Hint[]>([null])
-  const [fromPdf, setFromPdf] = useState(false)
   const [aiUnavailable, setAiUnavailable] = useState(false)
   /** Facturas que relaciona la nota (del XML): se les abona primero. */
   const [related, setRelated] = useState<string[] | null>(null)
@@ -119,15 +117,15 @@ export function CreditNoteForm({
   const lines = watch('lines')
   const tax = watch('tax')
   const cfdiUuid = watch('cfdiUuid')
-  const allocations = watch('allocations')
   const { subtotal, total } = creditNoteTotals(lines, tax)
-  const allocated = allocations.reduce((s, a) => s + (/^\d+(\.\d{1,2})?$/.test(String(a.amount).trim()) ? toHundredths(String(a.amount).trim()) : 0), 0)
+  const allocated = allocatedTotal(watch('allocations'))
 
-  // El proveedor que llega en la URL (desde su detalle).
-  const { data: initialSupplier } = useQuery({ ...supplierQueryOptions(initialSupplierId ?? ''), enabled: !!initialSupplierId && !supplier })
+  // El proveedor que llega en la URL (desde su detalle). Si ya se cambió, no regresa.
+  const fromUrl = !!initialSupplierId && supplierId === initialSupplierId && !doc.supplier
+  const { data: initialSupplier } = useQuery({ ...supplierQueryOptions(initialSupplierId ?? ''), enabled: fromUrl })
   useEffect(() => {
-    if (initialSupplier && !supplier) setSupplier({ id: initialSupplier.id, name: initialSupplier.name })
-  }, [initialSupplier, supplier])
+    if (fromUrl && initialSupplier) doc.pick(initialSupplier)
+  }, [fromUrl, initialSupplier, doc])
 
   // Las facturas del proveedor con saldo son los renglones de "Se abona a".
   const { data: payables } = useQuery({ ...payablesQueryOptions({ supplierId }), enabled: !!supplierId })
@@ -149,21 +147,13 @@ export function CreditNoteForm({
     setRelated(null)
   }, [payables, related, total, setValue])
 
-  function pickSupplier(s: { id: string; name: string }) {
-    setSupplier({ id: s.id, name: s.name })
-    setValue('supplierId', s.id)
-    form.clearErrors('supplierId')
-  }
-
   /** Llena la nota con lo leído y lo que reconoce el servidor (y la IA). */
   async function applyInvoice(invoice: CfdiInvoice) {
     if (invoice.type !== 'E') {
       toast.warning('Este documento no es una nota de crédito (CFDI de egreso): las facturas se capturan como entrada o gasto.')
       return
     }
-    if (workshop?.rfc && invoice.receiverRfc && workshop.rfc.toUpperCase() !== invoice.receiverRfc) {
-      toast.warning(`Ojo: la nota está a nombre del RFC ${invoice.receiverRfc}, no del taller`)
-    }
+    doc.checkReceiver(invoice, 'nota')
     const match = await matchCreditNote({
       issuerRfc: invoice.issuer.rfc,
       uuid: invoice.uuid,
@@ -187,40 +177,23 @@ export function CreditNoteForm({
     })
     replace(newLines)
     setHints(match.lines.map((m) => (m.matchedBy || m.warnings.length ? { matchedBy: m.matchedBy, warnings: m.warnings } : null)))
-    const sub = newLines.reduce((s, l) => s + toHundredths(l.amount), 0)
-    const rest = toHundredths(invoice.total) - sub
-    setValue('tax', rest >= 0 ? fromHundredths(rest) : expenseTax(fromHundredths(sub)))
+    setValue('tax', invoiceTax(invoice.total, newLines.map((l) => l.amount)))
     setValue('issuedOn', invoice.issuedOn)
     setValue('supplierInvoice', invoice.invoice ?? '')
     setValue('cfdiUuid', invoice.uuid)
-    setFromPdf(invoice.source === 'pdf')
     setAiUnavailable(match.aiUnavailable)
     setExtraReceipts([...new Map(match.returnable.map((r) => [r.receiptId, { id: r.receiptId, number: r.receiptNumber }])).values()])
 
-    if (match.supplier) {
-      if (!match.supplier.active) toast.warning(`${match.supplier.name} está inactivo`)
-      pickSupplier(match.supplier)
-    } else {
-      setSupplier(null)
-      setValue('supplierId', '')
-      setNewSupplier({ name: invoice.issuer.name ?? invoice.issuer.rfc, legalName: invoice.issuer.name ?? '', rfc: invoice.issuer.rfc })
-    }
+    doc.recognize(invoice, match.supplier)
     setRelated(match.related.map(keyOf))
     if (invoice.relatedUuids.length > 0 && match.related.length === 0) {
       toast.warning('La nota relaciona una factura que no está registrada: elige a qué factura se abona, o déjalo a favor.')
     }
-    toast.success(invoice.source === 'pdf' ? 'PDF leído por la IA' : 'XML leído')
+    toast.success(readFromText(invoice))
   }
 
-  // Nota que llega desde la entrada o el gasto: se aplica una sola vez.
-  const applied = useRef(false)
-  useEffect(() => {
-    if (fromInvoice && !applied.current) {
-      applied.current = true
-      void applyInvoice(fromInvoice).catch(() => toast.error('No se pudo reconocer la nota'))
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromInvoice])
+  // Nota que llega desde la entrada o el gasto.
+  useIncomingInvoice(fromInvoice, applyInvoice)
 
   const onSubmit = form.handleSubmit(async (data) => {
     try {
@@ -234,22 +207,11 @@ export function CreditNoteForm({
 
   return (
     <form onSubmit={onSubmit} noValidate aria-label="Nota de crédito" className="grid gap-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <InvoiceFileButton label="Cargar nota" onRead={applyInvoice} />
-        {cfdiUuid ? (
-          <span className="text-sm text-muted-foreground">
-            Folio fiscal <span className="font-mono text-xs">{cfdiUuid}</span>
-          </span>
-        ) : (
-          <span className="text-sm text-muted-foreground">o captúrala a mano.</span>
-        )}
-      </div>
+      <InvoiceSource button={<InvoiceFileButton label="Cargar nota" onRead={applyInvoice} />} cfdiUuid={cfdiUuid} hint="o captúrala a mano." />
 
-      {fromPdf ? (
-        <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-          La IA leyó esta nota del PDF. Revisa qué incluye, los importes y el IVA antes de guardar.
-        </p>
-      ) : null}
+      <PdfNotice doc={doc}>
+        La IA leyó esta nota del PDF. Revisa qué incluye, los importes y el IVA antes de guardar.
+      </PdfNotice>
       {aiUnavailable ? (
         <p className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
           La IA no está disponible. Indica tú si cada renglón es una devolución de piezas o un descuento.
@@ -258,29 +220,7 @@ export function CreditNoteForm({
 
       <section className="grid gap-4 sm:grid-cols-6">
         <div className="sm:col-span-3">
-          <Field id="note-supplier" label="Proveedor" error={errors.supplierId?.message}>
-            {supplier ? (
-              <div className="flex items-center justify-between gap-2 rounded-md border bg-background px-3 py-1.5 text-sm">
-                <span className="flex items-center gap-2">
-                  <CheckCircle2 className="size-4 text-success" aria-hidden />
-                  <span className="font-medium">{supplier.name}</span>
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setSupplier(null)
-                    setValue('supplierId', '')
-                  }}
-                >
-                  Cambiar
-                </Button>
-              </div>
-            ) : (
-              <SupplierPicker id="note-supplier" invalid={!!errors.supplierId} onPick={pickSupplier} />
-            )}
-          </Field>
+          <SupplierField id="note-supplier" doc={doc} error={errors.supplierId?.message} />
         </div>
         <div className="sm:col-span-2">
           <Field id="note-supplierInvoice" label="Folio de la nota (opcional)" error={errors.supplierInvoice?.message}>
@@ -357,8 +297,6 @@ export function CreditNoteForm({
       <Field id="note-notes" label="Notas (opcional)" error={errors.notes?.message}>
         <Textarea id="note-notes" rows={2} {...register('notes')} />
       </Field>
-
-      <SupplierDialog open={newSupplier !== null} defaults={newSupplier ?? undefined} onClose={() => setNewSupplier(null)} onSaved={(s) => pickSupplier(s)} />
 
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onCancel}>
@@ -568,43 +506,8 @@ function Allocations({ form, payables, total, allocated }: { form: Form; payable
           {payables ? 'No le debes nada a este proveedor: todo queda a tu favor.' : 'Elige el proveedor para ver sus facturas por pagar.'}
         </p>
       ) : (
-        <table className="w-full text-sm">
-          <thead className="text-left text-muted-foreground">
-            <tr>
-              <th className="py-1 font-normal">Factura</th>
-              <th className="py-1 font-normal">Vence</th>
-              <th className="py-1 text-right font-normal">Saldo</th>
-              <th className="w-36 py-1 text-right font-normal">Abono</th>
-            </tr>
-          </thead>
-          <tbody>
-            {payables.map((p, i) => (
-              <tr key={keyOf(p)} className="border-t">
-                <td className="py-1.5">
-                  <span className="font-mono">{formatPayableNumber(p.kind, p.documentNumber)}</span>
-                  {p.supplierInvoice ? <span className="text-muted-foreground"> · {p.supplierInvoice}</span> : null}
-                </td>
-                <td className={p.overdue ? 'text-destructive' : undefined}>{formatDay(p.dueOn)}</td>
-                <td className="text-right tabular-nums">{formatMoney(p.balance)}</td>
-                <td className="py-1.5 pl-2">
-                  <Input
-                    aria-label={`Abono a ${formatPayableNumber(p.kind, p.documentNumber)}`}
-                    inputMode="decimal"
-                    autoComplete="off"
-                    className="text-right"
-                    aria-invalid={!!errors.allocations?.[i]?.amount}
-                    {...register(`allocations.${i}.amount`)}
-                  />
-                  {errors.allocations?.[i]?.amount ? <p className="text-xs text-destructive">{errors.allocations[i]?.amount?.message}</p> : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <AllocationsTable payables={payables} field={(i) => register(`allocations.${i}.amount`)} errors={errors.allocations} />
       )}
-      {errors.allocations?.message || errors.allocations?.root?.message ? (
-        <p className="text-sm text-destructive">{errors.allocations.message ?? errors.allocations.root?.message}</p>
-      ) : null}
       <p className="text-right text-sm">
         Se abona <span className="font-semibold tabular-nums">{formatMoney(fromHundredths(allocated))}</span>
         {' · '}

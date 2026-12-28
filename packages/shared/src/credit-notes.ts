@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { optionalText, queryBool } from './fields.ts'
 import { cfdiUuidSchema } from './inventory.ts'
-import { fromHundredths, moneySchema, stockQuantitySchema, toHundredths } from './money.ts'
+import { fromHundredths, moneySchema, stockQuantitySchema, toHundredths, hundredthsOf } from './money.ts'
 import { payableKindSchema } from './suppliers.ts'
 
 /*
@@ -29,7 +29,6 @@ export function parseCreditNoteNumber(text: string): number | null {
 }
 
 const isMoney = (v: unknown) => moneySchema().safeParse(v).success
-const hundredthsOf = (v: unknown) => (isMoney(v) ? toHundredths(moneySchema().parse(v)) : 0)
 
 /** Abono a una factura; vacío o 0 = no se abona a esa (se ignora). */
 const allocationInputSchema = z.object({

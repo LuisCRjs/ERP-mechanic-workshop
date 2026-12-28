@@ -1,6 +1,6 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
-import { requireOrdersAccess } from '@/features/orders/route-guard'
+import { requirePermission } from '@/features/auth/route-guard'
 import { OrderNewPage } from '@/features/orders/order-new-page'
 import { vehicleQueryOptions } from '@/features/vehicles/api'
 
@@ -10,7 +10,7 @@ const searchSchema = z.object({
 })
 
 export const Route = createFileRoute('/_app/orders/new')({
-  beforeLoad: ({ context }) => requireOrdersAccess(context.user),
+  beforeLoad: ({ context }) => requirePermission(context.user, 'orders.use'),
   validateSearch: searchSchema,
   loaderDeps: ({ search }) => search,
   // Si el vehículo no existe, simplemente se empieza sin vehículo elegido.

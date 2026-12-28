@@ -7,6 +7,7 @@ import {
 } from '@erp/shared'
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+import { refresh } from '@/lib/refresh'
 import { ordersKeys } from './api'
 
 /** Piezas de las órdenes aprobadas que esperan algo del mostrador. */
@@ -29,7 +30,7 @@ function usePartsMutation<V>(request: (vars: V) => Promise<unknown>) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (vars: V) => void (await request(vars)),
-    onSettled: () => qc.invalidateQueries({ queryKey: ordersKeys.all }),
+    onSettled: () => refresh(qc, 'orderParts'),
   })
 }
 

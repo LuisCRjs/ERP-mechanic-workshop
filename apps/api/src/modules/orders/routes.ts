@@ -29,7 +29,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
 import { validate } from '../../lib/validate.ts'
-import { type AuthedEnv, requireRole } from '../../middleware/auth.ts'
+import { type AuthedEnv, requirePermission } from '../../middleware/auth.ts'
 import type { OrdersService } from './service.ts'
 
 const idParam = z.object({ id: z.uuid('Id inválido') })
@@ -49,7 +49,7 @@ const photoResponse = ({ data, mimeType }: { data: Buffer; mimeType: string }) =
  * Mostrador (admin, recepción, caja) consulta, crea y edita órdenes.
  * El mecánico no entra aquí: usa `/api/work`, sin precios y solo con sus órdenes.
  */
-const counter = requireRole('admin', 'reception', 'cashier')
+const counter = requirePermission('orders.use')
 
 export function ordersRoutes(service: OrdersService) {
   return new Hono<AuthedEnv>()
@@ -71,7 +71,7 @@ export function ordersRoutes(service: OrdersService) {
     })
     .post(
       '/parts/:id/price',
-      requireRole('admin'),
+      requirePermission('orders.decidePrice'),
       validate('param', idParam),
       validate('json', partPriceDecisionSchema),
       async (c) => {
@@ -111,7 +111,7 @@ export function ordersRoutes(service: OrdersService) {
       const { id, photoId } = c.req.valid('param')
       return photoResponse(await service.getPhoto(c.var.user, id, photoId))
     })
-    .delete('/:id/photos/:photoId', requireRole('admin'), validate('param', photoParam), async (c) => {
+    .delete('/:id/photos/:photoId', requirePermission('orders.deletePhotos'), validate('param', photoParam), async (c) => {
       const { id, photoId } = c.req.valid('param')
       await service.removePhoto(c.var.user, id, photoId)
       return c.body(null, 204)
@@ -185,7 +185,7 @@ export function ordersRoutes(service: OrdersService) {
  */
 export function workRoutes(service: OrdersService) {
   return new Hono<AuthedEnv>()
-    .use(requireRole('mechanic'))
+    .use(requirePermission('work.use'))
     .get('/', async (c) => c.json(await service.work(c.var.user)))
     .get('/:id', validate('param', idParam), async (c) =>
       c.json(await service.workDetail(c.var.user, c.req.valid('param').id)),

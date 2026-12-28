@@ -1,5 +1,4 @@
 import {
-  canDeliverWithBalance,
   type ChangeOrderStatusFormValues,
   type ChangeOrderStatusInput,
   changeOrderStatusSchema,
@@ -12,6 +11,7 @@ import {
   type OrderDetail,
   type OrderStockLine,
   PART_UNIT_LABELS,
+  statusBlocker,
   type StatusChange,
   statusChangeLabel,
   stockEffect,
@@ -36,7 +36,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentUser } from '@/features/auth/session'
 import { readApiError } from '@/lib/api'
-import { orderStockQueryOptions, ordersKeys, useChangeOrderStatus } from './api'
+import { itemDraftsQueryOptions, orderStockQueryOptions, ordersKeys, useChangeOrderStatus } from './api'
 import { PartSituationText } from './part-situation'
 import { orderPartsQueryOptions } from './parts-api'
 import { showServerErrors } from './server-errors'
@@ -64,7 +64,6 @@ export function StatusDialog({
   const balance = toHundredths(order.balance)
   // Entregar con saldo: solo el Administrador (a crédito) y con motivo.
   const credit = change?.to === 'delivered' && balance > 0
-  const blocked = credit && !canDeliverWithBalance(me.role)
   const reasonRequired = !!change?.reasonRequired || credit
   const effect = change ? stockEffect(order.status, change.to) : null
   const { data: stock } = useQuery({ ...orderStockQueryOptions(order.id), enabled: !!effect })
@@ -72,6 +71,16 @@ export function StatusDialog({
   const finishing = effect === 'issue'
   const { data: tracks } = useQuery({ ...orderPartsQueryOptions(order.id), enabled: finishing })
   const notReady = finishing ? (tracks ?? []).filter((t) => !isPartReady(t.situation)) : []
+  const { data: drafts } = useQuery({ ...itemDraftsQueryOptions(order.id), enabled: finishing })
+  const blocker = change
+    ? statusBlocker({ from: order.status, to: change.to }, me.role, {
+        diagnosis: order.diagnosis,
+        pendingDrafts: (drafts ?? []).filter((d) => d.dismissReason === null).map((d) => d.description),
+        missingParts: notReady.map((t) => t.description),
+        timerStale: false,
+        balance: order.balance,
+      })
+    : null
   const {
     register,
     handleSubmit,
@@ -109,6 +118,7 @@ export function StatusDialog({
         toast.error(message)
         void qc.invalidateQueries({ queryKey: ordersKeys.detail(order.id) })
         void qc.invalidateQueries({ queryKey: ordersKeys.history(order.id) })
+        void qc.invalidateQueries({ queryKey: ordersKeys.drafts })
         onClose()
         return
       }
@@ -139,7 +149,7 @@ export function StatusDialog({
                     Saldo pendiente de {formatMoney(order.balance)}
                   </p>
                   <p className="text-muted-foreground">
-                    {blocked
+                    {blocker?.code === 'balance'
                       ? 'Registra el cobro antes de entregar. Solo el Administrador puede entregarla a crédito.'
                       : 'El cliente se lleva el vehículo y queda debiendo; lo verás en Por cobrar. Escribe el motivo.'}
                   </p>
@@ -149,6 +159,12 @@ export function StatusDialog({
                 <p className="rounded-md border p-3 text-sm text-muted-foreground">
                   Tiene {formatMoney(fromHundredths(toHundredths(order.total) - balance))} cobrados: después de cancelar,
                   registra la devolución en Cobros.
+                </p>
+              ) : null}
+              {blocker?.code === 'drafts' ? (
+                <p role="alert" className="flex items-center gap-2 rounded-md border border-warning/40 p-3 text-sm font-medium text-warning">
+                  <AlertTriangle className="size-4 shrink-0" aria-hidden />
+                  {blocker.message}
                 </p>
               ) : null}
               {notReady.length ? (
@@ -208,7 +224,7 @@ export function StatusDialog({
                 type="submit"
                 form="status-form"
                 variant={destructive ? 'destructive' : 'default'}
-                disabled={isSubmitting || blocked}
+                disabled={isSubmitting || !!blocker}
               >
                 {isSubmitting ? 'Guardando…' : destructive ? 'Sí, cancelar orden' : credit ? 'Entregar a crédito' : 'Confirmar'}
               </Button>

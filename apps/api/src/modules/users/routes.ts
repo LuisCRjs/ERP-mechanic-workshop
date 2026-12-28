@@ -2,14 +2,14 @@ import { updateUserSchema, changePasswordSchema, createUserSchema } from '@erp/s
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { validate } from '../../lib/validate.ts'
-import { type AuthedEnv, requireRole } from '../../middleware/auth.ts'
+import { type AuthedEnv, requirePermission } from '../../middleware/auth.ts'
 import type { UsersService } from './service.ts'
 
 const idParam = z.object({ id: z.uuid('Id inválido') })
 
 export function usersRoutes(service: UsersService) {
   return new Hono<AuthedEnv>()
-    .use(requireRole('admin'))
+    .use(requirePermission('users.manage'))
     .get('/', async (c) => c.json(await service.list(c.var.user)))
     .post('/', validate('json', createUserSchema), async (c) => {
       const user = await service.create(c.var.user, c.req.valid('json'), c.req.raw.headers)

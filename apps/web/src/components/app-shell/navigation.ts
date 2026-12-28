@@ -1,4 +1,4 @@
-import { COLLECT_ROLES, EXPENSE_ROLES, PAYMENT_ROLES, type Role, SUPPLIER_ROLES } from '@erp/shared'
+import { can, type Permission, type Role } from '@erp/shared'
 import {
   Building2,
   Banknote,
@@ -19,10 +19,8 @@ import {
   Wallet,
   Wrench,
 } from 'lucide-react'
-import { INVENTORY_EDITOR_ROLES } from '@/features/inventory/permissions'
-import { ORDER_ROLES } from '@/features/orders/permissions'
 
-export type NavItem = { to: string; label: string; icon: LucideIcon; roles?: readonly Role[] }
+export type NavItem = { to: string; label: string; icon: LucideIcon; permission?: Permission }
 export type NavSection = { id: string; label: string; items: NavItem[] }
 
 /** Fuera de las secciones, arriba de todo. */
@@ -38,7 +36,7 @@ export const MECHANIC_ITEMS: NavItem[] = [
 export const SEARCH_ITEM = { to: '/lookup', label: 'Consulta: buscar refacciones por placas o vehículo' } as const
 
 /**
- * Secciones del menú lateral, en orden. Cada opción respeta los roles de su
+ * Secciones del menú lateral, en orden. Cada opción pide el mismo permiso que su
  * pantalla; una sección sin opciones para el rol no se muestra.
  */
 export const NAV_SECTIONS: NavSection[] = [
@@ -46,7 +44,7 @@ export const NAV_SECTIONS: NavSection[] = [
     id: 'service',
     label: 'Servicio',
     items: [
-      { to: '/orders', label: 'Órdenes', icon: ClipboardList, roles: ORDER_ROLES },
+      { to: '/orders', label: 'Órdenes', icon: ClipboardList, permission: 'orders.use' },
       { to: '/customers', label: 'Clientes', icon: Users },
       { to: '/vehicles', label: 'Vehículos', icon: Car },
     ],
@@ -55,8 +53,8 @@ export const NAV_SECTIONS: NavSection[] = [
     id: 'cash',
     label: 'Caja',
     items: [
-      { to: '/collections', label: 'Cobros', icon: HandCoins, roles: COLLECT_ROLES },
-      { to: '/receivables', label: 'Por cobrar', icon: ReceiptText, roles: COLLECT_ROLES },
+      { to: '/collections', label: 'Cobros', icon: HandCoins, permission: 'payments.collect' },
+      { to: '/receivables', label: 'Por cobrar', icon: ReceiptText, permission: 'payments.collect' },
     ],
   },
   {
@@ -64,33 +62,33 @@ export const NAV_SECTIONS: NavSection[] = [
     label: 'Inventario',
     items: [
       { to: '/parts', label: 'Refacciones', icon: Package },
-      { to: '/receipts', label: 'Entradas', icon: PackagePlus, roles: INVENTORY_EDITOR_ROLES },
+      { to: '/receipts', label: 'Entradas', icon: PackagePlus, permission: 'inventory.edit' },
       { to: '/services', label: 'Servicios', icon: Wrench },
       { to: '/packages', label: 'Paquetes', icon: ListChecks },
-      { to: '/catalogs', label: 'Catálogos', icon: Tags, roles: INVENTORY_EDITOR_ROLES },
+      { to: '/catalogs', label: 'Catálogos', icon: Tags, permission: 'inventory.edit' },
     ],
   },
   {
     id: 'purchases',
     label: 'Compras',
     items: [
-      { to: '/suppliers', label: 'Proveedores', icon: Truck, roles: SUPPLIER_ROLES },
-      { to: '/expenses', label: 'Gastos', icon: Banknote, roles: EXPENSE_ROLES },
-      { to: '/payables', label: 'Por pagar', icon: Wallet, roles: PAYMENT_ROLES },
-      { to: '/credit-notes', label: 'Notas de crédito', icon: Undo2, roles: PAYMENT_ROLES },
+      { to: '/suppliers', label: 'Proveedores', icon: Truck, permission: 'suppliers.use' },
+      { to: '/expenses', label: 'Gastos', icon: Banknote, permission: 'expenses.use' },
+      { to: '/payables', label: 'Por pagar', icon: Wallet, permission: 'suppliers.pay' },
+      { to: '/credit-notes', label: 'Notas de crédito', icon: Undo2, permission: 'suppliers.pay' },
     ],
   },
   {
     id: 'admin',
     label: 'Administración',
     items: [
-      { to: '/users', label: 'Usuarios', icon: UserCog, roles: ['admin'] },
-      { to: '/workshop', label: 'Taller', icon: Building2, roles: ['admin'] },
+      { to: '/users', label: 'Usuarios', icon: UserCog, permission: 'users.manage' },
+      { to: '/workshop', label: 'Taller', icon: Building2, permission: 'workshop.manage' },
     ],
   },
 ]
 
-const allowed = (item: NavItem, role: Role) => !item.roles || item.roles.includes(role)
+const allowed = (item: NavItem, role: Role) => !item.permission || can(role, item.permission)
 
 /** Secciones con las opciones que el rol puede ver; las vacías se quitan. */
 export function sectionsFor(role: Role): NavSection[] {

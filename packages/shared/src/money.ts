@@ -90,6 +90,15 @@ export function decimalSchema({
 export const moneySchema = (required = 'Escribe un importe') =>
   decimalSchema({ required, invalid: 'Importe inválido', max: 10_000_000 })
 
+/**
+ * Lo que alguien va escribiendo, en centésimas, para sumar mientras captura. Lee
+ * igual que el esquema ("$1,000" son mil pesos); lo vacío o inválido cuenta 0.
+ */
+export function hundredthsOf(value: unknown): number {
+  const parsed = moneySchema().safeParse(value)
+  return parsed.success ? toHundredths(parsed.data) : 0
+}
+
 /** Porcentaje de 0 a 100. Vacío cuenta como 0. */
 export const percentSchema = z
   .union([z.string(), z.number()])

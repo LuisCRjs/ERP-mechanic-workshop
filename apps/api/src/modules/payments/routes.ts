@@ -2,7 +2,7 @@ import { cancelCustomerPaymentSchema, customerPaymentInputSchema, searchCollecti
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { validate } from '../../lib/validate.ts'
-import { type AuthedEnv, requireRole } from '../../middleware/auth.ts'
+import { type AuthedEnv, requirePermission } from '../../middleware/auth.ts'
 import type { PaymentsService } from './service.ts'
 
 const idParam = z.object({ id: z.uuid('Id inválido') })
@@ -10,11 +10,10 @@ const orderParam = z.object({ orderId: z.uuid('Id inválido') })
 
 /**
  * Mostrador (admin, recepción, caja) cobra, devuelve y consulta los cobros;
- * cancelar un cobro: solo admin. Deben coincidir con `COLLECT_ROLES` y
- * `canCancelCustomerPayments` de `@erp/shared`. El mecánico no tiene acceso.
+ * cancelar un cobro: solo admin. El mecánico no tiene acceso.
  */
-const counter = requireRole('admin', 'reception', 'cashier')
-const admin = requireRole('admin')
+const counter = requirePermission('payments.collect')
+const admin = requirePermission('payments.cancel')
 
 export function paymentsRoutes(service: PaymentsService) {
   return new Hono<AuthedEnv>()

@@ -1,4 +1,4 @@
-import { formatMoney, formatQuantity, type PartsForVehicleQuery, type VehiclePart, vehiclePartHint } from '@erp/shared'
+import { formatMoney, formatQuantity, type PartsForVehicleQuery, type VehiclePart, vehiclePartHint, can } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Plus, Search } from 'lucide-react'
@@ -14,7 +14,6 @@ import { MakeModelSelect, type PickedModel, YearSelect } from '@/features/vehicl
 import { readApiError } from '@/lib/api'
 import { categoriesQueryOptions, partsForVehicleQueryOptions, priceListsQueryOptions, useAddApplication } from './api'
 import { PartPicker } from './part-picker'
-import { canEditInventory, canSeePrices } from './permissions'
 
 /** El vehículo consultado: un modelo (y año) del catálogo, con un nombre para mostrar. */
 type Target = { modelId: string; year: number | null; label: string; vehicleId?: string }
@@ -26,8 +25,8 @@ type Target = { modelId: string; year: number | null; label: string; vehicleId?:
  */
 export function LookupPage() {
   const me = useCurrentUser()
-  const canEdit = canEditInventory(me.role)
-  const showPrices = canSeePrices(me.role)
+  const canEdit = can(me.role, 'inventory.edit')
+  const showPrices = can(me.role, 'prices.see')
   const [mode, setMode] = useState<'plates' | 'model'>('plates')
   const [target, setTarget] = useState<Target | null>(null)
   const [categoryId, setCategoryId] = useState('')

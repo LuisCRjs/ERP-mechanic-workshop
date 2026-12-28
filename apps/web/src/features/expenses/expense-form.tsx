@@ -1,5 +1,5 @@
 import {
-  addDays,
+  type CfdiMatch,
   costAmount,
   EXPENSE_CATEGORIES,
   EXPENSE_CATEGORY_LABELS,
@@ -12,15 +12,13 @@ import {
   formatExpenseNumber,
   formatMoney,
   fromHundredths,
-  moneySchema,
+  hundredthsOf,
   PAYMENT_TERMS_LABELS,
-  type SupplierFormValues,
   toHundredths,
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle2, Plus, Sparkles, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { AlertTriangle, Plus, Sparkles, X } from 'lucide-react'
+import { useState } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { Field } from '@/components/field'
@@ -32,9 +30,8 @@ import { matchCfdi, proposeParts } from '@/features/inventory/api'
 import type { CfdiInvoice } from '@/features/inventory/cfdi'
 import { CfdiButton } from '@/features/inventory/cfdi-import'
 import { showServerErrors } from '@/features/orders/server-errors'
-import { SupplierDialog } from '@/features/suppliers/supplier-dialog'
-import { SupplierPicker } from '@/features/suppliers/supplier-picker'
-import { workshopQueryOptions } from '@/features/workshop/api'
+import { InvoiceSource, PdfNotice, readFromText, SupplierField, useSupplierDocument, invoiceTax, useIncomingInvoice } from '@/features/suppliers/supplier-document'
+import { today } from '@/lib/dates'
 import { expenseByCfdi, useSaveExpense } from './api'
 
 /** Factura que llega desde otra pantalla (la entrada) para registrarla, o parte de ella, como gasto. */
@@ -44,7 +41,6 @@ export type ExpenseFromInvoice = {
   lineIndexes?: number[]
 }
 
-const today = () => new Date().toLocaleDateString('en-CA')
 const amountOf = (quantity: string, unitCost: string) => fromHundredths(toHundredths(costAmount(quantity, unitCost)))
 
 /** Captura o edición de un gasto, a mano o desde la factura (XML o PDF) con ayuda de la IA. */
@@ -60,7 +56,6 @@ export function ExpenseForm({
   onCancel: () => void
 }) {
   const save = useSaveExpense()
-  const { data: workshop } = useQuery(workshopQueryOptions)
   const form = useForm<ExpenseFormValues, unknown, ExpenseInput>({
     resolver: zodResolver(expenseInputSchema),
     defaultValues: expense
@@ -97,37 +92,33 @@ export function ExpenseForm({
     formState: { errors, isSubmitting },
   } = form
   const { fields, append, remove, replace } = useFieldArray({ control, name: 'lines' })
-  const [supplier, setSupplier] = useState<{ name: string; creditDays: number | null } | null>(
-    expense ? { name: expense.supplier.name, creditDays: null } : null,
+  const doc = useSupplierDocument(
+    {
+      setSupplierId: (id) => {
+        setValue('supplierId', id)
+        form.clearErrors('supplierId')
+      },
+      terms: {
+        date: () => form.getValues('spentOn'),
+        set: (terms, dueOn) => {
+          setValue('paymentTerms', terms)
+          setValue('dueOn', dueOn)
+        },
+      },
+    },
+    expense ? { id: expense.supplier.id, name: expense.supplier.name, creditDays: null } : null,
   )
-  const [newSupplier, setNewSupplier] = useState<Partial<SupplierFormValues> | null>(null)
   const [aiNote, setAiNote] = useState<{ category: ExpenseCategory | null; parts: string[] } | null>(null)
-  const [fromPdf, setFromPdf] = useState(false)
 
   const lines = watch('lines')
   const terms = watch('paymentTerms')
-  const spentOn = watch('spentOn')
   const cfdiUuid = watch('cfdiUuid')
   const tax = watch('tax')
-  const subtotal = lines.reduce((s, l) => s + (moneySchema().safeParse(l.amount).success ? toHundredths(moneySchema().parse(l.amount)) : 0), 0)
-  const taxValue = moneySchema().safeParse(tax)
-  const total = subtotal + (taxValue.success ? toHundredths(taxValue.data) : 0)
-
-  function pickSupplier(s: { id: string; name: string; creditDays: number }) {
-    setSupplier({ name: s.name, creditDays: s.creditDays })
-    setValue('supplierId', s.id)
-    form.clearErrors('supplierId')
-    setTerms(s.creditDays > 0 ? 'credit' : 'cash', s.creditDays)
-  }
-
-  function setTerms(t: 'cash' | 'credit', days = supplier?.creditDays ?? 30) {
-    setValue('paymentTerms', t)
-    const valid = /^\d{4}-\d{2}-\d{2}$/.test(spentOn)
-    setValue('dueOn', t === 'credit' && valid ? addDays(spentOn, days || 30) : null)
-  }
+  const subtotal = lines.reduce((sum, l) => sum + hundredthsOf(l.amount), 0)
+  const total = subtotal + hundredthsOf(tax)
 
   /** Llena el gasto con la factura: proveedor, fecha, conceptos, IVA y la categoría que propone la IA. */
-  async function applyInvoice(invoice: CfdiInvoice, lineIndexes?: number[]) {
+  async function applyInvoice(invoice: CfdiInvoice, { match, lineIndexes }: { match?: CfdiMatch; lineIndexes?: number[] } = {}) {
     if (invoice.uuid) {
       const dup = await expenseByCfdi(invoice.uuid).catch(() => null)
       if (dup) {
@@ -135,31 +126,20 @@ export function ExpenseForm({
         return
       }
     }
-    if (workshop?.rfc && invoice.receiverRfc && workshop.rfc.toUpperCase() !== invoice.receiverRfc) {
-      toast.warning(`Ojo: la factura está a nombre del RFC ${invoice.receiverRfc}, no del taller`)
-    }
+    doc.checkReceiver(invoice, 'factura')
     const chosen = invoice.lines.filter((_, i) => !lineIndexes || lineIndexes.includes(i))
-    replace(chosen.map((l) => ({ description: l.description, amount: amountOf(l.quantity, l.unitCost) })))
-    const sub = chosen.reduce((s, l) => s + toHundredths(amountOf(l.quantity, l.unitCost)), 0)
-    // Toda la factura es gasto: el IVA es lo que falta para su total (respeta IEPS y exentos). Si es parte, 16%.
+    const amounts = chosen.map((l) => amountOf(l.quantity, l.unitCost))
+    replace(chosen.map((l, i) => ({ description: l.description, amount: amounts[i]! })))
+    // Si solo es parte de la factura, su total no dice cuánto IVA le toca: 16%.
     const whole = chosen.length === invoice.lines.length
-    const rest = toHundredths(invoice.total) - sub
-    setValue('tax', whole && rest >= 0 ? fromHundredths(rest) : expenseTax(fromHundredths(sub)))
+    setValue('tax', whole ? invoiceTax(invoice.total, amounts) : expenseTax(fromHundredths(amounts.reduce((sum, a) => sum + toHundredths(a), 0))))
     setValue('spentOn', invoice.issuedOn)
     setValue('supplierInvoice', invoice.invoice ?? '')
     setValue('cfdiUuid', invoice.uuid)
-    setFromPdf(invoice.source === 'pdf')
 
-    const match = await matchCfdi({ issuerRfc: invoice.issuer.rfc, uuid: null, codes: [] }).catch(() => null)
-    if (match?.supplier) {
-      if (!match.supplier.active) toast.warning(`${match.supplier.name} está inactivo: actívalo o elige otro proveedor`)
-      pickSupplier(match.supplier)
-    } else {
-      setSupplier(null)
-      setValue('supplierId', '')
-      setNewSupplier({ name: invoice.issuer.name ?? invoice.issuer.rfc, legalName: invoice.issuer.name ?? '', rfc: invoice.issuer.rfc })
-    }
-    toast.success(invoice.source === 'pdf' ? 'PDF leído por la IA' : 'XML leído')
+    const found = match ?? (await matchCfdi({ issuerRfc: invoice.issuer.rfc, uuid: null, codes: [] }).catch(() => null))
+    doc.recognize(invoice, found?.supplier ?? null)
+    toast.success(readFromText(invoice))
     void suggestCategory(invoice, chosen)
   }
 
@@ -180,15 +160,8 @@ export function ExpenseForm({
     }
   }
 
-  // Factura que llega desde la entrada: se aplica una sola vez.
-  const applied = useRef(false)
-  useEffect(() => {
-    if (fromInvoice && !applied.current) {
-      applied.current = true
-      void applyInvoice(fromInvoice.invoice, fromInvoice.lineIndexes)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromInvoice])
+  // Factura que llega desde la entrada.
+  useIncomingInvoice(fromInvoice, ({ invoice, lineIndexes }) => applyInvoice(invoice, { lineIndexes }))
 
   const onSubmit = form.handleSubmit(async (data) => {
     try {
@@ -203,23 +176,12 @@ export function ExpenseForm({
   return (
     <form onSubmit={onSubmit} noValidate aria-label="Gasto" className="grid gap-6">
       {!expense ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <CfdiButton onLoaded={(invoice) => void applyInvoice(invoice)} />
-          {cfdiUuid ? (
-            <span className="text-sm text-muted-foreground">
-              Folio fiscal <span className="font-mono text-xs">{cfdiUuid}</span>
-            </span>
-          ) : (
-            <span className="text-sm text-muted-foreground">o captura el gasto a mano.</span>
-          )}
-        </div>
+        <InvoiceSource button={<CfdiButton onLoaded={(invoice, match) => void applyInvoice(invoice, { match })} />} cfdiUuid={cfdiUuid} hint="o captura el gasto a mano." />
       ) : null}
 
-      {fromPdf ? (
-        <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-          La IA leyó esta factura del PDF. Revisa qué incluye, los importes y el IVA antes de guardar.
-        </p>
-      ) : null}
+      <PdfNotice doc={doc}>
+        La IA leyó esta factura del PDF. Revisa qué incluye, los importes y el IVA antes de guardar.
+      </PdfNotice>
       {aiNote ? (
         <div className="grid gap-1 rounded-md border border-dashed px-3 py-2 text-sm" aria-label="Propuesta de la IA">
           {aiNote.category ? (
@@ -238,21 +200,7 @@ export function ExpenseForm({
 
       <section className="grid gap-4 sm:grid-cols-6">
         <div className="sm:col-span-3">
-          <Field id="expense-supplier" label="Proveedor" error={errors.supplierId?.message}>
-            {supplier ? (
-              <div className="flex items-center justify-between gap-2 rounded-md border bg-background px-3 py-1.5 text-sm">
-                <span className="flex items-center gap-2">
-                  <CheckCircle2 className="size-4 text-success" aria-hidden />
-                  <span className="font-medium">{supplier.name}</span>
-                </span>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setSupplier(null)}>
-                  Cambiar
-                </Button>
-              </div>
-            ) : (
-              <SupplierPicker id="expense-supplier" invalid={!!errors.supplierId} onPick={pickSupplier} />
-            )}
-          </Field>
+          <SupplierField id="expense-supplier" doc={doc} error={errors.supplierId?.message} />
         </div>
         <div className="sm:col-span-2">
           <Field id="expense-category" label="Categoría" error={errors.category?.message}>
@@ -278,7 +226,7 @@ export function ExpenseForm({
           <div className="flex gap-4 text-sm">
             {(['cash', 'credit'] as const).map((t) => (
               <label key={t} className="flex items-center gap-2">
-                <input type="radio" name="paymentTerms" checked={terms === t} onChange={() => setTerms(t)} />
+                <input type="radio" name="paymentTerms" checked={terms === t} onChange={() => doc.setTerms(t)} />
                 {PAYMENT_TERMS_LABELS[t]}
               </label>
             ))}
@@ -364,8 +312,6 @@ export function ExpenseForm({
       <Field id="expense-notes" label="Notas (opcional)" error={errors.notes?.message}>
         <Textarea id="expense-notes" rows={2} {...register('notes')} />
       </Field>
-
-      <SupplierDialog open={newSupplier !== null} defaults={newSupplier ?? undefined} onClose={() => setNewSupplier(null)} onSaved={(s) => pickSupplier(s)} />
 
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onCancel}>

@@ -26,7 +26,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { BusinessError } from '../../lib/errors.ts'
 import { validate } from '../../lib/validate.ts'
-import { type AuthedEnv, requireRole, requireSession } from '../../middleware/auth.ts'
+import { type AuthedEnv, requirePermission, requireSession } from '../../middleware/auth.ts'
 import type { InventoryService } from './service.ts'
 
 const idParam = z.object({ id: z.uuid('Id inválido') })
@@ -41,8 +41,8 @@ const priceListQuery = z.object({ priceListId: z.uuid().optional().catch(undefin
  * entradas. Ajustes, cancelar entradas, listas de precios y prioridad de
  * marcas: solo Administrador.
  */
-const counter = requireRole('admin', 'reception', 'cashier')
-const admin = requireRole('admin')
+const counter = requirePermission('inventory.edit')
+const admin = requirePermission('inventory.manage')
 
 export function inventoryRoutes(service: InventoryService) {
   const brands = new Hono<AuthedEnv>()

@@ -3,10 +3,10 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import { formatExpenseNumber } from '@erp/shared'
 import { expenseQueryOptions } from '@/features/expenses/api'
 import { ExpenseForm } from '@/features/expenses/expense-form'
-import { requireExpenseUser } from '@/features/expenses/route-guard'
+import { requirePermission } from '@/features/auth/route-guard'
 
 export const Route = createFileRoute('/_app/expenses/$expenseId/edit')({
-  beforeLoad: ({ context }) => requireExpenseUser(context.user),
+  beforeLoad: ({ context }) => requirePermission(context.user, 'expenses.use'),
   loader: async ({ context, params }) => {
     const expense = await context.queryClient.ensureQueryData(expenseQueryOptions(params.expenseId))
     if (expense.cancelled) throw redirect({ to: '/expenses/$expenseId', params })

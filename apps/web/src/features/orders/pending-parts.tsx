@@ -8,6 +8,7 @@ import {
   partRequestList,
   type PartToOrder,
   vehicleLabel,
+  can,
 } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
@@ -265,7 +266,7 @@ function ActionButton({
 function PriceDecision({ request }: { request: PartRequest }) {
   const me = useCurrentUser()
   const mutation = usePartPrice()
-  if (me.role !== 'admin') return <p className="text-sm">Decide el Administrador.</p>
+  if (!can(me.role, 'orders.decidePrice')) return <p className="text-sm">Decide el Administrador.</p>
   const decide = (decision: 'keep' | 'reauthorize') =>
     mutation.mutate({ id: request.id, decision }, { onError: (err) => toast.error(readApiError(err).message) })
   const canReauthorize = ['quote', 'approved', 'in_progress'].includes(request.order.status)

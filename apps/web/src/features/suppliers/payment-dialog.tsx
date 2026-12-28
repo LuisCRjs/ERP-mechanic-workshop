@@ -18,22 +18,10 @@ import { NativeSelect } from '@/components/native-select'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { formatPayableNumber } from '@erp/shared'
-import { formatDay } from '@/features/inventory/receipts-page'
 import { showServerErrors } from '@/features/orders/server-errors'
+import { today } from '@/lib/dates'
+import { AllocationsTable, allocatedTotal, distribute } from './allocations'
 import { useCreateSupplierPayment } from './api'
-
-const today = () => new Date().toLocaleDateString('en-CA')
-
-/** Lo que escribe el usuario en "Importe a pagar", repartido de la factura más antigua a la más nueva. */
-export function distribute(amount: string, payables: Payable[]) {
-  let left = /^\d+(\.\d{1,2})?$/.test(amount) ? toHundredths(amount) : 0
-  return payables.map((p) => {
-    const n = Math.min(left, toHundredths(p.balance))
-    left -= n
-    return n ? fromHundredths(n) : ''
-  })
-}
 
 /**
  * Pago a un proveedor: se escribe el importe total y se reparte solo entre sus
@@ -79,8 +67,7 @@ export function PaymentDialog({
     }
   }, [open, supplierId, payables, reset])
 
-  const allocations = watch('allocations') ?? []
-  const sum = allocations.reduce((s, a) => s + (/^\d+(\.\d{1,2})?$/.test(String(a.amount)) ? toHundredths(String(a.amount)) : 0), 0)
+  const sum = allocatedTotal(watch('allocations'))
   const balance = payables.reduce((s, p) => s + toHundredths(p.balance), 0)
 
   const onSubmit = handleSubmit(async (data) => {
@@ -109,7 +96,7 @@ export function PaymentDialog({
                 autoComplete="off"
                 autoFocus
                 onChange={(e) => {
-                  distribute(e.target.value.replace(/[\s$,]/g, ''), payables).forEach((amount, i) => setValue(`allocations.${i}.amount`, amount))
+                  distribute(e.target.value, payables).forEach((amount, i) => setValue(`allocations.${i}.amount`, amount))
                 }}
               />
             </Field>
@@ -130,42 +117,7 @@ export function PaymentDialog({
             <Input id="payment-reference" autoComplete="off" placeholder="Folio de transferencia, número de cheque…" {...register('reference')} />
           </Field>
 
-          <table className="w-full text-sm">
-            <thead className="text-left text-muted-foreground">
-              <tr>
-                <th className="py-1 font-normal">Entrada</th>
-                <th className="py-1 font-normal">Vence</th>
-                <th className="py-1 text-right font-normal">Saldo</th>
-                <th className="w-36 py-1 text-right font-normal">Abono</th>
-              </tr>
-            </thead>
-            <tbody>
-              {payables.map((p, i) => (
-                <tr key={`${p.kind}:${p.documentId}`} className="border-t">
-                  <td className="py-1.5">
-                    <span className="font-mono">{formatPayableNumber(p.kind, p.documentNumber)}</span>
-                    {p.supplierInvoice ? <span className="text-muted-foreground"> · {p.supplierInvoice}</span> : null}
-                  </td>
-                  <td className={p.overdue ? 'text-destructive' : undefined}>{formatDay(p.dueOn)}</td>
-                  <td className="text-right tabular-nums">{formatMoney(p.balance)}</td>
-                  <td className="py-1.5 pl-2">
-                    <Input
-                      aria-label={`Abono a ${formatPayableNumber(p.kind, p.documentNumber)}`}
-                      inputMode="decimal"
-                      autoComplete="off"
-                      className="text-right"
-                      aria-invalid={!!errors.allocations?.[i]?.amount}
-                      {...register(`allocations.${i}.amount`)}
-                    />
-                    {errors.allocations?.[i]?.amount ? <p className="text-xs text-destructive">{errors.allocations[i]?.amount?.message}</p> : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {errors.allocations?.message || errors.allocations?.root?.message ? (
-            <p className="text-sm text-destructive">{errors.allocations.message ?? errors.allocations.root?.message}</p>
-          ) : null}
+          <AllocationsTable payables={payables} field={(i) => register(`allocations.${i}.amount`)} errors={errors.allocations} />
           <p className="text-right text-sm">
             Total del pago <span className="font-semibold tabular-nums">{formatMoney(fromHundredths(sum))}</span>
           </p>

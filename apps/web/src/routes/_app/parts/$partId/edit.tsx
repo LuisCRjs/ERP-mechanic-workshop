@@ -1,12 +1,12 @@
+import { can } from '@erp/shared'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { partQueryOptions } from '@/features/inventory/api'
 import { PartForm } from '@/features/inventory/part-form'
-import { canEditInventory } from '@/features/inventory/permissions'
 
 export const Route = createFileRoute('/_app/parts/$partId/edit')({
   beforeLoad: ({ context, params }) => {
-    if (!canEditInventory(context.user.role)) throw redirect({ to: '/parts/$partId', params })
+    if (!can(context.user.role, 'inventory.edit')) throw redirect({ to: '/parts/$partId', params })
   },
   loader: ({ context, params }) => context.queryClient.ensureQueryData(partQueryOptions(params.partId)),
   component: EditPart,

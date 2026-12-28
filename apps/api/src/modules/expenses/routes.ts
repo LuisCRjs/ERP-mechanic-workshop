@@ -2,17 +2,17 @@ import { cancelExpenseSchema, cfdiUuidSchema, expenseInputSchema, searchExpenses
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { validate } from '../../lib/validate.ts'
-import { type AuthedEnv, requireRole } from '../../middleware/auth.ts'
+import { type AuthedEnv, requirePermission } from '../../middleware/auth.ts'
 import type { ExpensesService } from './service.ts'
 
 const idParam = z.object({ id: z.uuid('Id inválido') })
 
 /**
  * Gastos: los registran y consultan Administrador, Recepción y Caja; cancelar,
- * solo el Administrador. El mecánico no tiene acceso. Coincide con `EXPENSE_ROLES`.
+ * solo el Administrador. El mecánico no tiene acceso.
  */
-const counter = requireRole('admin', 'reception', 'cashier')
-const admin = requireRole('admin')
+const counter = requirePermission('expenses.use')
+const admin = requirePermission('expenses.cancel')
 
 export function expensesRoutes(service: ExpensesService) {
   return new Hono<AuthedEnv>()

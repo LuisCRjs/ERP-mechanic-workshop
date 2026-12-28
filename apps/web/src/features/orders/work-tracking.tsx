@@ -14,6 +14,7 @@ import {
   WORK_STOP_LABELS,
   type WorkTimer,
   workedSeconds,
+  can,
 } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
@@ -232,7 +233,7 @@ export function OrderWorkPanel({ orderId, editable }: { orderId: string; editabl
             <PhotoGrid
               photos={data.photos}
               src={(p) => `/api/orders/${orderId}/photos/${p.id}`}
-              canDelete={() => editable && me.role === 'admin'}
+              canDelete={() => editable && can(me.role, 'orders.deletePhotos')}
               onDelete={removePhoto.mutateAsync}
             />
           ) : (

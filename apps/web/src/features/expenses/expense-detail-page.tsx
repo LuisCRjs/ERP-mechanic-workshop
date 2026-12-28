@@ -1,4 +1,4 @@
-import { canCancelExpenses, EXPENSE_CATEGORY_LABELS, type Expense, formatExpenseNumber, formatMoney, fromHundredths, toHundredths } from '@erp/shared'
+import { EXPENSE_CATEGORY_LABELS, type Expense, formatExpenseNumber, formatMoney, fromHundredths, toHundredths, can } from '@erp/shared'
 import { Link } from '@tanstack/react-router'
 import { ArrowLeft, Ban, Pencil } from 'lucide-react'
 import { useState } from 'react'
@@ -66,7 +66,7 @@ export function ExpenseDetailPage({ expense }: { expense: Expense }) {
                 </Link>
               </Button>
             )}
-            {canCancelExpenses(me.role) ? (
+            {can(me.role, 'expenses.cancel') ? (
               <Button variant="outline" disabled={hasPayments} title={hasPayments ? 'Tiene pagos: cancélalos primero' : undefined} onClick={() => setConfirm(true)}>
                 <Ban aria-hidden /> Cancelar gasto
               </Button>

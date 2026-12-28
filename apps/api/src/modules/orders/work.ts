@@ -15,6 +15,7 @@ import {
   type VehicleVisit,
   type WorkStop,
   type WorkTimer,
+  can,
 } from '@erp/shared'
 import { mexicoDay } from '../../lib/dates.ts'
 import { BusinessError, notFound } from '../../lib/errors.ts'
@@ -66,13 +67,10 @@ async function startTimer(unit: OrderUnit, actor: SessionUser, orderId: string) 
   await unit.work.start(actor.workshopId, orderId, actor.id)
 }
 
-/** Detiene el tiempo de la orden, si corría. */
+/** Detiene el tiempo de la orden, si corría. Si es de otro día, `statusBlocker` ya le pidió al mecánico la hora. */
 export async function stopTimer(unit: OrderUnit, actor: SessionUser, orderId: string, reason: WorkStop) {
   const open = await unit.work.openByOrder(actor.workshopId, orderId)
   if (!open) return
-  if (actor.role === 'mechanic' && isStale(open)) {
-    throw new BusinessError(409, 'El tiempo se quedó corriendo desde otro día: ponla en pausa e indica a qué hora paraste')
-  }
   await unit.work.stop(open.id, { endedAt: new Date(), endReason: reason, note: null })
 }
 
@@ -268,7 +266,7 @@ export function createOrderWork({ unit: base, users, vehicles, photos: storage, 
       const key = await change(actor, id, async (unit) => {
         const photo = await unit.work.photo(w(actor), id, photoId)
         if (!photo) throw notFound('Foto')
-        if (photo.authorId !== actor.id && actor.role !== 'admin') {
+        if (photo.authorId !== actor.id && !can(actor.role, 'orders.deletePhotos')) {
           throw new BusinessError(403, 'Solo quien tomó la foto o el Administrador puede borrarla')
         }
         await unit.work.deletePhoto(w(actor), photoId)

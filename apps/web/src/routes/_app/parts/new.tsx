@@ -1,10 +1,10 @@
+import { can } from '@erp/shared'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { PartForm } from '@/features/inventory/part-form'
-import { canEditInventory } from '@/features/inventory/permissions'
 
 export const Route = createFileRoute('/_app/parts/new')({
   beforeLoad: ({ context }) => {
-    if (!canEditInventory(context.user.role)) throw redirect({ to: '/parts' })
+    if (!can(context.user.role, 'inventory.edit')) throw redirect({ to: '/parts' })
   },
   component: NewPart,
 })

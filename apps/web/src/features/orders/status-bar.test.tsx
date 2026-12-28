@@ -118,6 +118,18 @@ describe('StatusBar', () => {
     expect(screen.getByLabelText('Motivo')).toBeTruthy()
   })
 
+  it('con algo que pidió el mecánico sin elegir, avisa y no deja terminar', async () => {
+    const draft = {
+      id: '00000000-0000-4000-8000-0000000000d1', kind: 'part', description: 'Bujías', quantity: '4.00',
+      author: { id: '00000000-0000-4000-8000-0000000000c3', name: 'Mecánico' }, packageName: null, dismissReason: null, createdAt: now,
+    }
+    http.get.mockImplementation(async (url: string) => ({ data: url.endsWith('/drafts') ? [draft] : [] }))
+    renderBar(makeOrder('in_progress'))
+    fireEvent.click(screen.getByRole('button', { name: /Pasar a Terminada/ }))
+    expect(await screen.findByText('Antes de terminar, falta elegir o quitar: Bujías')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Confirmar' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
   it('con saldo pendiente, recepción no puede entregar', async () => {
     renderBar(makeOrder('finished', { total: '1160.00', balance: '960.00' }))
     fireEvent.click(screen.getByRole('button', { name: /Pasar a Entregada/ }))

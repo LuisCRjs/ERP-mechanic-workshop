@@ -3,10 +3,10 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { orderQueryOptions } from '@/features/orders/api'
 import { OrderEditPage } from '@/features/orders/order-edit-page'
-import { requireOrdersAccess } from '@/features/orders/route-guard'
+import { requirePermission } from '@/features/auth/route-guard'
 
 export const Route = createFileRoute('/_app/orders/$orderId/edit')({
-  beforeLoad: ({ context }) => requireOrdersAccess(context.user),
+  beforeLoad: ({ context }) => requirePermission(context.user, 'orders.use'),
   loader: async ({ context, params }) => {
     const order = await context.queryClient.ensureQueryData(orderQueryOptions(params.orderId))
     // Una orden cerrada ya no se edita: se regresa a su detalle.

@@ -14,6 +14,7 @@ import {
   type Part,
   STOCK_MOVEMENT_TYPE_LABELS,
   formatOrderNumber,
+  can,
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
@@ -36,13 +37,12 @@ import { EquivalentsSection } from './equivalents-section'
 import { PartSuppliersSection } from '@/features/suppliers/part-suppliers-section'
 import { movementsQueryOptions, useAdjustStock } from './api'
 import { MessageRow, StockCell } from './parts-page'
-import { canEditInventory, canManageInventory, canSeePrices } from './permissions'
 
 const dateTime = new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short' })
 
 export function PartDetailPage({ part }: { part: Part }) {
   const me = useCurrentUser()
-  const showPrices = canSeePrices(me.role)
+  const showPrices = can(me.role, 'prices.see')
   const [adjusting, setAdjusting] = useState(false)
 
   const facts: [string, React.ReactNode][] = [
@@ -74,12 +74,12 @@ export function PartDetailPage({ part }: { part: Part }) {
           </h1>
         </div>
         <div className="flex gap-2">
-          {canManageInventory(me.role) ? (
+          {can(me.role, 'inventory.manage') ? (
             <Button variant="outline" onClick={() => setAdjusting(true)}>
               <SlidersHorizontal aria-hidden /> Ajustar existencia
             </Button>
           ) : null}
-          {canEditInventory(me.role) ? (
+          {can(me.role, 'inventory.edit') ? (
             <Button asChild>
               <Link to="/parts/$partId/edit" params={{ partId: part.id }}>
                 <Pencil aria-hidden /> Editar
@@ -130,10 +130,10 @@ export function PartDetailPage({ part }: { part: Part }) {
         </details>
       ) : null}
 
-      <ApplicationsSection part={part} canEdit={canEditInventory(me.role)} />
-      {canEditInventory(me.role) ? <PartSuppliersSection part={part} showPrices={showPrices} /> : null}
-      <EquivalentsSection part={part} showPrices={showPrices} canEdit={canEditInventory(me.role)} />
-      {canEditInventory(me.role) ? <Movements part={part} showPrices={showPrices} /> : null}
+      <ApplicationsSection part={part} canEdit={can(me.role, 'inventory.edit')} />
+      {can(me.role, 'inventory.edit') ? <PartSuppliersSection part={part} showPrices={showPrices} /> : null}
+      <EquivalentsSection part={part} showPrices={showPrices} canEdit={can(me.role, 'inventory.edit')} />
+      {can(me.role, 'inventory.edit') ? <Movements part={part} showPrices={showPrices} /> : null}
       {part.notes ? <p className="text-sm whitespace-pre-line text-muted-foreground">{part.notes}</p> : null}
 
       <AdjustDialog part={part} open={adjusting} onClose={() => setAdjusting(false)} />

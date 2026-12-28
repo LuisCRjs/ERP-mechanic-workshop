@@ -1,8 +1,8 @@
 import { type ExpenseInput, expenseListSchema, expenseSchema, type SearchExpensesInput } from '@erp/shared'
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
-import { suppliersKeys } from '@/features/suppliers/api'
 import { api } from '@/lib/api'
+import { refresh } from '@/lib/refresh'
 
 export const expensesKeys = {
   all: ['expenses'] as const,
@@ -36,7 +36,7 @@ function useExpensesMutation<TVars, TResult>(fn: (vars: TVars) => Promise<TResul
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: fn,
-    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: expensesKeys.all }), queryClient.invalidateQueries({ queryKey: suppliersKeys.all })]),
+    onSuccess: () => refresh(queryClient, 'expense'),
   })
 }
 

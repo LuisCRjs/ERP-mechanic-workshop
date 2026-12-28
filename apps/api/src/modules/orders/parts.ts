@@ -1,15 +1,11 @@
-import type { OrderItemRow, OrderPartRequestRow, ServiceOrderRow } from '@erp/db'
+import type { OrderPartRequestRow, ServiceOrderRow } from '@erp/db'
 import {
-  isPartReady,
   ORDER_AUDIT_ENTITY,
   type OrderEventData,
   type OrderPartsInput,
-  type OrderPartTrack,
-  type OrderStatus,
   type PartPriceDecision,
   type PartRequest,
   type PartRequestAction,
-  type PartSituation,
   type PendingParts,
 } from '@erp/shared'
 import { mexicoToday } from '../../lib/dates.ts'
@@ -19,9 +15,10 @@ import type { AuditService } from '../audit/service.ts'
 import { fromThousandths, type PartRequestCapture, toThousandths } from '../inventory/service.ts'
 import type { UsersService } from '../users/service.ts'
 import type { VehiclesService } from '../vehicles/service.ts'
-import { allocatePart, type PartAllocation } from './allocation.ts'
 import type { PartRequestsRepo } from './part-requests-repo.ts'
+import { partTracks, track } from './part-tracks.ts'
 import type { OrderUnit } from './service.ts'
+import { moveOrder } from './status.ts'
 
 /** Datos de proveedores (módulo `suppliers`) para pedirles piezas. */
 export type SupplierContacts = {
@@ -52,94 +49,6 @@ const recordStep = (
     action: 'part_tracking',
     data: { step, description: r.description, quantity: r.quantity, ...extra },
   })
-
-type Tracked = {
-  order: ServiceOrderRow
-  item: OrderItemRow & { partId: string }
-  alloc: PartAllocation
-  /** Cuándo llega la que más tarda. */
-  promisedOn: string | null
-}
-
-/** Reparte la existencia entre las órdenes aprobadas y dice qué falta en cada partida. */
-async function track(unit: OrderUnit, actor: SessionUser) {
-  const [active, open] = await Promise.all([unit.requests.activeItems(actor.workshopId), unit.requests.open(actor.workshopId)])
-  const items = active.map(({ order, item }) => ({ order, item: { ...item, partId: item.partId! } }))
-  const partIds = [...new Set(items.map((i) => i.item.partId))]
-  const stock = new Map((await unit.stock.stockOf(actor, partIds)).map((p) => [p.id, toThousandths(p.stock)]))
-
-  // Piezas instaladas y ya descontadas cuya entrada falta: la existencia está de menos por ellas.
-  const uncaptured = open.filter(({ request: r }) => !r.capturedAt && r.status === 'arrived' && partIds.includes(r.partId))
-  const activeOrders = new Set(items.map((i) => i.order.id))
-  const issued = new Map<string, number>()
-  for (const orderId of new Set(uncaptured.map((u) => u.order.id).filter((id) => !activeOrders.has(id)))) {
-    for (const r of await unit.stock.issued(actor, orderId)) issued.set(`${r.orderItemId}:${r.partId}`, toThousandths(r.issued))
-  }
-
-  const alloc = new Map<string, PartAllocation>()
-  for (const partId of partIds) {
-    const requests = open.map((o) => o.request).filter((r) => r.partId === partId)
-    const sum = (rows: OrderPartRequestRow[]) => rows.reduce((n, r) => n + toThousandths(r.quantity), 0)
-    const owedByItem = new Map<string, number>()
-    for (const { request: r } of uncaptured) {
-      if (r.partId === partId && r.orderItemId) owedByItem.set(r.orderItemId, (owedByItem.get(r.orderItemId) ?? 0) + toThousandths(r.quantity))
-    }
-    const owed = [...owedByItem].reduce((n, [itemId, q]) => n + Math.min(q, Math.max(0, issued.get(`${itemId}:${partId}`) ?? 0)), 0)
-    const blocked = sum(requests.filter((r) => r.status === 'rejected' && !r.resolution && r.capturedAt))
-    const needs = items
-      .filter((i) => i.item.partId === partId)
-      .map(({ item }) => {
-        const own = requests.filter((r) => r.orderItemId === item.id)
-        const arrived = own.filter((r) => r.status === 'arrived')
-        return {
-          itemId: item.id,
-          need: toThousandths(item.quantity),
-          arrivedCaptured: sum(arrived.filter((r) => r.capturedAt)),
-          arrivedUncaptured: sum(arrived.filter((r) => !r.capturedAt)),
-          ordered: sum(own.filter((r) => r.status === 'ordered')),
-        }
-      })
-    for (const a of allocatePart(stock.get(partId) ?? 0, needs, { owed, blocked })) alloc.set(a.itemId, a)
-  }
-  const tracked: Tracked[] = items.map(({ order, item }) => {
-    const dates = open
-      .map((o) => o.request)
-      .filter((r) => r.status === 'ordered' && r.orderItemId === item.id && r.partId === item.partId)
-      .map((r) => r.promisedOn)
-    // Si alguna no tiene fecha, no se promete ninguna.
-    const promisedOn = dates.length && dates.every((d) => d !== null) ? dates.sort().at(-1)! : null
-    return { order, item, alloc: alloc.get(item.id)!, promisedOn }
-  })
-  return { tracked, open }
-}
-
-const situationOf = (a: PartAllocation): PartSituation =>
-  a.missing > 0 ? 'to_order' : a.ordered > 0 ? 'ordered' : a.arrived > 0 ? 'arrived' : 'in_stock'
-
-const toTrack = ({ item, alloc, promisedOn }: Tracked): OrderPartTrack => ({
-  itemId: item.id,
-  partId: item.partId,
-  description: item.description,
-  quantity: item.quantity,
-  situation: situationOf(alloc),
-  missing: fromThousandths(alloc.missing),
-  promisedOn,
-})
-
-/** Situación de las refacciones de cada orden aprobada. */
-export async function partTracks(unit: OrderUnit, actor: SessionUser): Promise<Map<string, OrderPartTrack[]>> {
-  const byOrder = new Map<string, OrderPartTrack[]>()
-  for (const t of (await track(unit, actor)).tracked) byOrder.set(t.order.id, [...(byOrder.get(t.order.id) ?? []), toTrack(t)])
-  return byOrder
-}
-
-/** El mecánico no termina mientras falte que llegue una pieza. */
-export async function checkPartsReady(unit: OrderUnit, actor: SessionUser, orderId: string) {
-  const missing = ((await partTracks(unit, actor)).get(orderId) ?? []).filter((t) => !isPartReady(t.situation))
-  if (missing.length) {
-    throw new BusinessError(409, `No se puede terminar: falta que llegue ${missing.map((m) => m.description).join(', ')}`)
-  }
-}
 
 /**
  * Piezas de las órdenes aprobadas: pedirlas, marcar que llegaron, devolver las
@@ -328,19 +237,11 @@ export function createOrderParts({ unit: base, users, vehicles, suppliers, inTra
         if (order.status !== 'approved' && order.status !== 'in_progress') {
           throw new BusinessError(409, 'La orden ya no está en trabajo: solo se puede respetar el precio')
         }
-        await unit.repo.setStatus(actor.workshopId, order.id, {
-          status: 'quote',
-          statusBeforeCancel: null,
-          cancelReason: null,
-          deliveredAt: null,
-          approvedAt: order.approvedAt,
-        })
-        const data: { from: OrderStatus; to: OrderStatus; reason: string } = {
-          from: order.status,
+        await moveOrder(unit, actor, order, {
           to: 'quote',
           reason: `Reautorizar: ${r.description} costó más de lo cotizado`,
-        }
-        await unit.audit.record(actor, { entityType: ORDER_AUDIT_ENTITY, entityId: order.id, action: 'status_changed', data })
+          keepApproval: true,
+        })
       })
     },
 

@@ -13,7 +13,7 @@ import {
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { validate } from '../../lib/validate.ts'
-import { type AuthedEnv, requireRole } from '../../middleware/auth.ts'
+import { type AuthedEnv, requirePermission } from '../../middleware/auth.ts'
 import type { SuppliersService } from './service.ts'
 
 const idParam = z.object({ id: z.uuid('Id inválido') })
@@ -21,11 +21,10 @@ const idParam = z.object({ id: z.uuid('Id inválido') })
 /**
  * Mostrador (admin, recepción, caja) consulta y captura proveedores; ver saldos,
  * pagar y registrar notas de crédito: admin y caja; cancelar un pago o una nota: solo admin. El mecánico no tiene acceso.
- * Deben coincidir con `SUPPLIER_ROLES` y `PAYMENT_ROLES` de `@erp/shared`.
  */
-const counter = requireRole('admin', 'reception', 'cashier')
-const payer = requireRole('admin', 'cashier')
-const admin = requireRole('admin')
+const counter = requirePermission('suppliers.use')
+const payer = requirePermission('suppliers.pay')
+const admin = requirePermission('suppliers.cancel')
 
 export function suppliersRoutes(service: SuppliersService) {
   return new Hono<AuthedEnv>()

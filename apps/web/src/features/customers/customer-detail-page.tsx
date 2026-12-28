@@ -1,4 +1,4 @@
-import { type Customer, formatPhone, ORDER_PAGE_SIZES, ORDERS_PER_PAGE, type Vehicle } from '@erp/shared'
+import { type Customer, formatPhone, ORDER_PAGE_SIZES, ORDERS_PER_PAGE, type Vehicle, can } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, Pencil, Plus } from 'lucide-react'
@@ -9,13 +9,10 @@ import { Card, CardContent } from '@/components/ui/card'
 import { useCurrentUser } from '@/features/auth/session'
 import { ordersQueryOptions } from '@/features/orders/api'
 import { OrdersTable } from '@/features/orders/orders-table'
-import { canUseOrders } from '@/features/orders/permissions'
 import { vehiclesQueryOptions } from '@/features/vehicles/api'
-import { canEditVehicles } from '@/features/vehicles/permissions'
 import { VehicleDialog } from '@/features/vehicles/vehicle-dialog'
 import { VehiclesTable } from '@/features/vehicles/vehicles-table'
 import { CustomerDialog } from './customer-dialog'
-import { canEditCustomers } from './permissions'
 
 type DialogState =
   | { kind: 'customer' }
@@ -27,11 +24,11 @@ export function CustomerDetailPage({ customer }: { customer: Customer }) {
   const me = useCurrentUser()
   const navigate = useNavigate()
   const vehicles = useQuery(vehiclesQueryOptions({ customerId: customer.id }))
-  const showOrders = canUseOrders(me.role)
+  const showOrders = can(me.role, 'orders.use')
   const [ordersPage, setOrdersPage] = useState({ page: 1, perPage: ORDERS_PER_PAGE })
   const orders = useQuery({ ...ordersQueryOptions({ customerId: customer.id, ...ordersPage }), enabled: showOrders })
   const [dialog, setDialog] = useState<DialogState>(null)
-  const editVehicles = canEditVehicles(me.role)
+  const editVehicles = can(me.role, 'vehicles.edit')
 
   const details: [string, React.ReactNode][] = [
     ['Teléfono', customer.phone ? <a href={`tel:${customer.phone}`} className="tabular-nums hover:underline">{formatPhone(customer.phone)}</a> : null],
@@ -50,7 +47,7 @@ export function CustomerDetailPage({ customer }: { customer: Customer }) {
       </div>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold tracking-tight">{customer.name}</h1>
-        {canEditCustomers(me.role) ? (
+        {can(me.role, 'customers.edit') ? (
           <Button variant="outline" onClick={() => setDialog({ kind: 'customer' })}>
             <Pencil aria-hidden /> Editar cliente
           </Button>

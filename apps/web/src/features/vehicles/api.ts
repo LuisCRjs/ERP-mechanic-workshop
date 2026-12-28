@@ -1,6 +1,7 @@
 import { type SearchVehiclesInput, vehicleImportResultSchema, type VehicleInput, vehicleListSchema, vehicleMakeSchema, vehicleModelSchema, vehicleSchema } from '@erp/shared'
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+import { refresh } from '@/lib/refresh'
 
 export const vehiclesKeys = {
   all: ['vehicles'] as const,
@@ -20,7 +21,7 @@ export function useSaveVehicle() {
   return useMutation({
     mutationFn: async ({ id, data }: { id?: string; data: VehicleInput }) =>
       vehicleSchema.parse((id ? await api.put(`/vehicles/${id}`, data) : await api.post('/vehicles', data)).data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: vehiclesKeys.all }),
+    onSuccess: () => refresh(qc, 'vehicle'),
   })
 }
 
@@ -56,6 +57,6 @@ export function useImportVehicles() {
   return useMutation({
     mutationFn: async (rows: Record<string, string>[]) =>
       vehicleImportResultSchema.parse((await api.post('/vehicles/import', { rows })).data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: vehiclesKeys.all }),
+    onSuccess: () => refresh(qc, 'vehicle'),
   })
 }

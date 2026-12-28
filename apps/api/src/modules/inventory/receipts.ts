@@ -1,5 +1,4 @@
 import {
-  canSeePrices,
   type CfdiMatch,
   type CfdiMatchInput,
   costAmount,
@@ -10,10 +9,13 @@ import {
   type ReceiptInput,
   RECEIPTS_PER_PAGE,
   type SearchReceiptsInput,
+  can,
 } from '@erp/shared'
 import { BusinessError, notFound } from '../../lib/errors.ts'
-import { fieldError, PART_AUDIT_ENTITY, RECEIPT_AUDIT_ENTITY, toHundredthsSafe, toReceiptSummary, toSummary } from './helpers.ts'
-import type { CreditReceipt, InventoryUnit } from './service.ts'
+import { fieldError, PART_AUDIT_ENTITY, RECEIPT_AUDIT_ENTITY, toReceiptSummary, toSummary } from './helpers.ts'
+import type { CreditSource } from '../suppliers/debt.ts'
+import type { InventoryRepo } from './repo.ts'
+import type { InventoryUnit } from './service.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
 import type { InventoryContext } from './context.ts'
 
@@ -229,8 +231,12 @@ export function createReceipts(ctx: InventoryContext) {
      */
     async cancelReceipt(actor: SessionUser, id: string, reason: string) {
       await inTransaction(async (unit) => {
+        const found = await unit.repo.getReceipt(actor.workshopId, id)
+        if (!found) throw notFound('Entrada')
+        // Primero la deuda con el proveedor y luego la entrada: nadie le abona mientras se cancela.
+        const settled = await unit.debt.lockSettled(actor, found.receipt.supplierId, 'receipt', id)
         const receipt = await lockReceipt(actor, unit, id, 'applied')
-        if (toHundredthsSafe(await suppliers.paidFor(actor, id)) > 0) {
+        if (settled) {
           throw new BusinessError(409, 'La entrada ya tiene pagos o notas de crédito: cancélalos primero')
         }
         const returned = await unit.repo.returnedToSupplier(actor.workshopId, { receiptIds: [id] })
@@ -300,7 +306,7 @@ export function createReceipts(ctx: InventoryContext) {
       const summaries = new Map(
         (await repo.getPartSummaries(w, [...new Set(matched.flatMap((m) => (m.partId ? [m.partId] : [])))], listId)).map((r) => [
           r.part.id,
-          toSummary(r, canSeePrices(actor.role)),
+          toSummary(r, can(actor.role, 'prices.see')),
         ]),
       )
       return {
@@ -312,19 +318,20 @@ export function createReceipts(ctx: InventoryContext) {
         }),
       }
     },
-
-    /** Facturas por pagar: entradas a crédito aplicadas (de un proveedor o por id). */
-    async creditReceipts(actor: SessionUser, opts: { supplierId?: string; ids?: string[] }): Promise<CreditReceipt[]> {
-      const rows = await repo.creditReceipts(actor.workshopId, opts)
-      return rows.map(({ receipt: r, total }) => ({
-        receiptId: r.id,
-        receiptNumber: r.number,
-        supplierId: r.supplierId,
-        supplierInvoice: r.supplierInvoice,
-        receivedOn: r.receivedOn,
-        dueOn: r.dueOn!,
-        total: purchaseTotal(total, r.invoiceTotal),
-      }))
-    },
   }
 }
+
+/** Facturas por pagar de este módulo (para `suppliers`): entradas a crédito aplicadas. */
+export const createCreditReceipts =
+  (repo: InventoryRepo): CreditSource =>
+  async (actor, opts) =>
+    (await repo.creditReceipts(actor.workshopId, opts)).map(({ receipt: r, total }) => ({
+      kind: 'receipt',
+      documentId: r.id,
+      documentNumber: r.number,
+      supplierId: r.supplierId,
+      supplierInvoice: r.supplierInvoice,
+      date: r.receivedOn,
+      dueOn: r.dueOn!,
+      total: purchaseTotal(total, r.invoiceTotal),
+    }))

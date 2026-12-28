@@ -3,7 +3,6 @@ import { optionalText } from './fields.ts'
 import { decimalSchema, fromHundredths, toHundredths } from './money.ts'
 import { type OrderStatus, STOCK_ISSUED_STATUSES } from './orders.ts'
 import { type PaymentMethod, paymentMethodSchema, PAYMENT_METHODS } from './suppliers.ts'
-import type { Role } from './users.ts'
 
 /*
  * Cobros a clientes (módulo `payments`). Todo cobro es de una orden: un anticipo
@@ -11,14 +10,6 @@ import type { Role } from './users.ts'
  * cotización o se canceló la orden), el excedente se devuelve con una devolución.
  * Un cobro no se edita: el Administrador lo cancela (con motivo) y se captura otro.
  */
-
-/** Cobran y devuelven: el mostrador completo (Recepción recibe anticipos). */
-export const COLLECT_ROLES: readonly Role[] = ['admin', 'reception', 'cashier']
-export const canCollect = (role: Role) => COLLECT_ROLES.includes(role)
-/** Solo el Administrador cancela un cobro o una devolución. */
-export const canCancelCustomerPayments = (role: Role) => role === 'admin'
-/** Solo el Administrador entrega una orden con saldo pendiente (a crédito), con motivo. */
-export const canDeliverWithBalance = (role: Role) => role === 'admin'
 
 export const CUSTOMER_PAYMENT_KINDS = ['payment', 'refund'] as const
 export const customerPaymentKindSchema = z.enum(CUSTOMER_PAYMENT_KINDS)

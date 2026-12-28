@@ -1,7 +1,6 @@
 import type { PartRow } from '@erp/db'
 import {
   type AdjustmentInput,
-  canSeePrices,
   type CreatePartInput,
   diffFields,
   formatPartCode,
@@ -15,6 +14,7 @@ import {
   priceFromCost,
   type SearchPartsInput,
   type StockMovement,
+  can,
 } from '@erp/shared'
 import { notFound } from '../../lib/errors.ts'
 import { fieldError, normalizeReferences, PART_AUDIT_ENTITY, toSummary, translateDuplicate } from './helpers.ts'
@@ -96,7 +96,7 @@ export function createParts(ctx: InventoryContext) {
     await getPartRow(actor, partId)
     const rows = await repo.listPartSuppliers(actor.workshopId, partId)
     const names = await supplierNamesOf(actor, rows.map((r) => r.supplierId))
-    const show = canSeePrices(actor.role)
+    const show = can(actor.role, 'prices.see')
     return rows
       .map((r) => ({
         supplier: { id: r.supplierId, name: names.get(r.supplierId) ?? '' },
@@ -131,7 +131,7 @@ export function createParts(ctx: InventoryContext) {
         limit: perPage,
         offset: (page - 1) * perPage,
       })
-      const show = canSeePrices(actor.role)
+      const show = can(actor.role, 'prices.see')
       return {
         items: items.map((r) => ({ ...toSummary(r, show), ...(fitIds ? { fits: fitSet.has(r.part.id) } : {}) })),
         total,
@@ -149,7 +149,7 @@ export function createParts(ctx: InventoryContext) {
     async getPartSummaries(actor: SessionUser, ids: string[], priceListId?: string | null) {
       const listId = priceListId ?? (await defaultPriceList(actor.workshopId)).id
       const rows = await repo.getPartSummaries(actor.workshopId, [...new Set(ids)], listId)
-      return rows.map((r) => toSummary(r, canSeePrices(actor.role)))
+      return rows.map((r) => toSummary(r, can(actor.role, 'prices.see')))
     },
 
     /** Refacciones que comparten algún número con esta, la marca preferida primero. */
@@ -157,7 +157,7 @@ export function createParts(ctx: InventoryContext) {
       await getPartRow(actor, id)
       const listId = priceListId ?? (await defaultPriceList(actor.workshopId)).id
       const rows = await repo.equivalents(actor.workshopId, id, listId)
-      return rows.map((r) => toSummary(r, canSeePrices(actor.role)))
+      return rows.map((r) => toSummary(r, can(actor.role, 'prices.see')))
     },
 
     async createPart(actor: SessionUser, { initialStock, ...input }: CreatePartInput) {

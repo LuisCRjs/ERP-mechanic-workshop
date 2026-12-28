@@ -1,8 +1,8 @@
-import { draftSearch, formatMoney, formatQuantity, type OrderItemFormValues, type Part, type PartSummary, type Service, vehiclePartHint } from '@erp/shared'
+import { draftSearch, formatMoney, formatQuantity, type OrderItemFormValues, type Part, type PartSummary, type Service, vehiclePartHint, type ItemDraft } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Plus, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useFormContext } from 'react-hook-form'
+import { useFormContext, type UseFormReturn } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -11,15 +11,18 @@ import { fetchPart, partsForVehicleQueryOptions } from '@/features/inventory/api
 import { vehicleQueryOptions } from '@/features/vehicles/api'
 import { YearSelect } from '@/features/vehicles/model-picker'
 import { vehiclePartsQueryOptions } from './api'
+import { type CatalogItem, itemFromPart, itemFromService, partPrice } from './catalog-item'
 import { PartForm } from '@/features/inventory/part-form'
 import { PartPicker } from '@/features/inventory/part-picker'
 import { servicePriceLabel } from '@/features/services/services-page'
 import { servicesQueryOptions } from '@/features/services/api'
 import { workshopQueryOptions } from '@/features/workshop/api'
 
-/** "Filtro de aceite Gonher GP-153" */
-export const partDescription = (p: Pick<PartSummary, 'name' | 'partNumber' | 'brand'>) =>
-  [p.name, p.brand?.name, p.partNumber].filter(Boolean).join(' ')
+/** Pasa a la partida lo elegido del catálogo. */
+function fillItem(form: UseFormReturn<OrderItemFormValues>, item: CatalogItem) {
+  for (const [name, value] of Object.entries(item)) form.setValue(name as keyof CatalogItem, value)
+  form.clearErrors()
+}
 
 /** Aplicación a guardar al agregar la partida ("le queda a este carro"). */
 export type PendingFit = { partId: string; modelId: string; yearFrom: number | null; yearTo: number | null } | null
@@ -35,21 +38,23 @@ export function CatalogPart({
   customerId,
   vehicleId,
   onFitChange,
-  requested,
+  draft,
 }: {
   orderId: string
   customerId: string
   vehicleId: string
   onFitChange: (fit: PendingFit) => void
   /** Lo que pidió el mecánico ("Filtro de aceite"): se busca de entrada y se respeta su cantidad. */
-  requested?: string
+  draft?: ItemDraft
 }) {
+  const form = useFormContext<OrderItemFormValues>()
   const {
     watch,
     setValue,
-    clearErrors,
+    getValues,
     formState: { errors },
-  } = useFormContext<OrderItemFormValues>()
+  } = form
+  const requested = draft?.description
   const { data: customer } = useQuery(customerQueryOptions(customerId))
   const { data: vehicle } = useQuery(vehicleQueryOptions(vehicleId))
   const priceListId = customer?.priceListId ?? null
@@ -67,26 +72,21 @@ export function CatalogPart({
     onFitChange(partId && picked && !picked.fits && saveFit && vehicle ? { partId, modelId: vehicle.modelId, yearFrom: years.from, yearTo: years.to } : null)
   }, [partId, picked, saveFit, vehicle, years, onFitChange])
 
+  /** `quantity`: la de la vez pasada; lo que pidió el mecánico manda. */
   function pick(p: PartSummary, quantity?: string) {
-    setValue('partId', p.id)
-    setValue('description', partDescription(p))
-    if (p.price) setValue('unitPrice', p.price)
-    if (quantity && !requested) setValue('quantity', quantity)
+    fillItem(form, itemFromPart(p, (!draft && quantity) || String(getValues('quantity'))))
     const fits = p.fits ?? fitIds.has(p.id)
     setPicked({ code: p.code, stock: p.stock, fits })
     setYears({ from: vehicle?.year ?? null, to: vehicle?.year ?? null })
-    clearErrors(['partId', 'description', 'unitPrice'])
   }
 
   async function pickById(id: string, quantity: string) {
     const part = await fetchPart(id)
-    const price = part.prices.find((x) => x.priceListId === priceListId)?.price ?? part.price
-    pick({ ...part, price }, quantity)
+    pick({ ...part, price: partPrice(part, priceListId) }, quantity)
   }
 
   function created(p: Part) {
-    const price = p.prices.find((x) => x.priceListId === priceListId)?.price ?? p.price
-    pick({ ...p, price })
+    pick({ ...p, price: partPrice(p, priceListId) })
     setCreating(null)
   }
 
@@ -221,8 +221,9 @@ function Chip({ onClick, title, children }: { onClick: () => void; title?: strin
 }
 
 /** Mano de obra: opcionalmente se toma un servicio del catálogo (precio fijo u horas × tarifa). */
-export function CatalogService() {
-  const { watch, setValue, clearErrors } = useFormContext<OrderItemFormValues>()
+export function CatalogService({ draft }: { draft?: ItemDraft }) {
+  const form = useFormContext<OrderItemFormValues>()
+  const { watch, setValue } = form
   const { data: workshop } = useQuery(workshopQueryOptions)
   const serviceId = watch('serviceId')
   const [text, setText] = useState('')
@@ -234,17 +235,7 @@ export function CatalogService() {
   const { data } = useQuery({ ...servicesQueryOptions({ q: q || undefined }), enabled: q.length > 0 })
 
   function pick(s: Service) {
-    setValue('serviceId', s.id)
-    setValue('description', s.name)
-    setValue('laborMode', s.laborMode)
-    if (s.laborMode === 'fixed') {
-      setValue('quantity', '1')
-      if (s.price) setValue('unitPrice', s.price)
-    } else {
-      setValue('quantity', s.hours ?? '1')
-      if (workshop) setValue('unitPrice', workshop.laborRate)
-    }
-    clearErrors()
+    fillItem(form, itemFromService(s, workshop?.laborRate, draft?.quantity ?? '1'))
     setText('')
     setQ('')
   }

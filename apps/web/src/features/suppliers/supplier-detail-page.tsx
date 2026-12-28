@@ -1,6 +1,4 @@
 import {
-  canCancelSupplierPayments,
-  canPaySuppliers,
   formatMoney,
   formatPhone,
   formatPayableNumber,
@@ -8,6 +6,7 @@ import {
   type Supplier,
   type SupplierPayment,
   toHundredths,
+  can,
 } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
@@ -32,7 +31,7 @@ import { SupplierDialog } from './supplier-dialog'
 /** Proveedor: datos, saldo, facturas por pagar, pagos y sus entradas. */
 export function SupplierDetailPage({ supplierId }: { supplierId: string }) {
   const me = useCurrentUser()
-  const canPay = canPaySuppliers(me.role)
+  const canPay = can(me.role, 'suppliers.pay')
   const { data: supplier } = useQuery(supplierQueryOptions(supplierId))
   const { data: payables = [] } = useQuery({ ...payablesQueryOptions({ supplierId }), enabled: canPay })
   const { data: creditNotes = [] } = useQuery({ ...creditNotesQueryOptions({ supplierId }), enabled: canPay })
@@ -120,7 +119,7 @@ function Payments({ supplier }: { supplier: Supplier }) {
   const me = useCurrentUser()
   const { data, isPending } = useQuery(supplierPaymentsQueryOptions(supplier.id))
   const [cancelling, setCancelling] = useState<SupplierPayment | null>(null)
-  const canCancel = canCancelSupplierPayments(me.role)
+  const canCancel = can(me.role, 'suppliers.cancel')
   const columns = canCancel ? 6 : 5
   return (
     <section className="grid gap-2">

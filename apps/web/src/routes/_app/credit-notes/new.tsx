@@ -1,10 +1,10 @@
 import { createFileRoute, useRouterState } from '@tanstack/react-router'
 import { z } from 'zod'
 import { CreditNoteForm } from '@/features/suppliers/credit-note-form'
-import { requirePayer } from '@/features/suppliers/route-guard'
+import { requirePermission } from '@/features/auth/route-guard'
 
 export const Route = createFileRoute('/_app/credit-notes/new')({
-  beforeLoad: ({ context }) => requirePayer(context.user),
+  beforeLoad: ({ context }) => requirePermission(context.user, 'suppliers.pay'),
   validateSearch: z.object({ supplierId: z.uuid().optional().catch(undefined) }),
   component: NewCreditNote,
 })

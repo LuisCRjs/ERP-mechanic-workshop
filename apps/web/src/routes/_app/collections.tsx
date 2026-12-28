@@ -3,7 +3,7 @@ import { useCallback } from 'react'
 import { z } from 'zod'
 import { collectionsQueryOptions } from '@/features/payments/api'
 import { type CollectionsFilters, CollectionsPage } from '@/features/payments/collections-page'
-import { requireCollector } from '@/features/payments/route-guard'
+import { requirePermission } from '@/features/auth/route-guard'
 
 /** Sin fechas = hoy. Una fecha inválida en la URL se ignora. */
 const searchSchema = z.object({
@@ -12,7 +12,7 @@ const searchSchema = z.object({
 })
 
 export const Route = createFileRoute('/_app/collections')({
-  beforeLoad: ({ context }) => requireCollector(context.user),
+  beforeLoad: ({ context }) => requirePermission(context.user, 'payments.collect'),
   validateSearch: searchSchema,
   loaderDeps: ({ search }) => search,
   loader: ({ context, deps }) => context.queryClient.ensureQueryData(collectionsQueryOptions(deps)),

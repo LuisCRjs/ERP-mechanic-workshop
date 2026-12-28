@@ -1,4 +1,4 @@
-import type { Order } from '@erp/shared'
+import { type Order, can } from '@erp/shared'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -33,7 +33,7 @@ export function TakeButton({ order }: { order: Pick<Order, 'id' | 'takenBy'> }) 
   return (
     <span className="flex items-center gap-2 text-sm">
       <span>{mine ? 'La atiendes tú' : `La atiende ${order.takenBy.name}`}</span>
-      {mine || me.role === 'admin' ? (
+      {mine || can(me.role, 'orders.releaseAny') ? (
         <Button variant="ghost" size="sm" disabled={mutation.isPending} onClick={() => void take(false)}>
           Soltar
         </Button>

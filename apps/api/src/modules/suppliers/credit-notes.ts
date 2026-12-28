@@ -8,7 +8,6 @@ import {
   type CreditNoteSummary,
   formatCreditNoteNumber,
   fromHundredths,
-  type PayableKind,
   type ReturnableLine,
   type SearchCreditNotesInput,
   toHundredths,
@@ -16,8 +15,9 @@ import {
 import { BusinessError, notFound, uniqueViolation } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
 import type { UsersService } from '../users/service.ts'
-import type { DocumentAllocation, SuppliersRepo } from './repo.ts'
-import type { DocumentRef, PayablesLookup, SuppliersUnit } from './service.ts'
+import { refKey, type SupplierDebt } from './debt.ts'
+import type { SuppliersRepo } from './repo.ts'
+import type { SuppliersUnit } from './service.ts'
 
 /** Tipo de entidad con que las notas de crédito se registran en la bitácora. */
 export const CREDIT_NOTE_AUDIT_ENTITY = 'supplier_credit_note'
@@ -45,18 +45,14 @@ export type PurchasesLookup = {
   receiptNumbers: (actor: SessionUser, ids: string[]) => Promise<{ id: string; number: number }[]>
 }
 
-type Settled = { settled: (key: string) => number }
-
 type Deps = {
   repo: SuppliersRepo
   users: Pick<UsersService, 'getNames'>
-  documents: PayablesLookup
+  debt: SupplierDebt
   purchases: PurchasesLookup
   inTransaction: <T>(fn: (unit: SuppliersUnit) => Promise<T>) => Promise<T>
-  settledBy: (workshopId: string, refs: DocumentRef[], conn?: SuppliersRepo) => Promise<Settled>
 }
 
-const refKey = (kind: PayableKind, id: string) => `${kind}:${id}`
 const fieldError = (field: string, message: string, status: 400 | 409 = 400) => new BusinessError(status, message, { [field]: [message] })
 
 function translateDuplicate(err: unknown): never {
@@ -73,7 +69,7 @@ type AllocationInput = ApplyCreditNoteInput['allocations'][number]
  * facturas a crédito y lo que no se abona queda a favor. Las devoluciones de
  * piezas salen del almacén en la misma transacción. No se editan: se cancelan.
  */
-export function createCreditNotes({ repo, users, documents, purchases, inTransaction, settledBy }: Deps) {
+export function createCreditNotes({ repo, users, debt, purchases, inTransaction }: Deps) {
   /** Lo abonado de cada nota, en centésimas. */
   async function appliedBy(workshopId: string, noteIds: string[], conn: SuppliersRepo = repo) {
     const map = new Map<string, number>()
@@ -122,7 +118,7 @@ export function createCreditNotes({ repo, users, documents, purchases, inTransac
     ])
     const refs = allocations.map((a) => (a.expenseId ? { kind: 'expense' as const, id: a.expenseId } : { kind: 'receipt' as const, id: a.receiptId! }))
     const [docs, parts, receipts, people] = await Promise.all([
-      refs.length ? documents.creditDocuments(actor, { refs }) : Promise.resolve([]),
+      refs.length ? debt.creditDocuments(actor, { refs }) : Promise.resolve([]),
       purchases.parts(actor, lines.flatMap((l) => (l.partId ? [l.partId] : []))),
       purchases.receiptNumbers(actor, [...new Set(lines.flatMap((l) => (l.receiptId ? [l.receiptId] : [])))]),
       users.getNames(actor, [row.createdById, ...allocations.map((a) => a.createdById)]),
@@ -164,39 +160,12 @@ export function createCreditNotes({ repo, users, documents, purchases, inTransac
     }
   }
 
-  /**
-   * Abona `allocations` (las de importe > 0) a facturas del proveedor: cada una
-   * debe ser suya, a crédito, y no pasar de su saldo; entre todas, no pasar de
-   * lo que queda de la nota. Los errores llevan el índice que mandó el formulario.
-   */
+  /** Abona a facturas del proveedor (reglas en `debt.ts`) sin pasar de lo que queda de la nota. */
   async function allocate(actor: SessionUser, unit: SuppliersUnit, supplierId: string, creditNoteId: string, left: number, allocations: AllocationInput[]) {
-    const used = allocations.map((a, i) => ({ ...a, i })).filter((a) => toHundredths(a.amount) > 0)
-    if (used.length === 0) return 0
-    const refs = used.map((a) => ({ kind: a.kind, id: a.documentId }))
-    const keys = refs.map((r) => refKey(r.kind, r.id))
-    if (new Set(keys).size !== keys.length) throw fieldError('allocations', 'Una factura aparece dos veces')
-    const docs = new Map((await documents.creditDocuments(actor, { refs })).map((d) => [refKey(d.kind, d.documentId), d]))
-    const settled = await settledBy(actor.workshopId, refs, unit.repo)
-    used.forEach(({ i, ...a }) => {
-      const key = refKey(a.kind, a.documentId)
-      const d = docs.get(key)
-      if (!d || d.supplierId !== supplierId) throw fieldError(`allocations.${i}.amount`, 'La factura no es de este proveedor o no es a crédito')
-      const balance = toHundredths(d.total) - settled.settled(key)
-      if (toHundredths(a.amount) > balance) throw fieldError(`allocations.${i}.amount`, `Excede el saldo de la factura (${fromHundredths(balance)})`)
-    })
-    const sum = used.reduce((s, a) => s + toHundredths(a.amount), 0)
+    const { sum, rows } = await unit.debt.allocate(actor, supplierId, allocations)
     if (sum > left) throw fieldError('allocations', `Lo abonado pasa de lo que queda de la nota (${fromHundredths(left)})`)
-    const rows: DocumentAllocation[] = used.map(({ kind, documentId, amount }) =>
-      kind === 'expense' ? { expenseId: documentId, amount } : { receiptId: documentId, amount },
-    )
     await unit.repo.insertCreditAllocations(actor.workshopId, creditNoteId, actor.id, rows)
     return sum
-  }
-
-  async function lockSupplier(actor: SessionUser, unit: SuppliersUnit, supplierId: string) {
-    const supplier = await unit.repo.get(actor.workshopId, supplierId, { lock: true })
-    if (!supplier) throw fieldError('supplierId', 'Proveedor no encontrado')
-    return supplier
   }
 
   return {
@@ -229,7 +198,7 @@ export function createCreditNotes({ repo, users, documents, purchases, inTransac
         const subtotal = input.lines.reduce((s, l) => s + toHundredths(l.amount), 0)
         const total = subtotal + toHundredths(input.tax)
         const id = await inTransaction(async (unit) => {
-          const supplier = await lockSupplier(actor, unit, input.supplierId)
+          const supplier = await unit.debt.lockSupplier(actor, input.supplierId)
           const number = await unit.repo.nextCreditNoteNumber(actor.workshopId)
           const row = await unit.repo
             .insertCreditNote(actor.workshopId, {
@@ -267,7 +236,7 @@ export function createCreditNotes({ repo, users, documents, purchases, inTransac
         await inTransaction(async (unit) => {
           const before = await unit.repo.getCreditNote(actor.workshopId, id)
           if (!before) throw notFound('Nota de crédito')
-          await lockSupplier(actor, unit, before.supplierId)
+          await unit.debt.lockSupplier(actor, before.supplierId)
           const row = (await unit.repo.getCreditNote(actor.workshopId, id, { lock: true }))!
           if (row.cancelledAt) throw new BusinessError(409, 'La nota de crédito está cancelada')
           const left = available(row, (await appliedBy(actor.workshopId, [id], unit.repo)).get(id) ?? 0)
@@ -285,7 +254,7 @@ export function createCreditNotes({ repo, users, documents, purchases, inTransac
         await inTransaction(async (unit) => {
           const before = await unit.repo.getCreditNote(actor.workshopId, id)
           if (!before) throw notFound('Nota de crédito')
-          await lockSupplier(actor, unit, before.supplierId)
+          await unit.debt.lockSupplier(actor, before.supplierId)
           const row = (await unit.repo.getCreditNote(actor.workshopId, id, { lock: true }))!
           if (row.cancelledAt) throw new BusinessError(409, 'La nota de crédito ya está cancelada')
           await unit.returns.reverse(actor, id)

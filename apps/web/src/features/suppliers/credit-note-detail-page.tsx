@@ -2,7 +2,6 @@ import {
   type ApplyCreditNoteFormValues,
   type ApplyCreditNoteInput,
   applyCreditNoteSchema,
-  canCancelCreditNotes,
   CREDIT_NOTE_LINE_KIND_LABELS,
   type CreditNote,
   formatCreditNoteNumber,
@@ -12,6 +11,7 @@ import {
   formatReceiptNumber,
   fromHundredths,
   toHundredths,
+  can,
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
@@ -31,7 +31,7 @@ import { formatDay } from '@/features/inventory/receipts-page'
 import { showServerErrors } from '@/features/orders/server-errors'
 import { readApiError } from '@/lib/api'
 import { payablesQueryOptions, useApplyCreditNote, useCancelCreditNote } from './api'
-import { distribute } from './payment-dialog'
+import { AllocationsTable, allocatedTotal, distribute } from './allocations'
 import { Stat } from './payables-page'
 
 const dateTime = new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short' })
@@ -72,7 +72,7 @@ export function CreditNoteDetailPage({ note }: { note: CreditNote }) {
                 <HandCoins aria-hidden /> Aplicar saldo a favor
               </Button>
             ) : null}
-            {canCancelCreditNotes(me.role) ? (
+            {can(me.role, 'suppliers.cancel') ? (
               <Button variant="outline" onClick={() => setCancelling(true)}>
                 <Ban aria-hidden /> Cancelar nota
               </Button>
@@ -214,8 +214,7 @@ function ApplyDialog({ note, open, onClose }: { note: CreditNote; open: boolean;
     reset({ allocations: payables.map((p, i) => ({ kind: p.kind, documentId: p.documentId, amount: amounts[i] ?? '' })) })
   }, [open, payables, note.available, reset])
 
-  const allocations = watch('allocations') ?? []
-  const sum = allocations.reduce((s, a) => s + (/^\d+(\.\d{1,2})?$/.test(String(a.amount)) ? toHundredths(String(a.amount)) : 0), 0)
+  const sum = allocatedTotal(watch('allocations'))
 
   const onSubmit = handleSubmit(async (data) => {
     try {
@@ -240,42 +239,7 @@ function ApplyDialog({ note, open, onClose }: { note: CreditNote; open: boolean;
           <p className="text-sm text-muted-foreground">{note.supplier.name} no tiene facturas por pagar: el saldo sigue a favor.</p>
         ) : (
           <form id="apply-note-form" onSubmit={onSubmit} noValidate className="grid gap-3">
-            <table className="w-full text-sm">
-              <thead className="text-left text-muted-foreground">
-                <tr>
-                  <th className="py-1 font-normal">Factura</th>
-                  <th className="py-1 font-normal">Vence</th>
-                  <th className="py-1 text-right font-normal">Saldo</th>
-                  <th className="w-36 py-1 text-right font-normal">Abono</th>
-                </tr>
-              </thead>
-              <tbody>
-                {payables.map((p, i) => (
-                  <tr key={`${p.kind}:${p.documentId}`} className="border-t">
-                    <td className="py-1.5">
-                      <span className="font-mono">{formatPayableNumber(p.kind, p.documentNumber)}</span>
-                      {p.supplierInvoice ? <span className="text-muted-foreground"> · {p.supplierInvoice}</span> : null}
-                    </td>
-                    <td className={p.overdue ? 'text-destructive' : undefined}>{formatDay(p.dueOn)}</td>
-                    <td className="text-right tabular-nums">{formatMoney(p.balance)}</td>
-                    <td className="py-1.5 pl-2">
-                      <Input
-                        aria-label={`Abono a ${formatPayableNumber(p.kind, p.documentNumber)}`}
-                        inputMode="decimal"
-                        autoComplete="off"
-                        className="text-right"
-                        aria-invalid={!!errors.allocations?.[i]?.amount}
-                        {...register(`allocations.${i}.amount`)}
-                      />
-                      {errors.allocations?.[i]?.amount ? <p className="text-xs text-destructive">{errors.allocations[i]?.amount?.message}</p> : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {errors.allocations?.message || errors.allocations?.root?.message ? (
-              <p className="text-sm text-destructive">{errors.allocations.message ?? errors.allocations.root?.message}</p>
-            ) : null}
+            <AllocationsTable payables={payables} field={(i) => register(`allocations.${i}.amount`)} errors={errors.allocations} />
             <p className="text-right text-sm">
               Se abona <span className="font-semibold tabular-nums">{formatMoney(fromHundredths(sum))}</span>
             </p>

@@ -1,6 +1,7 @@
 export * from './constants.ts'
 export * from './health.ts'
 export * from './users.ts'
+export * from './permissions.ts'
 export * from './customers.ts'
 export * from './fields.ts'
 export * from './vehicles.ts'

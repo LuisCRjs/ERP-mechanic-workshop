@@ -90,13 +90,16 @@ export function createSuppliersRepo(db: DbConn) {
       return rows.map((r) => r.id)
     },
 
-    /** `lock` serializa los pagos del mismo proveedor (no se abona dos veces el mismo saldo). */
+    /**
+     * `lock` serializa lo que mueve su deuda (ver `debt.ts`). No estorba a quien
+     * solo lo referencia por llave foránea, como una entrada que se aplica.
+     */
     async get(workshopId: string, id: string, { lock = false } = {}) {
       const query = db
         .select()
         .from(suppliers)
         .where(and(eq(suppliers.workshopId, workshopId), eq(suppliers.id, id)))
-      const [row] = await (lock ? query.for('update') : query)
+      const [row] = await (lock ? query.for('no key update') : query)
       return row ?? null
     },
 

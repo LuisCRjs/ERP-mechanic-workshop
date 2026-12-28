@@ -1,5 +1,4 @@
 import {
-  canCancelCustomerPayments,
   CUSTOMER_PAYMENT_KIND_LABELS,
   type CustomerPayment,
   type CustomerPaymentKind,
@@ -8,6 +7,7 @@ import {
   type OrderDetail,
   PAYMENT_METHOD_LABELS,
   toHundredths,
+  can,
 } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Ban, HandCoins, Undo2 } from 'lucide-react'
@@ -30,7 +30,7 @@ export function PaymentsSection({ order }: { order: OrderDetail }) {
   const { data, isPending, isError } = useQuery(orderPaymentsQueryOptions(order.id))
   const [collecting, setCollecting] = useState<CustomerPaymentKind | null>(null)
   const [cancelling, setCancelling] = useState<CustomerPayment | null>(null)
-  const canCancel = canCancelCustomerPayments(me.role)
+  const canCancel = can(me.role, 'payments.cancel')
 
   const balance = data ? toHundredths(data.summary.balance) : 0
   const canCharge = order.status !== 'cancelled' && (balance > 0 || !['finished', 'delivered'].includes(order.status))

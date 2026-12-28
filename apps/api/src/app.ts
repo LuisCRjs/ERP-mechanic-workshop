@@ -13,10 +13,11 @@ import type { AiClient } from './modules/ai/client.ts'
 import { createAiService } from './modules/ai/service.ts'
 import { createExpensesRepo } from './modules/expenses/repo.ts'
 import { expensesRoutes } from './modules/expenses/routes.ts'
-import { createExpensesService, type ExpensesUnit } from './modules/expenses/service.ts'
+import { createCreditExpenses, createExpensesService, type ExpensesTx, type ExpensesUnit } from './modules/expenses/service.ts'
 import { createInventoryRepo } from './modules/inventory/repo.ts'
 import { inventoryRoutes } from './modules/inventory/routes.ts'
-import { createInventoryService, createOrderStock, createSupplierReturnStock, type InventoryTx, type InventoryUnit } from './modules/inventory/service.ts'
+import { createCreditReceipts, createInventoryService, createOrderStock, createSupplierReturnStock, type InventoryTx, type InventoryUnit } from './modules/inventory/service.ts'
+import { createSupplierDebt } from './modules/suppliers/debt.ts'
 import { createSuppliersRepo } from './modules/suppliers/repo.ts'
 import { suppliersRoutes } from './modules/suppliers/routes.ts'
 import { createSuppliersService, type SuppliersUnit } from './modules/suppliers/service.ts'
@@ -78,16 +79,25 @@ function inventoryUnit(conn: DbConn, users: UsersService): InventoryUnit {
   return { repo: createInventoryRepo(conn), audit: createAuditService({ repo: createAuditRepo(conn), users }) }
 }
 
+/** Lo que se le debe a los proveedores sobre una conexión: entradas (inventario) y gastos a crédito. */
+const supplierDebt = (conn: DbConn) =>
+  createSupplierDebt(createSuppliersRepo(conn), {
+    receipt: createCreditReceipts(createInventoryRepo(conn)),
+    expense: createCreditExpenses(createExpensesRepo(conn)),
+  })
+
 /** Además recibe las piezas pedidas para las órdenes al aplicar o cancelar una entrada. */
 function inventoryTx(conn: DbConn, users: UsersService): InventoryTx {
   const unit = inventoryUnit(conn, users)
-  return { ...unit, partRequests: createPartRequestCapture({ requests: createPartRequestsRepo(conn), audit: unit.audit }) }
+  return { ...unit, partRequests: createPartRequestCapture({ requests: createPartRequestsRepo(conn), audit: unit.audit }), debt: supplierDebt(conn) }
 }
 
 /** Gastos sobre una conexión: el gasto y su bitácora en la misma transacción. */
 function expensesUnit(conn: DbConn, users: UsersService): ExpensesUnit {
   return { repo: createExpensesRepo(conn), audit: createAuditService({ repo: createAuditRepo(conn), users }) }
 }
+
+const expensesTx = (conn: DbConn, users: UsersService): ExpensesTx => ({ ...expensesUnit(conn, users), debt: supplierDebt(conn) })
 
 /**
  * Proveedores, pagos y notas de crédito sobre una conexión: el pago o la nota,
@@ -98,6 +108,7 @@ function suppliersUnit(conn: DbConn, users: UsersService): SuppliersUnit {
     repo: createSuppliersRepo(conn),
     audit: createAuditService({ repo: createAuditRepo(conn), users }),
     returns: createSupplierReturnStock(createInventoryRepo(conn)),
+    debt: supplierDebt(conn),
   }
 }
 
@@ -136,7 +147,6 @@ export function createApp({ db, auth, version, logRequests, ai = null, photos = 
         const s = await suppliers.findByRfc(actor, rfc)
         return s && { id: s.id, name: s.name, active: s.active, creditDays: s.creditDays }
       },
-      paidFor: (actor, receiptId) => suppliers.paidFor(actor, 'receipt', receiptId),
     },
     ai: createAiService({ client: ai }),
     inTransaction: (fn) => db.transaction((tx) => fn(inventoryTx(tx, users))),
@@ -144,39 +154,6 @@ export function createApp({ db, auth, version, logRequests, ai = null, photos = 
   const suppliers = createSuppliersService({
     ...suppliersUnit(db, users),
     users,
-    documents: {
-      // Lo que se debe: entradas (inventario) y gastos (gastos) a crédito.
-      async creditDocuments(actor, { supplierId, refs }) {
-        const ids = (kind: 'receipt' | 'expense') => refs?.filter((r) => r.kind === kind).map((r) => r.id)
-        const [receiptIds, expenseIds] = [ids('receipt'), ids('expense')]
-        const [receipts, credit] = await Promise.all([
-          receiptIds?.length === 0 ? [] : inventory.creditReceipts(actor, { supplierId, ids: receiptIds }),
-          expenseIds?.length === 0 ? [] : expenses.creditExpenses(actor, { supplierId, ids: expenseIds }),
-        ])
-        return [
-          ...receipts.map((r) => ({
-            kind: 'receipt' as const,
-            documentId: r.receiptId,
-            documentNumber: r.receiptNumber,
-            supplierId: r.supplierId,
-            supplierInvoice: r.supplierInvoice,
-            date: r.receivedOn,
-            dueOn: r.dueOn,
-            total: r.total,
-          })),
-          ...credit.map((e) => ({
-            kind: 'expense' as const,
-            documentId: e.expenseId,
-            documentNumber: e.expenseNumber,
-            supplierId: e.supplierId,
-            supplierInvoice: e.supplierInvoice,
-            date: e.spentOn,
-            dueOn: e.dueOn,
-            total: e.total,
-          })),
-        ]
-      },
-    },
     purchases: {
       receiptsByCfdiUuids: (actor, uuids) => inventory.receiptsByCfdiUuids(actor, uuids),
       async expensesByCfdiUuids(actor, uuids) {
@@ -197,7 +174,7 @@ export function createApp({ db, auth, version, logRequests, ai = null, photos = 
       names: (actor, ids) => suppliers.names(actor, ids),
       paidFor: (actor, expenseId) => suppliers.paidFor(actor, 'expense', expenseId),
     },
-    inTransaction: (fn) => db.transaction((tx) => fn(expensesUnit(tx, users))),
+    inTransaction: (fn) => db.transaction((tx) => fn(expensesTx(tx, users))),
   })
   const services = createServicesService({
     repo: createServicesRepo(db),
