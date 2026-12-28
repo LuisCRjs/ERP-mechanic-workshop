@@ -217,7 +217,7 @@ export function ExpenseForm({
 
       {fromPdf ? (
         <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-          La IA leyó esta factura del PDF: revisa conceptos, importes e IVA antes de guardar.
+          La IA leyó esta factura del PDF. Revisa qué incluye, los importes y el IVA antes de guardar.
         </p>
       ) : null}
       {aiNote ? (
@@ -230,7 +230,7 @@ export function ExpenseForm({
           {aiNote.parts.length ? (
             <p className="flex items-start gap-1.5">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden />
-              Esta factura trae refacciones ({aiNote.parts.join(', ')}): esas van en una entrada al almacén; quítalas de aquí si las vas a capturar allá.
+              Esta factura trae refacciones ({aiNote.parts.join(', ')}). Regístralas en Entradas para que se sumen al almacén y quítalas de aquí.
             </p>
           ) : null}
         </div>
@@ -283,7 +283,7 @@ export function ExpenseForm({
               </label>
             ))}
           </div>
-          {terms === 'credit' ? <p className="text-xs text-muted-foreground">Queda en Por pagar hasta que se pague.</p> : null}
+          {terms === 'credit' ? <p className="text-xs text-muted-foreground">Lo verás en Por pagar hasta que lo pagues.</p> : null}
         </fieldset>
         {terms === 'credit' ? (
           <div className="sm:col-span-2">

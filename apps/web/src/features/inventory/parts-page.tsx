@@ -67,7 +67,7 @@ export function PartsPage({ filters, onSearch }: { filters: SearchPartsInput; on
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Refacciones</h1>
-          <p className="text-muted-foreground">Busca por código, número de parte, número original, nombre o marca.</p>
+          <p className="text-muted-foreground">Busca por nombre, marca, código o número de parte.</p>
         </div>
         {canEdit ? (
           <Button asChild>

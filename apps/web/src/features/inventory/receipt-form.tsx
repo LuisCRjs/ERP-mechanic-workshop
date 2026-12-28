@@ -12,6 +12,7 @@ import {
   type SupplierFormValues,
   IVA_RATE_PERCENT,
   PART_UNIT_LABELS,
+  type PartRequest,
   type PartUnit,
   type Receipt,
   type ReceiptFormValues,
@@ -38,6 +39,7 @@ import { SupplierPicker } from '@/features/suppliers/supplier-picker'
 import { workshopQueryOptions } from '@/features/workshop/api'
 import type { CfdiInvoice } from './cfdi'
 import { CfdiButton, type PendingConcept, PendingConcepts, type ProposalsState } from './cfdi-import'
+import { ExpectedParts, useExpectedParts } from './expected-parts'
 import { proposeParts, useSaveReceipt } from './api'
 import { PartPicker } from './part-picker'
 
@@ -98,6 +100,7 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
   const cfdiUuid = watch('cfdiUuid')
   const lines = watch('lines')
   const terms = watch('paymentTerms')
+  const expected = useExpectedParts(watch('supplierId')).filter((r) => !lines.some((l) => l.partId === r.part.id))
   const receivedOn = watch('receivedOn')
 
   const amountOf = (quantity: unknown, unitCost: unknown) => {
@@ -182,6 +185,15 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
     setInfo((m) => ({ ...m, [part.id]: infoOf(part) }))
     append({ partId: part.id, quantity: l.quantity, unitCost: l.unitCost, supplierCode: l.code })
     setPending((ps) => ps.filter((_, i) => i !== index))
+  }
+
+  /** Agrega una pieza que se esperaba de este proveedor; si viene de un concepto de la factura, con sus datos. */
+  function addExpected(r: PartRequest, from?: PendingConcept['line']) {
+    const p = r.part
+    // La misma pieza puede esperarse para varias órdenes: va en un solo renglón.
+    const total = expected.filter((x) => x.part.id === p.id).reduce((n, x) => n + Number(x.quantity), 0)
+    setInfo((m) => ({ ...m, [p.id]: { code: p.code, name: p.name, detail: [p.brandName, p.partNumber].filter(Boolean).join(' '), unit: p.unit } }))
+    append({ partId: p.id, quantity: from?.quantity ?? String(total), unitCost: from?.unitCost ?? r.quotedCost ?? '', supplierCode: from?.code })
   }
 
   /** Al elegir proveedor se propone contado o crédito con su plazo. */
@@ -311,7 +323,7 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
 
       {fromPdf ? (
         <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-          La IA leyó esta factura del PDF: revisa cantidades, costos y el total antes de guardar. Con el XML los datos salen exactos.
+          La IA leyó esta factura del PDF. Revisa cantidades, costos y total antes de guardar. Si tienes el archivo XML, úsalo: los datos salen exactos.
         </p>
       ) : null}
 
@@ -332,12 +344,19 @@ export function ReceiptForm({ receipt, onSaved, onCancel }: { receipt?: Receipt;
         onLink={linkPending}
         onSkip={(i) => setPending((ps) => ps.filter((_, j) => j !== i))}
         onExpense={moveToExpense}
+        expected={expected}
+        onExpected={(index, r) => {
+          addExpected(r, pending[index]!.line)
+          setPending((ps) => ps.filter((_, j) => j !== index))
+        }}
       />
+
+      <ExpectedParts rows={expected} onAdd={(r) => addExpected(r)} />
 
       {toExpense.length && !allExpense ? (
         <p className="rounded-md border px-3 py-2 text-sm text-muted-foreground">
-          {toExpense.length === 1 ? '1 concepto va' : `${toExpense.length} conceptos van`} a Gastos: al guardar la entrada se abre el gasto
-          ya llenado.{' '}
+          {toExpense.length === 1 ? '1 cosa de la factura va' : `${toExpense.length} cosas de la factura van`} a Gastos. Al guardar la entrada se abre
+          el gasto ya llenado.{' '}
           <button
             type="button"
             className="underline"

@@ -16,7 +16,7 @@ import type { SessionUser } from '@/features/auth/session'
 import { logoUrl } from '@/features/workshop/api'
 import { THEME_MODE_LABELS, type ThemeMode, useThemeMode } from '@/lib/theme'
 import { cn } from '@/lib/utils'
-import { HOME_ITEM, isActive, type NavItem, type NavSection, SEARCH_ITEM, sectionsFor } from './navigation'
+import { canVisit, isActive, type NavItem, type NavSection, SEARCH_ITEM, sectionsFor, topItemsFor } from './navigation'
 import { useSidebar } from './sidebar-store'
 
 const usePathname = () => useRouterState({ select: (s) => s.location.pathname })
@@ -29,11 +29,14 @@ const usePathname = () => useRouterState({ select: (s) => s.location.pathname })
 export function Sidebar({
   user,
   workshop,
+  pendingCount = 0,
   onLogout,
 }: {
   user: SessionUser
   /** Mientras carga, se muestra el nombre genérico. */
   workshop?: Workshop
+  /** Pendientes: junto a Inicio (mostrador) o a Mis órdenes (mecánico). */
+  pendingCount?: number
   onLogout: () => void
 }) {
   const { mode, setMode } = useThemeMode()
@@ -74,11 +77,11 @@ export function Sidebar({
       >
         <div className="flex h-14 shrink-0 items-center gap-2 border-b px-3">
           <WorkshopBrand workshop={workshop} />
-          <SearchButton active={isActive(SEARCH_ITEM.to, pathname)} className="ml-auto" />
+          {canVisit(user.role, SEARCH_ITEM.to) ? <SearchButton active={isActive(SEARCH_ITEM.to, pathname)} className="ml-auto" /> : null}
           <button
             type="button"
             aria-label="Cerrar menú"
-            className="rounded-md p-1.5 text-muted-foreground hover:bg-muted md:hidden"
+            className="ml-auto rounded-md p-1.5 text-muted-foreground hover:bg-muted md:hidden"
             onClick={() => setMobileOpen(false)}
           >
             <X className="size-4" aria-hidden />
@@ -87,9 +90,11 @@ export function Sidebar({
 
         <nav className="flex-1 overflow-y-auto px-2 py-3 text-sm">
           <ul className="grid gap-0.5">
-            <li>
-              <NavLink item={HOME_ITEM} active={isActive(HOME_ITEM.to, pathname)} />
-            </li>
+            {topItemsFor(user.role).map((item, i) => (
+              <li key={item.to}>
+                <NavLink item={item} active={isActive(item.to, pathname)} count={i === 0 ? pendingCount : 0} />
+              </li>
+            ))}
           </ul>
           {sections.map((section) => (
             <Section
@@ -223,7 +228,7 @@ function Section({
   )
 }
 
-function NavLink({ item, active }: { item: NavItem; active: boolean }) {
+function NavLink({ item, active, count = 0 }: { item: NavItem; active: boolean; count?: number }) {
   const Icon = item.icon
   return (
     <Link
@@ -236,6 +241,12 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
     >
       <Icon className="size-4 shrink-0" aria-hidden />
       {item.label}
+      {count > 0 ? (
+        <span className="ml-auto rounded-full bg-primary px-1.5 text-xs text-primary-foreground tabular-nums">
+          {count}
+          <span className="sr-only"> pendientes</span>
+        </span>
+      ) : null}
     </Link>
   )
 }

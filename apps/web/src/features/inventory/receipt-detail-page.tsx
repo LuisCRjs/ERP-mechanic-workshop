@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentUser } from '@/features/auth/session'
 import { readApiError } from '@/lib/api'
+import { expectedText, useExpectedParts } from './expected-parts'
 import { useApplyReceipt, useCancelReceipt, useDeleteReceipt } from './api'
 import { canManageInventory } from './permissions'
 import { formatDay, ReceiptStatusBadge } from './receipts-page'
@@ -23,6 +24,9 @@ export function ReceiptDetailPage({ receipt }: { receipt: Receipt }) {
   const apply = useApplyReceipt()
   const cancel = useCancelReceipt()
   const remove = useDeleteReceipt()
+  const expected = useExpectedParts(receipt.status === 'draft' ? receipt.supplier.id : '').filter((r) =>
+    receipt.lines.some((l) => l.part.id === r.part.id),
+  )
   const [confirm, setConfirm] = useState<Confirm>(null)
   const [reason, setReason] = useState('')
   const busy = apply.isPending || cancel.isPending || remove.isPending
@@ -161,12 +165,23 @@ export function ReceiptDetailPage({ receipt }: { receipt: Receipt }) {
             </DialogTitle>
             <DialogDescription>
               {confirm === 'apply'
-                ? 'Se sumarán las existencias y se actualizará el último costo (y los precios con margen) de cada refacción. Ya no se podrá editar.'
+                ? 'Las piezas se suman al almacén y se actualizan su costo y los precios que dependen de él. Después ya no podrás editar la entrada.'
                 : confirm === 'cancel'
-                  ? 'Se restarán las existencias que sumó y el costo regresará al anterior. Queda registrado quién la canceló y por qué.'
-                  : 'El borrador no afectó existencias; se borra por completo.'}
+                  ? 'Las piezas se restan del almacén y vuelve el costo anterior. Se guarda quién la canceló y por qué.'
+                  : 'Se borra por completo. No cambia nada en el almacén.'}
             </DialogDescription>
           </DialogHeader>
+          {confirm === 'apply' && expected.length ? (
+            <div className="grid gap-1 rounded-md border p-3 text-sm">
+              <p className="font-medium">Trae piezas pedidas para estas órdenes:</p>
+              <ul className="grid gap-1">
+                {expected.map((r) => (
+                  <li key={r.id}>{expectedText(r)}</li>
+                ))}
+              </ul>
+              <p className="text-muted-foreground">Se marcarán como recibidas. Si llegaron menos, el resto sigue por llegar.</p>
+            </div>
+          ) : null}
           {confirm === 'cancel' ? (
             <Textarea aria-label="Motivo de la cancelación" placeholder="Motivo (obligatorio)" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
           ) : null}

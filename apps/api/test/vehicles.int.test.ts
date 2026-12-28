@@ -201,8 +201,8 @@ describe('/api/vehicles', () => {
       expect((await env.request('/api/vehicles')).status).toBe(401)
     })
 
-    it('el mecánico consulta pero no crea ni edita', async () => {
-      expect((await env.request('/api/vehicles', { cookie: mechanicCookie })).status).toBe(200)
+    it('el mecánico no tiene acceso', async () => {
+      expect((await env.request('/api/vehicles', { cookie: mechanicCookie })).status).toBe(403)
       const post = await env.request('/api/vehicles', { method: 'POST', cookie: mechanicCookie, body: data() })
       expect(post.status).toBe(403)
       const put = await env.request(`/api/vehicles/${versa.id}`, { method: 'PUT', cookie: mechanicCookie, body: data() })

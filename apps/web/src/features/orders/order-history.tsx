@@ -5,6 +5,10 @@ import {
   type FieldChanges,
   formatMoney,
   formatQuantity,
+  INSPECTION_LABELS,
+  INSPECTION_RESULT_LABELS,
+  PHOTO_STAGE_LABELS,
+  WORK_STOP_LABELS,
   ITEM_FIELD_LABELS,
   ITEM_KIND_LABELS,
   type ItemSnapshot,
@@ -31,15 +35,18 @@ export function OrderHistory({ orderId }: { orderId: string }) {
   ) : isError ? (
     <p className="text-sm text-destructive">No se pudo cargar el historial.</p>
   ) : data.length === 0 ? (
-    <p className="text-sm text-muted-foreground">Sin movimientos registrados.</p>
+    <p className="text-sm text-muted-foreground">Todavía no hay cambios en esta orden.</p>
   ) : (
     <ol aria-label="Historial" className="grid gap-4">
-      {[...data].reverse().map((event) => (
+      {groupInspection([...data].reverse()).map(([event, ...rest]) => (
         <li key={event.id} className="grid gap-1 border-l-2 pl-4 text-sm">
           <p>
-            <span className="font-medium">{event.actor.name}</span> {summary(event)}
+            <span className="font-medium">{event.actor.name}</span>{' '}
+            {summary(event, rest)}
           </p>
-          <Details event={event} />
+          {[event, ...rest].map((e) => (
+            <Details key={e.id} event={e} />
+          ))}
           <time className="text-xs text-muted-foreground" dateTime={event.at.toISOString()}>
             {formatDateTime(event.at)}
           </time>
@@ -47,6 +54,17 @@ export function OrderHistory({ orderId }: { orderId: string }) {
       ))}
     </ol>
   )
+}
+
+/** La revisión se guarda punto por punto: los seguidos de la misma persona se muestran juntos. */
+function groupInspection(events: OrderEvent[]): [OrderEvent, ...OrderEvent[]][] {
+  const groups: [OrderEvent, ...OrderEvent[]][] = []
+  for (const e of events) {
+    const last = groups.at(-1)
+    if (e.action === 'inspection_updated' && last?.[0].action === 'inspection_updated' && last[0].actor.id === e.actor.id) last.push(e)
+    else groups.push([e])
+  }
+  return groups
 }
 
 const itemText = (item: ItemSnapshot) =>
@@ -64,8 +82,21 @@ const discountText = (d: DiscountSnapshot) =>
 const paymentText = (p: PaymentSnapshot) =>
   `${CUSTOMER_PAYMENT_KIND_LABELS[p.kind].toLowerCase()} de ${formatMoney(p.amount)} (${PAYMENT_METHOD_LABELS[p.method].toLowerCase()})`
 
+const PART_STEP_TEXT: Record<Extract<OrderEvent, { action: 'part_tracking' }>['data']['step'], string> = {
+  ordered: 'pidió la pieza',
+  arrived: 'recibió la pieza',
+  not_arrived: 'corrigió que la pieza no ha llegado',
+  cancelled: 'canceló el pedido de la pieza',
+  captured: 'capturó la entrada de la pieza',
+  rejected: 'reportó que la pieza no le queda',
+  returned: 'devolvió la pieza',
+  kept: 'dejó en almacén la pieza',
+  price_kept: 'respetó el precio cotizado de la pieza',
+  price_reauthorized: 'mandó a reautorizar el precio de la pieza',
+}
+
 /** Frase de lo que pasó, después del nombre de quien lo hizo. */
-function summary(event: OrderEvent): string {
+function summary(event: OrderEvent, rest: OrderEvent[] = []): string {
   switch (event.action) {
     case 'created':
       return 'recibió el vehículo y abrió la orden'
@@ -78,13 +109,46 @@ function summary(event: OrderEvent): string {
       return `cambió el estado de ${ORDER_STATUS_LABELS[from]} a ${ORDER_STATUS_LABELS[to]}`
     }
     case 'item_added':
-      return `agregó ${ITEM_KIND_LABELS[event.data.item.kind].toLowerCase()}: ${itemText(event.data.item)}`
+      return `agregó ${ITEM_KIND_LABELS[event.data.item.kind].toLowerCase()}: ${itemText(event.data.item)}${
+        event.data.requested ? `, pedida como «${event.data.requested}»` : ''
+      }`
     case 'item_updated':
       return `modificó la partida «${event.data.item.description}»`
     case 'item_removed':
       return `quitó la partida: ${itemText(event.data.item)}`
     case 'discount_changed':
       return `cambió el descuento global de ${discountText(event.data.from)} a ${discountText(event.data.to)}`
+    case 'mechanic_assigned':
+      return event.data.to ? `asignó la orden a ${event.data.to}` : `quitó a ${event.data.from} de la orden`
+    case 'diagnosis_updated':
+      return event.data.to ? 'escribió el diagnóstico' : 'borró el diagnóstico'
+    case 'quote_sent':
+      return event.data.sent ? 'marcó la cotización como enviada al cliente' : 'marcó la cotización como no enviada'
+    case 'pending_taken':
+      return event.data.taken ? 'tomó el pendiente' : 'soltó el pendiente'
+    case 'part_tracking':
+      return `${PART_STEP_TEXT[event.data.step]}: ${event.data.description} × ${formatQuantity(event.data.quantity)}${
+        event.data.supplier ? ` (${event.data.supplier})` : ''
+      }`
+    case 'work_timer':
+      return event.data.step === 'paused' ? 'pausó el trabajo' : 'empezó o reanudó el trabajo'
+    case 'drafts_added':
+      return `${event.data.package ? `agregó el paquete «${event.data.package}»:` : 'pidió'} ${event.data.items.map((i) => `${i.description} × ${formatQuantity(i.quantity)}`).join(', ')}`
+    case 'draft_removed':
+      return event.data.reason ? `no agregó «${event.data.description}», que pidió el mecánico` : `quitó «${event.data.description}» de lo que faltaba elegir`
+    case 'task_done':
+      return `${event.data.done ? 'terminó' : 'desmarcó'}: ${event.data.description}`
+    case 'inspection_updated': {
+      // Un punto corregido cuenta una sola vez.
+      const points = new Set([event, ...rest].map((e) => (e.action === 'inspection_updated' ? e.data.point : null)))
+      return points.size === 1 ? 'revisó un punto' : `revisó ${points.size} puntos`
+    }
+    case 'photo_added':
+      return `agregó una foto (${PHOTO_STAGE_LABELS[event.data.stage].toLowerCase()})`
+    case 'photo_removed':
+      return `borró una foto (${PHOTO_STAGE_LABELS[event.data.stage].toLowerCase()})`
+    case 'note_added':
+      return 'anotó un avance'
     case 'payment_created':
       return `registró ${event.data.kind === 'refund' ? 'una' : 'un'} ${paymentText(event.data)}`
     case 'payment_cancelled':
@@ -128,6 +192,26 @@ function Details({ event }: { event: OrderEvent }) {
       return <ChangeList changes={event.data.changes} labels={RECEPTION_FIELD_LABELS} valueText={receptionValueText} />
     case 'item_updated':
       return <ChangeList changes={event.data.changes} labels={ITEM_FIELD_LABELS} valueText={itemValueText} />
+    case 'diagnosis_updated':
+      return event.data.to ? <p className="whitespace-pre-line text-muted-foreground">{event.data.to}</p> : null
+    case 'work_timer':
+      return event.data.reason ? (
+        <p className="text-muted-foreground">{[WORK_STOP_LABELS[event.data.reason], event.data.note].filter(Boolean).join(': ')}</p>
+      ) : null
+    case 'draft_removed':
+      return event.data.reason ? <p className="whitespace-pre-line text-muted-foreground">{event.data.reason}</p> : null
+    case 'inspection_updated':
+      return (
+        <p className="text-muted-foreground">
+          {INSPECTION_LABELS[event.data.point] ?? event.data.point}:{' '}
+          {event.data.to ? INSPECTION_RESULT_LABELS[event.data.to].toLowerCase() : 'sin revisar'}
+          {event.data.note ? `, ${event.data.note}` : ''}
+        </p>
+      )
+    case 'part_tracking':
+      return event.data.note ? <p className="whitespace-pre-line text-muted-foreground">{event.data.note}</p> : null
+    case 'note_added':
+      return <p className="whitespace-pre-line text-muted-foreground">{event.data.text}</p>
     case 'payment_cancelled':
       return <p className="whitespace-pre-line text-muted-foreground">Motivo: {event.data.reason}</p>
     case 'status_changed': {

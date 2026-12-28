@@ -19,7 +19,7 @@ export function PayablesPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Cuentas por pagar</h1>
           <p className="text-muted-foreground">
-            Entradas y gastos a crédito con saldo (menos pagos y notas de crédito), de lo que vence primero a lo último. Para pagar, entra al proveedor.
+            Lo que el taller les debe a los proveedores.
           </p>
         </div>
         <Button variant="outline" asChild>

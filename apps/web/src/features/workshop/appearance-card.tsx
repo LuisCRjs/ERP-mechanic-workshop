@@ -55,7 +55,7 @@ export function AppearanceCard({ workshop }: { workshop: Workshop }) {
       <CardHeader>
         <CardTitle>Color del taller</CardTitle>
         <CardDescription>
-          Se usa en botones, el menú y la cotización. Al elegirlo ves la app con ese color; guárdalo para que lo vean todos.
+          El color de los botones, el menú y las cotizaciones.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap items-start gap-x-10 gap-y-6">

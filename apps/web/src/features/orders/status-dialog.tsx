@@ -6,6 +6,7 @@ import {
   formatMoney,
   formatOrderNumber,
   fromHundredths,
+  isPartReady,
   formatQuantity,
   ORDER_STATUS_LABELS,
   type OrderDetail,
@@ -36,12 +37,14 @@ import { Textarea } from '@/components/ui/textarea'
 import { useCurrentUser } from '@/features/auth/session'
 import { readApiError } from '@/lib/api'
 import { orderStockQueryOptions, ordersKeys, useChangeOrderStatus } from './api'
+import { PartSituationText } from './part-situation'
+import { orderPartsQueryOptions } from './parts-api'
 import { showServerErrors } from './server-errors'
 
 const DESCRIPTIONS: Record<StatusChange['kind'], (from: string, to: string) => string> = {
   forward: (from, to) => `La orden pasará de ${from} a ${to}.`,
   back: (from, to) => `La orden regresará de ${from} a ${to}.`,
-  cancel: () => 'La orden quedará cerrada: ya no se podrá editar la recepción ni la cotización.',
+  cancel: () => 'La orden se cierra y ya no se podrá cambiar nada en ella.',
   reopen: (from, to) => `La orden dejará de estar ${from.toLowerCase()} y volverá a ${to}.`,
 }
 
@@ -65,6 +68,10 @@ export function StatusDialog({
   const reasonRequired = !!change?.reasonRequired || credit
   const effect = change ? stockEffect(order.status, change.to) : null
   const { data: stock } = useQuery({ ...orderStockQueryOptions(order.id), enabled: !!effect })
+  // El mostrador sí puede terminarla con piezas pendientes, pero se le avisa.
+  const finishing = effect === 'issue'
+  const { data: tracks } = useQuery({ ...orderPartsQueryOptions(order.id), enabled: finishing })
+  const notReady = finishing ? (tracks ?? []).filter((t) => !isPartReady(t.situation)) : []
   const {
     register,
     handleSubmit,
@@ -134,7 +141,7 @@ export function StatusDialog({
                   <p className="text-muted-foreground">
                     {blocked
                       ? 'Registra el cobro antes de entregar. Solo el Administrador puede entregarla a crédito.'
-                      : 'Se entregará a crédito y quedará en Por cobrar. Escribe el motivo.'}
+                      : 'El cliente se lleva el vehículo y queda debiendo; lo verás en Por cobrar. Escribe el motivo.'}
                   </p>
                 </div>
               ) : null}
@@ -143,6 +150,22 @@ export function StatusDialog({
                   Tiene {formatMoney(fromHundredths(toHundredths(order.total) - balance))} cobrados: después de cancelar,
                   registra la devolución en Cobros.
                 </p>
+              ) : null}
+              {notReady.length ? (
+                <div className="grid gap-1 rounded-md border border-warning/40 p-3 text-sm">
+                  <p className="flex items-center gap-2 font-medium text-warning">
+                    <AlertTriangle className="size-4 shrink-0" aria-hidden />
+                    {notReady.length === 1 ? 'Falta que llegue una pieza' : `Falta que lleguen ${notReady.length} piezas`}
+                  </p>
+                  <ul>
+                    {notReady.map((t) => (
+                      <li key={t.itemId}>
+                        {t.description}: <PartSituationText part={t} className="text-sm" />
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-muted-foreground">Si ya están puestas, primero márcalas con “Ya llegó” en la pestaña Trabajo.</p>
+                </div>
               ) : null}
               {effect && stock ? (
                 <StockChanges
@@ -254,7 +277,7 @@ function StockChanges({
         {negative ? (
           <p className="flex items-center gap-2 text-destructive">
             <AlertTriangle className="size-4 shrink-0" aria-hidden />
-            Alguna existencia quedará negativa: falta registrar una entrada o hacer un ajuste.
+            Según el sistema no hay suficientes piezas. Falta registrar la compra o corregir la existencia.
           </p>
         ) : null}
       </section>
@@ -276,7 +299,7 @@ function StockChanges({
             </li>
           ))}
         </ul>
-        <p className="text-muted-foreground">Vuelven a salir cuando la orden se termine otra vez.</p>
+        <p className="text-muted-foreground">Se descontarán de nuevo cuando la orden se termine.</p>
       </section>
     )
   }
@@ -285,7 +308,7 @@ function StockChanges({
     <fieldset className="grid gap-2 rounded-md border p-3 text-sm">
       <legend className="px-1 font-medium">¿Qué piezas regresan al almacén?</legend>
       <p className="text-muted-foreground">
-        Marca las que regresan físicamente. Las demás (por ejemplo, una pieza que ya quedó instalada) se quedan como salida.
+        Marca solo las que vas a guardar otra vez. Las que ya quedaron puestas en el vehículo déjalas sin marcar.
       </p>
       {out.map((l) => (
         <label key={l.itemId} className="flex items-center gap-2">

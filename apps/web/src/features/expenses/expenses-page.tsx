@@ -44,7 +44,7 @@ export function ExpensesPage({ filters, onSearch }: { filters: SearchExpensesInp
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Gastos</h1>
-          <p className="text-muted-foreground">Lo que se paga y se consume: combustible, comida, servicios externos… No suma existencias.</p>
+          <p className="text-muted-foreground">Combustible, comida, renta, herramienta…</p>
         </div>
         <Button asChild>
           <Link to="/expenses/new">
@@ -186,7 +186,7 @@ function Summary({ data, month, onCategory }: { data: ExpenseList; month?: strin
           })}
         </ul>
       ) : (
-        <p className="text-sm text-muted-foreground">Sin gastos en este periodo.</p>
+        <p className="text-sm text-muted-foreground">No hay gastos en estas fechas.</p>
       )}
     </section>
   )

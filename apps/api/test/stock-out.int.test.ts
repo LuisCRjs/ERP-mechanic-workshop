@@ -100,7 +100,7 @@ beforeAll(async () => {
   expect(res.status).toBe(201)
   receptionCookie = await env.login('rec-salidas@x.com', 'secreto-123')
   bujia = await env.createPart(adminCookie, { name: 'Bujía salidas', lastCost: '50', initialStock: '10' })
-  balata = await env.createPart(adminCookie, { name: 'Balata salidas', lastCost: '200', initialStock: '1' })
+  balata = await env.createPart(adminCookie, { name: 'Zapata salidas', lastCost: '200', initialStock: '1' })
   const customer = await json(
     await call('POST', '/api/customers', { name: 'Cliente Salidas', phone: '5512340000', email: null, rfc: null, address: null, notes: null }),
     201,

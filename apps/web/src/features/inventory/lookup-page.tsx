@@ -55,7 +55,7 @@ export function LookupPage() {
     <div className="grid gap-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Consulta por vehículo</h1>
-        <p className="text-muted-foreground">¿Qué tengo para este carro? Elige el vehículo y ve sus refacciones por tipo.</p>
+        <p className="text-muted-foreground">Elige un vehículo y ve qué refacciones le quedan.</p>
       </div>
 
       <section className="grid gap-3 rounded-lg border bg-background p-4">
@@ -115,8 +115,7 @@ export function LookupPage() {
             <p className="text-muted-foreground">Buscando…</p>
           ) : parts.length === 0 ? (
             <p className="rounded-lg border bg-background p-6 text-center text-muted-foreground">
-              Todavía no hay refacciones ligadas a este vehículo. Las que salgan en órdenes terminadas de este modelo aparecerán solas.
-              {canEdit ? ' Agrégalas aquí o desde la cotización: al usar una pieza en una orden, se ofrece guardarla.' : null}
+              Todavía no hay refacciones para este vehículo.
             </p>
           ) : (
             [...groups.entries()].map(([name, items]) => (
@@ -233,7 +232,7 @@ function AddPartToVehicle({ target, onClose }: { target: Target; onClose: () => 
     if (from && to && from > to) return toast.error('El año final debe ser igual o posterior al inicial')
     try {
       await add.mutateAsync({ partId: part.id, data: { modelId: target.modelId, yearFrom: from, yearTo: to, note: null } })
-      toast.success(`${part.label} ligada a ${target.label}`)
+      toast.success(`Guardado: ${part.label} le queda a ${target.label}`)
       onClose()
     } catch (err) {
       toast.error(readApiError(err).message)

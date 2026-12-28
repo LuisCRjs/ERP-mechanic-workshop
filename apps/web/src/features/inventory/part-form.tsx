@@ -543,7 +543,7 @@ function ReferencesSection() {
       <summary className="cursor-pointer font-medium">
         Número original y otros números (opcional)
         <span className="block text-sm font-normal text-muted-foreground">
-          El número de la armadora que viene en la caja. Las refacciones con el mismo número salen como equivalentes.
+          Los números que vienen en la caja.
         </span>
       </summary>
       {fields.map((f, i) => (

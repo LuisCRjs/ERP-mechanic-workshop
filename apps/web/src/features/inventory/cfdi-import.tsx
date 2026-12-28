@@ -7,6 +7,7 @@ import {
   type Part,
   PART_UNIT_LABELS,
   type PartProposal,
+  type PartRequest,
   type PartSummary,
 } from '@erp/shared'
 import { useQueryClient } from '@tanstack/react-query'
@@ -19,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useCurrentUser } from '@/features/auth/session'
 import { resolveVehicleModel } from '@/features/vehicles/api'
+import { expectedText } from './expected-parts'
 import { readApiError } from '@/lib/api'
 import { brandsQueryOptions, categoriesQueryOptions, matchCfdi, readInvoicePdf, useAddApplication, useSaveBrand, useSaveCategory } from './api'
 import { type CfdiInvoice, type CfdiLine, parseCfdi } from './cfdi'
@@ -151,6 +153,8 @@ export function PendingConcepts({
   onLink,
   onSkip,
   onExpense,
+  expected = [],
+  onExpected,
 }: {
   items: PendingConcept[]
   proposals: ProposalsState
@@ -159,6 +163,9 @@ export function PendingConcepts({
   onSkip: (index: number) => void
   /** Es gasto: se registrará en Gastos al guardar la entrada. */
   onExpense: (index: number) => void
+  /** Piezas pedidas a este proveedor para una orden: probablemente el concepto es una de ellas. */
+  expected?: PartRequest[]
+  onExpected?: (index: number, request: PartRequest) => void
 }) {
   const [creating, setCreating] = useState<{ index: number; defaults: Partial<CreatePartFormValues> } | null>(null)
   const [preparing, setPreparing] = useState<number | null>(null)
@@ -238,14 +245,13 @@ export function PendingConcepts({
   }
 
   return (
-    <section className="grid gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4" aria-label="Conceptos por ligar">
+    <section className="grid gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4" aria-label="Falta identificar">
       <div>
-        <h2 className="font-medium">Conceptos por ligar ({items.length})</h2>
+        <h2 className="font-medium">Falta identificar ({items.length})</h2>
         <p className="text-sm text-muted-foreground">
-          No se reconocieron en el catálogo. {proposals === 'ready' ? 'La IA propone qué es cada uno: revisa y confirma.' : null}
-          {proposals === 'loading' ? 'La IA está revisando qué es cada uno…' : null}
-          {proposals === 'unavailable' ? 'Elige la refacción de cada uno o dala de alta.' : null} La próxima factura de este
-          proveedor ya los reconocerá.
+          El sistema no reconoció esto de la factura. {proposals === 'ready' ? 'La IA sugiere qué es cada cosa: revisa y confirma.' : null}
+          {proposals === 'loading' ? 'La IA está revisando qué es cada cosa…' : null}
+          {proposals === 'unavailable' ? 'Elige qué refacción es, o agrégala como nueva.' : null}
         </p>
       </div>
       {items.map(({ line: l, proposal: p }, i) => (
@@ -284,6 +290,18 @@ export function PendingConcepts({
                   </Button>
                 </div>
               ) : null}
+              {onExpected && expected.length ? (
+                <div className="grid gap-2">
+                  <p className="text-muted-foreground">¿Es una de las piezas que pediste?</p>
+                  <div className="flex flex-wrap gap-2">
+                    {expected.map((r) => (
+                      <Button key={r.id} type="button" variant="outline" size="sm" onClick={() => onExpected(i, r)}>
+                        {expectedText(r)}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               <PartPicker
                 id={`pending-${i}`}
                 onPick={(part) => onLink(i, part)}
@@ -320,8 +338,8 @@ export function PendingConcepts({
             <DialogTitle>Nueva refacción</DialogTitle>
             <DialogDescription>
               {items[creating?.index ?? -1]?.proposal
-                ? 'Datos propuestos por la IA a partir de la factura: revísalos antes de guardar.'
-                : 'Alta rápida desde la factura; los demás datos se completan después en Refacciones.'}
+                ? 'La IA llenó estos datos con la factura. Revísalos antes de guardar.'
+                : 'Llena lo básico; lo demás puede esperar.'}
             </DialogDescription>
           </DialogHeader>
           {creating !== null ? (

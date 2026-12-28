@@ -63,7 +63,7 @@ export function PartSuppliersSection({ part, showPrices }: { part: Part; showPri
         </div>
       ) : null}
       {data.length === 0 && !adding ? (
-        <p className="text-sm text-muted-foreground">Aparecen solos al aplicar entradas; también se pueden agregar a mano.</p>
+        <p className="text-sm text-muted-foreground">Todavía no hay proveedores.</p>
       ) : (
         <div className="flex flex-wrap gap-3">
           {data.map((s) => (

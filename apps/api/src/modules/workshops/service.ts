@@ -1,18 +1,12 @@
 import { LOGO_MAX_BYTES, type Workshop, type WorkshopAppearanceInput, type WorkshopSettingsInput } from '@erp/shared'
 import { BusinessError, notFound } from '../../lib/errors.ts'
+import { imageType } from '../../lib/images.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
 import type { WorkshopRow, WorkshopsRepo } from './repo.ts'
 
 type Actor = Pick<SessionUser, 'workshopId'>
 
 const toWorkshop = (r: WorkshopRow): Workshop => ({ ...r })
-
-/** Tipo real de la imagen por sus primeros bytes (no se confía en el Content-Type). */
-function imageType(data: Buffer): 'image/png' | 'image/jpeg' | null {
-  if (data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png'
-  if (data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return 'image/jpeg'
-  return null
-}
 
 export function createWorkshopsService({ repo }: { repo: WorkshopsRepo }) {
   return {

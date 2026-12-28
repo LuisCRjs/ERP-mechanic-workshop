@@ -251,6 +251,12 @@ export function createSuppliersService({ repo, audit, returns, users, documents,
       return row && { id: row.id, name: row.name, active: row.active, creditDays: row.creditDays, rfc: row.rfc }
     },
 
+    /** Nombre y teléfono, para pedirles piezas. */
+    async contacts(actor: SessionUser, ids: string[]) {
+      const rows = await repo.getMany(actor.workshopId, [...new Set(ids)])
+      return rows.map((r) => ({ id: r.id, name: r.name, phone: r.phone, active: r.active }))
+    },
+
     async names(actor: SessionUser, ids: string[]) {
       return (await repo.getMany(actor.workshopId, [...new Set(ids)])).map((r) => ({ id: r.id, name: r.name }))
     },

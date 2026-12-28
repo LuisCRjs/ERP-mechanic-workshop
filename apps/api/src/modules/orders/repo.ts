@@ -1,5 +1,6 @@
-import { and, asc, count, type DbConn, desc, eq, inArray, orderItems, orderSequences, or, serviceOrders, sql } from '@erp/db'
+import { and, asc, count, type DbConn, desc, eq, inArray, notInArray, orderItems, orderNotes, orderSequences, or, serviceOrders, sql } from '@erp/db'
 import {
+  CLOSED_ORDER_STATUSES,
   type OrderDiscountInput,
   type OrderItemInput,
   type OrderReceptionInput,
@@ -73,11 +74,13 @@ export function createOrdersRepo(db: DbConn) {
         statusBeforeCancel: OrderStatus | null
         cancelReason: string | null
         deliveredAt: Date | null
+        approvedAt: Date | null
       },
     ) {
       const [row] = await db
         .update(serviceOrders)
-        .set(patch)
+        // Otro estado es otro pendiente: empieza a contar de cero y sin nadie que lo atienda.
+        .set({ ...patch, statusChangedAt: new Date(), quoteSentAt: null, takenById: null })
         .where(and(eq(serviceOrders.workshopId, workshopId), eq(serviceOrders.id, id)))
         .returning()
       return row ?? null
@@ -160,6 +163,68 @@ export function createOrdersRepo(db: DbConn) {
       return row ?? null
     },
 
+    async setPending(workshopId: string, id: string, patch: { quoteSentAt?: Date | null; takenById: string | null }) {
+      const [row] = await db
+        .update(serviceOrders)
+        .set(patch)
+        .where(and(eq(serviceOrders.workshopId, workshopId), eq(serviceOrders.id, id)))
+        .returning()
+      return row ?? null
+    },
+
+    listByStatus(workshopId: string, statuses: OrderStatus[]) {
+      return db
+        .select()
+        .from(serviceOrders)
+        .where(and(eq(serviceOrders.workshopId, workshopId), inArray(serviceOrders.status, statuses)))
+    },
+
+    async setMechanic(workshopId: string, id: string, mechanicId: string | null) {
+      const [row] = await db
+        .update(serviceOrders)
+        .set({ mechanicId })
+        .where(and(eq(serviceOrders.workshopId, workshopId), eq(serviceOrders.id, id)))
+        .returning()
+      return row ?? null
+    },
+
+    async setDiagnosis(workshopId: string, id: string, diagnosis: string | null) {
+      const [row] = await db
+        .update(serviceOrders)
+        .set({ diagnosis })
+        .where(and(eq(serviceOrders.workshopId, workshopId), eq(serviceOrders.id, id)))
+        .returning()
+      return row ?? null
+    },
+
+    /** Órdenes abiertas de un mecánico, de la más antigua a la más reciente. */
+    listOpenByMechanic(workshopId: string, mechanicId: string) {
+      return db
+        .select()
+        .from(serviceOrders)
+        .where(
+          and(
+            eq(serviceOrders.workshopId, workshopId),
+            eq(serviceOrders.mechanicId, mechanicId),
+            notInArray(serviceOrders.status, [...CLOSED_ORDER_STATUSES]),
+          ),
+        )
+        .orderBy(asc(serviceOrders.number))
+    },
+
+    async addNote(workshopId: string, orderId: string, authorId: string, text: string) {
+      await db.insert(orderNotes).values({ workshopId, orderId, authorId, text })
+    },
+
+    /** Avances de la orden, del más reciente al más antiguo. */
+    listNotes(workshopId: string, orderId: string) {
+      return db
+        .select()
+        .from(orderNotes)
+        .where(and(eq(orderNotes.workshopId, workshopId), eq(orderNotes.orderId, orderId)))
+        .orderBy(desc(orderNotes.createdAt))
+    },
+
     async setDiscount(workshopId: string, id: string, discount: OrderDiscountInput) {
       const [row] = await db
         .update(serviceOrders)
@@ -239,7 +304,7 @@ export function createOrdersRepo(db: DbConn) {
     },
 
     /** Agrega la partida al final de la cotización. */
-    async addItem(workshopId: string, orderId: string, data: OrderItemInput) {
+    async addItem(workshopId: string, orderId: string, data: OrderItemInput & { unitCost: string | null }) {
       const next = db
         .select({ n: sql<number>`coalesce(max(${orderItems.position}), 0) + 1` })
         .from(orderItems)
@@ -251,7 +316,7 @@ export function createOrdersRepo(db: DbConn) {
       return row!
     },
 
-    async updateItem(workshopId: string, orderId: string, itemId: string, data: OrderItemInput) {
+    async updateItem(workshopId: string, orderId: string, itemId: string, data: OrderItemInput & { unitCost: string | null }) {
       const [row] = await db
         .update(orderItems)
         .set(data)

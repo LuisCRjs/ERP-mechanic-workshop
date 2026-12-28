@@ -210,6 +210,11 @@ export function createReceipts(ctx: InventoryContext) {
         const lastCostByPart = new Map(lines.map(({ line }) => [line.partId, line.unitCost]))
         for (const [partId, cost] of lastCostByPart) await changeCost(actor, unit, partId, cost, id)
         await unit.repo.setReceiptStatus(actor.workshopId, id, { status: 'applied', appliedById: actor.id, appliedAt: new Date() })
+        await unit.partRequests.receiptApplied(actor, {
+          id,
+          supplierId: receipt.supplierId,
+          lines: lines.map(({ line }) => ({ partId: line.partId, quantity: line.quantity, unitCost: line.unitCost })),
+        })
         // Ya aplicada: cuenta para el último costo con este proveedor.
         for (const partId of lastCostByPart.keys()) await unit.repo.refreshPartSupplier(actor.workshopId, partId, receipt.supplierId)
         await unit.audit.record(actor, { entityType: RECEIPT_AUDIT_ENTITY, entityId: id, action: 'applied', data: {} })
@@ -250,6 +255,7 @@ export function createReceipts(ctx: InventoryContext) {
           cancelledAt: new Date(),
           cancelReason: reason,
         })
+        await unit.partRequests.receiptCancelled(actor, id)
         // Si el último costo de la refacción sigue siendo el que puso esta entrada,
         // regresa al que tenía antes (según la bitácora).
         for (const partId of new Set(lines.map(({ line }) => line.partId))) {

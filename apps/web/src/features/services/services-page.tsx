@@ -54,7 +54,7 @@ export function ServicesPage({ filters, onSearch }: { filters: SearchServicesInp
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Servicios</h1>
-          <p className="text-muted-foreground">Mano de obra a precio fijo o por horas × la tarifa del taller.</p>
+          <p className="text-muted-foreground">Los trabajos que ofreces y cuánto cobras.</p>
         </div>
         {canEdit ? (
           <Button onClick={() => setDialog({})}>

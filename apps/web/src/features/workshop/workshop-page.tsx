@@ -69,7 +69,7 @@ export function WorkshopPage({ workshop }: { workshop: Workshop }) {
     <div className="grid gap-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Taller</h1>
-        <p className="text-muted-foreground">Estos datos salen en las cotizaciones.</p>
+        <p className="text-muted-foreground">Los datos que salen en tus cotizaciones.</p>
       </div>
 
       <LogoCard workshop={workshop} />
@@ -104,7 +104,7 @@ export function WorkshopPage({ workshop }: { workshop: Workshop }) {
         <Card>
           <CardHeader>
             <CardTitle>Cotizaciones</CardTitle>
-            <CardDescription>Los precios se capturan sin IVA; la cotización suma el IVA 16%.</CardDescription>
+            <CardDescription>Escribe los precios sin IVA.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <Field id="laborRate" label="Tarifa de mano de obra por hora (sin IVA)" error={errors.laborRate?.message}>
@@ -161,7 +161,7 @@ function LogoCard({ workshop }: { workshop: Workshop }) {
     <Card>
       <CardHeader>
         <CardTitle>Logo</CardTitle>
-        <CardDescription>PNG o JPG, máximo 1 MB. Aparece en el encabezado de la cotización.</CardDescription>
+        <CardDescription>Imagen PNG o JPG de máximo 1 MB.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap items-center gap-6">
         <div className="flex h-24 w-48 items-center justify-center rounded-md border bg-muted/40">

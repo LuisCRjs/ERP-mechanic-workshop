@@ -6,12 +6,13 @@ import {
   eq,
   inArray,
   serviceCategories,
+  servicePackages,
   services,
   serviceSequences,
   spanishOrder,
   sql,
 } from '@erp/db'
-import type { CategoryInput, ServiceInput } from '@erp/shared'
+import type { CategoryInput, ServiceInput, ServicePackageInput } from '@erp/shared'
 
 /** Escapa los comodines de LIKE para buscar el texto tal cual. */
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, '\\$&')
@@ -91,6 +92,37 @@ export function createServicesRepo(db: DbConn) {
         .from(services)
         .leftJoin(serviceCategories, eq(serviceCategories.id, services.categoryId))
         .where(and(eq(services.workshopId, workshopId), inArray(services.id, ids)))
+    },
+
+    listPackages(workshopId: string) {
+      return db.select().from(servicePackages).where(eq(servicePackages.workshopId, workshopId)).orderBy(asc(spanishOrder(servicePackages.name)))
+    },
+
+    async getPackage(workshopId: string, id: string) {
+      const [row] = await db.select().from(servicePackages).where(and(eq(servicePackages.workshopId, workshopId), eq(servicePackages.id, id)))
+      return row ?? null
+    },
+
+    async createPackage(workshopId: string, data: ServicePackageInput) {
+      const [row] = await db.insert(servicePackages).values({ ...data, workshopId }).returning()
+      return row!
+    },
+
+    async updatePackage(workshopId: string, id: string, data: ServicePackageInput) {
+      const [row] = await db
+        .update(servicePackages)
+        .set(data)
+        .where(and(eq(servicePackages.workshopId, workshopId), eq(servicePackages.id, id)))
+        .returning()
+      return row ?? null
+    },
+
+    async deletePackage(workshopId: string, id: string) {
+      const rows = await db
+        .delete(servicePackages)
+        .where(and(eq(servicePackages.workshopId, workshopId), eq(servicePackages.id, id)))
+        .returning({ id: servicePackages.id })
+      return rows.length > 0
     },
 
     async codeExists(workshopId: string, code: string) {

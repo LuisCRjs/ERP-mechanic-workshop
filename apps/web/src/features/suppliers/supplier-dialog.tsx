@@ -79,7 +79,7 @@ export function SupplierDialog({
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{supplier ? 'Editar proveedor' : 'Nuevo proveedor'}</DialogTitle>
-          <DialogDescription>Con días de crédito, sus entradas se proponen a crédito con ese plazo.</DialogDescription>
+          <DialogDescription>Si te da días de crédito, anótalos.</DialogDescription>
         </DialogHeader>
         <form
           id="supplier-form"

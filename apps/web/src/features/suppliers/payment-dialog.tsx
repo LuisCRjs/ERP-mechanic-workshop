@@ -98,7 +98,7 @@ export function PaymentDialog({
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Pago a {supplierName}</DialogTitle>
-          <DialogDescription>Saldo pendiente {formatMoney(fromHundredths(balance))}. Escribe cuánto pagas y se reparte de la factura más antigua a la más nueva.</DialogDescription>
+          <DialogDescription>Le debes {formatMoney(fromHundredths(balance))}. Escribe cuánto pagas; se cubren primero las facturas más antiguas.</DialogDescription>
         </DialogHeader>
         <form id="payment-form" onSubmit={onSubmit} noValidate className="grid gap-4">
           <div className="grid gap-4 sm:grid-cols-3">

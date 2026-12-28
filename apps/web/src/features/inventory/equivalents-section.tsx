@@ -21,7 +21,7 @@ export function EquivalentsSection({ part, showPrices, canEdit }: { part: Part; 
     <section className="grid gap-2">
       <h2 className="font-medium">Equivalentes</h2>
       <div className="flex flex-wrap gap-3">
-        {data.length === 0 ? <p className="text-sm text-muted-foreground">Sin equivalentes.</p> : null}
+        {data.length === 0 ? <p className="text-sm text-muted-foreground">Todavía no hay otras refacciones que sirvan igual.</p> : null}
         {data.map((p, i) => (
           <div key={p.id} className="relative grid w-56 gap-0.5 rounded-lg border bg-background p-3 text-sm">
             {canEdit ? (

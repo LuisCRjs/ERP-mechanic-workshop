@@ -8,6 +8,8 @@ import {
   type Service,
   SERVICE_SAT_UNIT_KEY,
   type ServiceInput,
+  type ServicePackage,
+  type ServicePackageInput,
   SERVICES_PER_PAGE,
 } from '@erp/shared'
 import { BusinessError, notFound, uniqueViolation } from '../../lib/errors.ts'
@@ -24,8 +26,13 @@ function translateDuplicate(err: unknown): never {
   if (constraint === 'service_categories_workshop_id_name_unique') {
     throw new BusinessError(409, 'Ya existe esa categoría', { name: ['Ya existe esa categoría'] })
   }
+  if (constraint === 'service_packages_workshop_id_name_unique') {
+    throw new BusinessError(409, 'Ya existe un paquete con ese nombre', { name: ['Ya existe un paquete con ese nombre'] })
+  }
   throw err
 }
+
+const toPackage = ({ id, name, items }: ServicePackage): ServicePackage => ({ id, name, items })
 
 const toCategory = (c: { id: string; name: string; satProductKey: string | null }): Category => ({
   id: c.id,
@@ -97,6 +104,31 @@ export function createServicesService({
       const row = await repo.updateCategory(actor.workshopId, id, data).catch(translateDuplicate)
       if (!row) throw notFound('Categoría')
       return toCategory(row)
+    },
+
+    async listPackages(actor: SessionUser) {
+      return (await repo.listPackages(actor.workshopId)).map(toPackage)
+    },
+
+    /** También lo usa el módulo de órdenes para agregarlo a una orden. */
+    async getPackage(actor: SessionUser, id: string) {
+      const row = await repo.getPackage(actor.workshopId, id)
+      if (!row) throw notFound('Paquete')
+      return toPackage(row)
+    },
+
+    async createPackage(actor: SessionUser, data: ServicePackageInput) {
+      return toPackage(await repo.createPackage(actor.workshopId, data).catch(translateDuplicate))
+    },
+
+    async updatePackage(actor: SessionUser, id: string, data: ServicePackageInput) {
+      const row = await repo.updatePackage(actor.workshopId, id, data).catch(translateDuplicate)
+      if (!row) throw notFound('Paquete')
+      return toPackage(row)
+    },
+
+    async deletePackage(actor: SessionUser, id: string) {
+      if (!(await repo.deletePackage(actor.workshopId, id))) throw notFound('Paquete')
     },
 
     async search(actor: SessionUser, { q, page = 1, categoryId, active = true }: SearchServicesInput) {

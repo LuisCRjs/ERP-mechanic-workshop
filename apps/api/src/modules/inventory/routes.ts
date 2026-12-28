@@ -64,7 +64,7 @@ export function inventoryRoutes(service: InventoryService) {
     )
 
   const priceLists = new Hono<AuthedEnv>()
-    .get('/', async (c) => c.json(await service.listPriceLists(c.var.user)))
+    .get('/', counter, async (c) => c.json(await service.listPriceLists(c.var.user)))
     .post('/', admin, validate('json', priceListInputSchema), async (c) =>
       c.json(await service.createPriceList(c.var.user, c.req.valid('json')), 201),
     )

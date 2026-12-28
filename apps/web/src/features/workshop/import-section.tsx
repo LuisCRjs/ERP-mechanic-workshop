@@ -55,7 +55,7 @@ export function ImportSection() {
       <div>
         <h2 className="font-medium">Importar desde Excel</h2>
         <p className="text-sm text-muted-foreground">
-          Descarga la plantilla, llénala en Excel y guárdala como “CSV”. En aplicaciones y equivalencias la refacción se indica por su código (P-000123) o número de parte.
+          Descarga la plantilla, llénala en Excel, guárdala como “CSV” y súbela aquí.
         </p>
       </div>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -101,7 +101,7 @@ type HeaderImport = {
 const CUSTOMERS: HeaderImport = {
   title: 'Clientes',
   description:
-    'Nombre, RFC, teléfono, correo, dirección y lista de precios. Los que ya existen (mismo RFC o nombre) se omiten, así que se puede repetir sin duplicar. Lo que no sea válido (teléfono incompleto, RFC mal escrito) se guarda en las notas del cliente.',
+    'Nombre, RFC, teléfono, correo, dirección y lista de precios. Los que ya tienes no se repiten.',
   file: 'plantilla-clientes.csv',
   columns: CUSTOMER_HEADER,
   required: CUSTOMER_IMPORT_COLUMNS.name,
@@ -112,7 +112,7 @@ const CUSTOMERS: HeaderImport = {
 const VEHICLES: HeaderImport = {
   title: 'Vehículos',
   description:
-    'Cada vehículo se liga a su cliente por nombre, así que importa primero los clientes. Marca y modelo crecen el catálogo solos. Los que ya existen (mismo VIN o placas) se omiten.',
+    'Sube primero los clientes. Los que ya tienes no se repiten.',
   file: 'plantilla-vehiculos.csv',
   columns: Object.values(VEHICLE_IMPORT_COLUMNS),
   required: VEHICLE_IMPORT_COLUMNS.customer,

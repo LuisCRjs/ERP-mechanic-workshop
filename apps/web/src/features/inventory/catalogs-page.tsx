@@ -192,7 +192,7 @@ export function CatalogsPage() {
       <div className="grid gap-4 md:grid-cols-2">
         <Section
           title="Listas de precios"
-          description="El margen de la lista solo prellena el de las refacciones nuevas."
+          description="Para dar distinto precio según el cliente."
           items={lists}
           canCreate={admin}
           canEdit={admin}
@@ -207,7 +207,7 @@ export function CatalogsPage() {
         />
         <Section
           title="Marcas"
-          description="La de mayor prioridad sale primero entre equivalentes."
+          description="Las de mayor prioridad salen primero."
           items={brands}
           canCreate
           canEdit={admin}
@@ -216,7 +216,7 @@ export function CatalogsPage() {
         />
         <Section
           title="Categorías de refacciones"
-          description="Tipo de pieza: “Filtro de aceite”, “Balata delantera”."
+          description="Filtro de aceite, Balata delantera…"
           items={categories}
           canCreate
           canEdit

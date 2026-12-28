@@ -162,7 +162,7 @@ export function CollectDialog({
 
           {overpaid ? (
             <p className="text-sm text-muted-foreground">
-              Es más que el saldo actual: lo que sobre queda a favor del cliente hasta que se complete la cotización (o se le devuelve).
+              Es más de lo que debe ahora. Lo que sobre queda a su favor para lo que falte cotizar, o se le devuelve.
             </p>
           ) : null}
 

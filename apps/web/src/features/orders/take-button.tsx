@@ -1,0 +1,43 @@
+import type { Order } from '@erp/shared'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { useCurrentUser } from '@/features/auth/session'
+import { readApiError } from '@/lib/api'
+import { ordersKeys, useTakeOrder } from './api'
+
+/** "Lo tomo yo": quién atiende el pendiente, para que dos personas no hagan lo mismo. */
+export function TakeButton({ order }: { order: Pick<Order, 'id' | 'takenBy'> }) {
+  const me = useCurrentUser()
+  const qc = useQueryClient()
+  const mutation = useTakeOrder(order.id)
+  const mine = order.takenBy?.id === me.id
+
+  async function take(value: boolean) {
+    try {
+      await mutation.mutateAsync(value)
+    } catch (err) {
+      toast.error(readApiError(err).message)
+      // Otra persona la tomó o ya cambió de estado: se muestra lo actual.
+      void qc.invalidateQueries({ queryKey: ordersKeys.all })
+    }
+  }
+
+  if (!order.takenBy) {
+    return (
+      <Button variant="outline" size="sm" disabled={mutation.isPending} onClick={() => void take(true)}>
+        Lo tomo yo
+      </Button>
+    )
+  }
+  return (
+    <span className="flex items-center gap-2 text-sm">
+      <span>{mine ? 'La atiendes tú' : `La atiende ${order.takenBy.name}`}</span>
+      {mine || me.role === 'admin' ? (
+        <Button variant="ghost" size="sm" disabled={mutation.isPending} onClick={() => void take(false)}>
+          Soltar
+        </Button>
+      ) : null}
+    </span>
+  )
+}

@@ -585,8 +585,18 @@ export function createInventoryRepo(db: DbConn) {
     stockOf(workshopId: string, partIds: string[]) {
       if (partIds.length === 0) return Promise.resolve([])
       return db
-        .select({ id: parts.id, code: parts.code, unit: parts.unit, lastCost: parts.lastCost, stock: stockExpr })
+        .select({
+          id: parts.id,
+          code: parts.code,
+          name: parts.name,
+          partNumber: parts.partNumber,
+          brandName: brands.name,
+          unit: parts.unit,
+          lastCost: parts.lastCost,
+          stock: stockExpr,
+        })
         .from(parts)
+        .leftJoin(brands, eq(brands.id, parts.brandId))
         .where(and(eq(parts.workshopId, workshopId), inArray(parts.id, partIds)))
     },
 
@@ -840,6 +850,16 @@ export function createInventoryRepo(db: DbConn) {
     },
 
     // ── Proveedores de cada refacción ───────────────────────────────────────
+
+    /** Proveedores de varias refacciones: primero el preferido y luego el de la compra más reciente. */
+    suppliersOfParts(workshopId: string, partIds: string[]) {
+      if (partIds.length === 0) return Promise.resolve([])
+      return db
+        .select({ partId: partSuppliers.partId, supplierId: partSuppliers.supplierId })
+        .from(partSuppliers)
+        .where(and(eq(partSuppliers.workshopId, workshopId), inArray(partSuppliers.partId, partIds)))
+        .orderBy(desc(partSuppliers.preferred), sql`${partSuppliers.lastReceivedOn} desc nulls last`)
+    },
 
     listPartSuppliers(workshopId: string, partId: string) {
       return db

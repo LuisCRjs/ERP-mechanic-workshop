@@ -73,7 +73,7 @@ export function PaymentsSection({ order }: { order: OrderDetail }) {
               <p className="text-sm text-destructive">La orden está cancelada: registra la devolución de lo cobrado.</p>
             ) : null}
             {data.payments.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Sin cobros registrados.</p>
+              <p className="text-sm text-muted-foreground">Todavía no se ha cobrado nada.</p>
             ) : (
               <div className="rounded-lg border">
                 <Table>
@@ -186,7 +186,7 @@ function CancelPaymentDialog({
             Cancelar {label} de {payment ? formatMoney(payment.amount) : ''}
           </DialogTitle>
           <DialogDescription>
-            Deja de contar en el saldo de la orden y queda en la lista como cancelado.
+            Ya no se toma en cuenta en lo que debe el cliente. Seguirá en la lista como cancelado.
           </DialogDescription>
         </DialogHeader>
         <label htmlFor="cancel-customer-payment-reason" className="text-sm font-medium">

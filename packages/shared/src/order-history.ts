@@ -1,8 +1,10 @@
 import { z } from 'zod'
 import { FUEL_LEVEL_LABELS, BELONGING_LABELS, type Belonging, type FuelLevel, orderStatusSchema } from './orders.ts'
+import { partStepSchema } from './order-parts.ts'
 import { customerPaymentKindSchema } from './payments.ts'
 import { discountTypeSchema, itemKindSchema, laborModeSchema } from './quotes.ts'
 import { paymentMethodSchema } from './suppliers.ts'
+import { INSPECTION_RESULTS, PHOTO_STAGES, WORK_STOPS } from './work-tracking.ts'
 
 /*
  * Historial de la orden: lo que la bitácora de auditoría (`audit_log`) guarda de
@@ -61,13 +63,61 @@ export const orderEventDataSchema = z.discriminatedUnion('action', [
       creditBalance: z.string().optional(),
     }),
   }),
-  z.object({ action: z.literal('item_added'), data: z.object({ item: itemSnapshotSchema }) }),
+  z.object({
+    action: z.literal('item_added'),
+    data: z.object({
+      item: itemSnapshotSchema,
+      /** Cómo lo había pedido el mecánico, si salió de su pedido. */
+      requested: z.string().optional(),
+    }),
+  }),
   z.object({ action: z.literal('item_updated'), data: z.object({ item: itemSnapshotSchema, changes: changesSchema }) }),
   z.object({ action: z.literal('item_removed'), data: z.object({ item: itemSnapshotSchema }) }),
   z.object({
     action: z.literal('discount_changed'),
     data: z.object({ from: discountSnapshotSchema, to: discountSnapshotSchema }),
   }),
+  /** Mecánico responsable, por nombre (null = sin asignar). */
+  z.object({
+    action: z.literal('mechanic_assigned'),
+    data: z.object({ from: z.string().nullable(), to: z.string().nullable() }),
+  }),
+  z.object({
+    action: z.literal('diagnosis_updated'),
+    data: z.object({ from: z.string().nullable(), to: z.string().nullable() }),
+  }),
+  z.object({ action: z.literal('quote_sent'), data: z.object({ sent: z.boolean() }) }),
+  z.object({ action: z.literal('pending_taken'), data: z.object({ taken: z.boolean() }) }),
+  /** Seguimiento de una refacción: pedida, llegó, no le quedó… */
+  z.object({ action: z.literal('part_tracking'), data: partStepSchema }),
+  z.object({
+    action: z.literal('work_timer'),
+    data: z.object({ step: z.enum(['paused', 'resumed']), reason: z.enum(WORK_STOPS).nullable(), note: z.string().nullable() }),
+  }),
+  /** Pedido genérico del mecánico. */
+  z.object({
+    action: z.literal('drafts_added'),
+    data: z.object({
+      items: z.object({ kind: itemKindSchema, description: z.string(), quantity: z.string() }).array(),
+      /** Si salió de un paquete de servicio. */
+      package: z.string().optional(),
+    }),
+  }),
+  /** Lo quitó el mecánico (sin motivo) o el mostrador decidió no agregarlo. */
+  z.object({ action: z.literal('draft_removed'), data: z.object({ description: z.string(), reason: z.string().nullable() }) }),
+  z.object({ action: z.literal('task_done'), data: z.object({ description: z.string(), done: z.boolean() }) }),
+  z.object({
+    action: z.literal('inspection_updated'),
+    data: z.object({
+      point: z.string(),
+      from: z.enum(INSPECTION_RESULTS).nullable(),
+      to: z.enum(INSPECTION_RESULTS).nullable(),
+      note: z.string().nullable(),
+    }),
+  }),
+  z.object({ action: z.literal('photo_added'), data: z.object({ stage: z.enum(PHOTO_STAGES) }) }),
+  z.object({ action: z.literal('photo_removed'), data: z.object({ stage: z.enum(PHOTO_STAGES) }) }),
+  z.object({ action: z.literal('note_added'), data: z.object({ text: z.string() }) }),
   /** Cobros y devoluciones (los registra el módulo `payments`). */
   z.object({ action: z.literal('payment_created'), data: paymentSnapshotSchema }),
   z.object({ action: z.literal('payment_cancelled'), data: paymentSnapshotSchema.extend({ reason: z.string() }) }),

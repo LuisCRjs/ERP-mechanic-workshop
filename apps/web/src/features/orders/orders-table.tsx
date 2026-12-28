@@ -88,6 +88,7 @@ export function OrdersTable({
                 ) : null}
                 <TableCell>
                   <OrderStatusBadge status={o.status} />
+                  {o.mechanic ? <div className="mt-1 text-xs text-muted-foreground">{o.mechanic.name}</div> : null}
                 </TableCell>
                 {/* Total con el saldo debajo. */}
                 <TableCell className="text-right tabular-nums">

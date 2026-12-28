@@ -145,7 +145,7 @@ export function CreditNoteDetailPage({ note }: { note: CreditNote }) {
       <section className="grid gap-2">
         <h2 className="font-medium">Abonos a facturas</h2>
         {note.allocations.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No se ha abonado a ninguna factura.</p>
+          <p className="text-sm text-muted-foreground">Todavía no se usa para bajar ninguna factura.</p>
         ) : (
           <ul className="grid gap-1 text-sm">
             {note.allocations.map((a, i) => (
@@ -168,7 +168,7 @@ export function CreditNoteDetailPage({ note }: { note: CreditNote }) {
             ))}
           </ul>
         )}
-        {note.cancelled && note.allocations.length ? <p className="text-sm text-muted-foreground">Por estar cancelada, estos abonos ya no cuentan.</p> : null}
+        {note.cancelled && note.allocations.length ? <p className="text-sm text-muted-foreground">La nota está cancelada, así que esto ya no cuenta.</p> : null}
       </section>
 
       <ul className="grid gap-1 text-sm text-muted-foreground">
@@ -233,7 +233,7 @@ function ApplyDialog({ note, open, onClose }: { note: CreditNote; open: boolean;
         <DialogHeader>
           <DialogTitle>Aplicar saldo a favor</DialogTitle>
           <DialogDescription>
-            Quedan {formatMoney(note.available)} de la nota {formatCreditNoteNumber(note.number)}. Se propone abonarlos de la factura más antigua a la más nueva.
+            Quedan {formatMoney(note.available)} de la nota {formatCreditNoteNumber(note.number)}. Se sugiere cubrir primero las facturas más antiguas.
           </DialogDescription>
         </DialogHeader>
         {payables.length === 0 ? (
@@ -316,8 +316,8 @@ function CancelDialog({ note, open, returnsParts, onClose }: { note: CreditNote;
         <DialogHeader>
           <DialogTitle>¿Cancelar la nota {formatCreditNoteNumber(note.number)}?</DialogTitle>
           <DialogDescription>
-            Las facturas a las que se abonó recuperan ese saldo
-            {returnsParts ? ' y las piezas devueltas regresan al almacén' : ''}. Queda registrado quién la canceló y por qué.
+            Vuelves a deber ese dinero en las facturas que bajó
+            {returnsParts ? ' y las piezas devueltas regresan al almacén' : ''}. Se guarda quién la canceló y por qué.
           </DialogDescription>
         </DialogHeader>
         <Textarea aria-label="Motivo de la cancelación" placeholder="Motivo (obligatorio)" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />

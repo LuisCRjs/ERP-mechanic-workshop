@@ -16,7 +16,7 @@ import { expensesRoutes } from './modules/expenses/routes.ts'
 import { createExpensesService, type ExpensesUnit } from './modules/expenses/service.ts'
 import { createInventoryRepo } from './modules/inventory/repo.ts'
 import { inventoryRoutes } from './modules/inventory/routes.ts'
-import { createInventoryService, createOrderStock, createSupplierReturnStock, type InventoryUnit } from './modules/inventory/service.ts'
+import { createInventoryService, createOrderStock, createSupplierReturnStock, type InventoryTx, type InventoryUnit } from './modules/inventory/service.ts'
 import { createSuppliersRepo } from './modules/suppliers/repo.ts'
 import { suppliersRoutes } from './modules/suppliers/routes.ts'
 import { createSuppliersService, type SuppliersUnit } from './modules/suppliers/service.ts'
@@ -27,7 +27,11 @@ import { createVehiclesRepo } from './modules/vehicles/repo.ts'
 import { vehiclesRoutes } from './modules/vehicles/routes.ts'
 import { createVehiclesService } from './modules/vehicles/service.ts'
 import { createOrdersRepo } from './modules/orders/repo.ts'
-import { ordersRoutes } from './modules/orders/routes.ts'
+import { createPartRequestsRepo } from './modules/orders/part-requests-repo.ts'
+import { createPartRequestCapture } from './modules/orders/parts.ts'
+import type { PhotoStorage } from './modules/orders/photo-storage.ts'
+import { createWorkRepo } from './modules/orders/work-repo.ts'
+import { ordersRoutes, workRoutes } from './modules/orders/routes.ts'
 import { createOrderBilling, createOrdersService } from './modules/orders/service.ts'
 import { createPaymentsRepo } from './modules/payments/repo.ts'
 import { paymentsRoutes } from './modules/payments/routes.ts'
@@ -48,6 +52,8 @@ export type AppDeps = {
   logRequests?: boolean
   /** Modelo de IA (Anthropic o respuestas grabadas); null = sin IA, el ERP funciona sin propuestas. */
   ai?: AiClient | null
+  /** Dónde se guardan las fotos de las órdenes; null = sin configurar (responde 503). */
+  photos?: PhotoStorage | null
 }
 
 type UsersService = ReturnType<typeof createUsersService>
@@ -62,7 +68,7 @@ function orderUnit(conn: DbConn, users: UsersService, priceLists: PriceListsLook
   const audit = createAuditService({ repo: createAuditRepo(conn), users })
   const stock = createOrderStock(createInventoryRepo(conn))
   const payments = createOrderPayments(createPaymentsRepo(conn))
-  return { customers, vehicles, audit, stock, payments, repo: createOrdersRepo(conn) }
+  return { customers, vehicles, audit, stock, payments, repo: createOrdersRepo(conn), requests: createPartRequestsRepo(conn), work: createWorkRepo(conn) }
 }
 
 type PriceListsLookup = Parameters<typeof createCustomersService>[0]['priceLists']
@@ -70,6 +76,12 @@ type PriceListsLookup = Parameters<typeof createCustomersService>[0]['priceLists
 /** Refacciones e inventario sobre una conexión: el cambio y su bitácora en la misma transacción. */
 function inventoryUnit(conn: DbConn, users: UsersService): InventoryUnit {
   return { repo: createInventoryRepo(conn), audit: createAuditService({ repo: createAuditRepo(conn), users }) }
+}
+
+/** Además recibe las piezas pedidas para las órdenes al aplicar o cancelar una entrada. */
+function inventoryTx(conn: DbConn, users: UsersService): InventoryTx {
+  const unit = inventoryUnit(conn, users)
+  return { ...unit, partRequests: createPartRequestCapture({ requests: createPartRequestsRepo(conn), audit: unit.audit }) }
 }
 
 /** Gastos sobre una conexión: el gasto y su bitácora en la misma transacción. */
@@ -99,7 +111,7 @@ function paymentsUnit(conn: DbConn, users: UsersService): PaymentsUnit {
 }
 
 /** Construye la app a partir de sus dependencias (BD y auth), para poder testearla. */
-export function createApp({ db, auth, version, logRequests, ai = null }: AppDeps) {
+export function createApp({ db, auth, version, logRequests, ai = null, photos = null }: AppDeps) {
   const users = createUsersService({ auth, repo: createUsersRepo(db) })
   const workshops = createWorkshopsService({ repo: createWorkshopsRepo(db) })
   // `vehicles` y `orders` se crean después (dependen de clientes, que usa las
@@ -127,7 +139,7 @@ export function createApp({ db, auth, version, logRequests, ai = null }: AppDeps
       paidFor: (actor, receiptId) => suppliers.paidFor(actor, 'receipt', receiptId),
     },
     ai: createAiService({ client: ai }),
-    inTransaction: (fn) => db.transaction((tx) => fn(inventoryUnit(tx, users))),
+    inTransaction: (fn) => db.transaction((tx) => fn(inventoryTx(tx, users))),
   })
   const suppliers = createSuppliersService({
     ...suppliersUnit(db, users),
@@ -201,7 +213,10 @@ export function createApp({ db, auth, version, logRequests, ai = null }: AppDeps
     catalog: {
       parts: (actor, ids) => inventory.getPartSummaries(actor, ids),
       services: (actor, ids) => services.getMany(actor, ids),
+      package: (actor, id) => services.getPackage(actor, id),
     },
+    suppliers: { contacts: (actor, ids) => suppliers.contacts(actor, ids) },
+    photos,
     inTransaction: (fn) => db.transaction((tx) => fn(orderUnit(tx, users, priceLists))),
   })
   const payments = createPaymentsService({
@@ -236,6 +251,7 @@ export function createApp({ db, auth, version, logRequests, ai = null }: AppDeps
   app.route('/customers', customersRoutes(customers))
   app.route('/vehicles', vehiclesRoutes(vehicles))
   app.route('/orders', ordersRoutes(orders))
+  app.route('/work', workRoutes(orders))
   app.route('/workshop', workshopRoutes(workshops))
   app.route('/inventory', inventoryRoutes(inventory))
   app.route('/services', servicesRoutes(services))

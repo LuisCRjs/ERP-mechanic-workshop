@@ -34,7 +34,7 @@ export function CollectionsPage({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Cobros</h1>
-          <p className="text-muted-foreground">Lo cobrado y devuelto por fecha de cobro, con totales por forma de pago.</p>
+          <p className="text-muted-foreground">El dinero que recibiste y devolviste.</p>
         </div>
         <div className="flex items-end gap-2">
           <div className="grid gap-1">

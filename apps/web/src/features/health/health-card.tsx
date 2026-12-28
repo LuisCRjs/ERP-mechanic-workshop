@@ -23,7 +23,7 @@ export function HealthCard() {
     <Card className="w-full max-w-sm">
       <CardHeader>
         <CardTitle>Estado del sistema</CardTitle>
-        <CardDescription>Conexión entre la web, la API y la base de datos.</CardDescription>
+        <CardDescription>Si todo está funcionando bien.</CardDescription>
       </CardHeader>
       <CardContent className="divide-y text-sm">
         {isPending ? (
@@ -31,11 +31,11 @@ export function HealthCard() {
             <LoaderCircle className="size-4 animate-spin" aria-hidden /> Consultando…
           </div>
         ) : isError ? (
-          <Row label="API" ok={false} text="Sin respuesta" />
+          <Row label="Servidor" ok={false} text="Sin respuesta" />
         ) : (
           <>
-            <Row label="API" ok text="En línea" />
-            <Row label="Base de datos" ok={data.db === 'ok'} text={data.db === 'ok' ? 'Conectada' : 'Sin conexión'} />
+            <Row label="Servidor" ok text="En línea" />
+            <Row label="Información guardada" ok={data.db === 'ok'} text={data.db === 'ok' ? 'Conectada' : 'Sin conexión'} />
             <div className="flex items-center justify-between py-2">
               <span className="text-muted-foreground">Versión</span>
               <span className="font-mono text-xs">{data.version}</span>

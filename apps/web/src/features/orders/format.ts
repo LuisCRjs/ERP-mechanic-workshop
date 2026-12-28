@@ -5,3 +5,21 @@ const integer = new Intl.NumberFormat('es-MX')
 export const formatDateTime = (d: Date) => dateTime.format(d)
 /** "85,300 km" */
 export const formatMileage = (km: number) => `${integer.format(km)} km`
+
+/** Cuánto lleva esperando: "menos de 1 min", "12 min", "3 h", "2 días". */
+export function waitingText(since: Date, now = new Date()): string {
+  const minutes = Math.floor((now.getTime() - since.getTime()) / 60_000)
+  if (minutes < 1) return 'menos de 1 min'
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours} h`
+  const days = Math.floor(hours / 24)
+  return days === 1 ? '1 día' : `${days} días`
+}
+
+const promised = new Intl.DateTimeFormat('es-MX', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+/** "2026-12-29" → "mar 29 dic" */
+export function formatPromised(isoDate: string): string {
+  const parts = promised.formatToParts(new Date(`${isoDate}T00:00:00Z`))
+  return parts.filter((p) => p.type !== 'literal').map((p) => p.value).join(' ')
+}

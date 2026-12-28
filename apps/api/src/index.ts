@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { createDb } from '@erp/db'
 import { DEFAULT_WORKSHOP_ID } from '@erp/shared'
 import { serve } from '@hono/node-server'
@@ -6,6 +7,7 @@ import { loadEnv } from './env.ts'
 import { createAnthropicClient, DEFAULT_AI_MODEL } from './modules/ai/anthropic.ts'
 import { createGeminiClient, DEFAULT_GEMINI_MODEL } from './modules/ai/gemini.ts'
 import { createReplayClient } from './modules/ai/replay.ts'
+import { createDiskStorage, createS3Storage } from './modules/orders/photo-storage.ts'
 import { createAuth } from './modules/users/auth.ts'
 
 const env = loadEnv()
@@ -29,7 +31,16 @@ const [ai, aiLabel] =
         : [null, 'sin configurar']
 console.log(`IA: ${aiLabel}`)
 
-const { app, users } = createApp({ db, auth, version: env.APP_VERSION, logRequests: env.NODE_ENV !== 'test', ai })
+// En producción no se guardan en el contenedor: se perderían al desplegar.
+const photosDir = env.PHOTOS_DIR ?? (env.NODE_ENV === 'production' ? null : fileURLToPath(new URL('../../../.data/photos', import.meta.url)))
+const [photos, photosLabel] = env.PHOTOS_BUCKET
+  ? [createS3Storage(env.PHOTOS_BUCKET, { region: env.AWS_REGION }), `S3 (${env.PHOTOS_BUCKET})`]
+  : photosDir
+    ? [createDiskStorage(photosDir), photosDir]
+    : [null, 'sin configurar']
+console.log(`Fotos: ${photosLabel}`)
+
+const { app, users } = createApp({ db, auth, version: env.APP_VERSION, logRequests: env.NODE_ENV !== 'test', ai, photos })
 
 if (env.ADMIN_EMAIL && env.ADMIN_PASSWORD) {
   const created = await users.ensureInitialAdmin(DEFAULT_WORKSHOP_ID, {

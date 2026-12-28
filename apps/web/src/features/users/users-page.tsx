@@ -41,7 +41,7 @@ export function UsersPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Usuarios</h1>
-          <p className="text-muted-foreground">Personas que pueden entrar al sistema y qué rol tienen.</p>
+          <p className="text-muted-foreground">Quién puede entrar al sistema.</p>
         </div>
         <Button onClick={() => setDialog({ kind: 'create' })}>
           <Plus aria-hidden /> Nuevo usuario

@@ -135,7 +135,7 @@ export function ExpenseDetailPage({ expense }: { expense: Expense }) {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>¿Cancelar el gasto {folio}?</DialogTitle>
-            <DialogDescription>Deja de contar en los gastos{expense.paymentTerms === 'credit' ? ' y en Por pagar' : ''}. Queda registrado quién lo canceló y por qué.</DialogDescription>
+            <DialogDescription>Ya no se toma en cuenta en los gastos{expense.paymentTerms === 'credit' ? ' y en Por pagar' : ''}. Se guarda quién lo canceló y por qué.</DialogDescription>
           </DialogHeader>
           <Textarea aria-label="Motivo de la cancelación" placeholder="Motivo (obligatorio)" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
           <DialogFooter>
