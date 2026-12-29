@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "pnpm --parallel --filter @erp/api --filter @erp/web dev",
+    "check:services": "pnpm --filter @erp/api check:services",
     "experiment": "pnpm --parallel --filter @erp/api --filter @erp/web experiment",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",

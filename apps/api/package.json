@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
     "experiment": "tsx --env-file-if-exists=../../.env scripts/experiment.ts",
+    "check:services": "tsx --env-file-if-exists=../../.env scripts/check-services.ts",
     "build": "node scripts/build.mjs",
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json",

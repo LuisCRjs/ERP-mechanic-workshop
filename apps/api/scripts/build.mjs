@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import { build } from 'esbuild'
 
 await build({
-  entryPoints: { index: 'src/index.ts', migrate: '../../packages/db/src/migrate.ts' },
+  entryPoints: { index: 'src/index.ts', migrate: '../../packages/db/src/migrate.ts', 'check-services': 'scripts/check-services.ts' },
   outdir: 'dist',
   bundle: true,
   platform: 'node',
