@@ -53,10 +53,13 @@ export function StatusDialog({
   order,
   change,
   onClose,
+  onCollect,
 }: {
   order: OrderDetail
   change: StatusChange | null
   onClose: () => void
+  /** Si debe al entregar, ofrece cobrarle antes. */
+  onCollect?: () => void
 }) {
   const qc = useQueryClient()
   const me = useCurrentUser()
@@ -223,11 +226,16 @@ export function StatusDialog({
               <Button
                 type="submit"
                 form="status-form"
-                variant={destructive ? 'destructive' : 'default'}
+                variant={destructive ? 'destructive' : credit && onCollect ? 'outline' : 'default'}
                 disabled={isSubmitting || !!blocker}
               >
                 {isSubmitting ? 'Guardando…' : destructive ? 'Sí, cancelar orden' : credit ? 'Entregar a crédito' : 'Confirmar'}
               </Button>
+              {credit && onCollect ? (
+                <Button type="button" onClick={onCollect}>
+                  Cobrar {formatMoney(order.balance)}
+                </Button>
+              ) : null}
             </DialogFooter>
           </>
         ) : null}

@@ -143,6 +143,8 @@ Después: **rediseño del front, pantalla por pantalla**. Orden: detalle de la o
 >
 > **Sigue:** que la IA proponga partidas a partir del diagnóstico (por confirmar con el usuario). Luego: WhatsApp, agenda, reportes; la facturación CFDI al final.
 
+> **Detalle de la orden rediseñado (2026-12-28):** el **folio es el título**; debajo, la barra con el carrito y el **siguiente paso en un solo botón** (`next-step.tsx`; fijo abajo en celular), y secciones separadas de Vehículo, Cliente y dinero (`order-header.tsx`). Antes de autorizarse dice “Cotizado, sin autorizar”, nunca “Debe”. **“Cobrar y entregar”** abre el cobro y, si queda pagada, la confirmación de entrega; a crédito, solo el Administrador. Editar recepción, cancelar y reabrir van en el menú “⋯”. La pestaña abierta va en la dirección (`?tab=`).
+
 > **Una sola regla para cada cosa (2026-12-28):** antes de repetir una de estas, usa su módulo:
 > - **Estado de la orden**: solo lo cambia `moveOrder` (`orders/status.ts`: tiempo del mecánico, almacén, aprobación e historial); qué lo impide lo dice `statusBlocker` (`packages/shared/src/order-status.ts`), en la API y en la pantalla.
 > - **Lo que se debe a proveedores**: `suppliers/debt.ts`. Pagar, abonar una nota y cancelar una entrada o gasto bloquean **primero al proveedor** y después el documento.

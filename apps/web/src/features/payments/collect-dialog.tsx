@@ -47,11 +47,14 @@ export function CollectDialog({
   summary,
   kind,
   onClose,
+  onCollected,
 }: {
   order: { id: string; number: number; status: OrderStatus }
-  summary: OrderBalance
+  summary: Pick<OrderBalance, 'balance'>
   kind: CustomerPaymentKind | null
   onClose: () => void
+  /** Ya se registró: lo que falta por cobrar. */
+  onCollected?: (balance: string) => void
 }) {
   const create = useCreateCustomerPayment(order.id)
   const [received, setReceived] = useState('')
@@ -107,6 +110,7 @@ export function CollectDialog({
         `${CUSTOMER_PAYMENT_KIND_LABELS[data.kind]} de ${formatMoney(data.amount)} registrado${refund ? 'a' : ''}` +
           (left > 0 ? `. Saldo pendiente: ${formatMoney(after.balance)}` : left === 0 ? '. La orden quedó pagada' : ''),
       )
+      onCollected?.(after.balance)
       onClose()
     } catch (err) {
       showServerErrors(err, setError)

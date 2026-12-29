@@ -1,62 +1,32 @@
 import { type OrderDetail, pendingKind } from '@erp/shared'
-import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
+import type { ReactNode } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
-import { readApiError } from '@/lib/api'
-import { useSetQuoteSent } from './api'
-import { formatDateTime } from './format'
 import { TakeButton } from './take-button'
 
-/** Arriba de la cotización: lo que escribió el mecánico y, si la orden está pendiente, quién la atiende y si ya se envió. */
+/** Arriba de la cotización: qué pidió el cliente, qué encontró el mecánico y quién la está atendiendo. */
 export function PendingBar({ order }: { order: OrderDetail }) {
-  const setSent = useSetQuoteSent(order.id)
   const pending = pendingKind(order)
-  // Sin mecánico se resuelve arriba, en el encabezado de la orden.
-  const kind = pending === 'unassigned' ? null : pending
-  if (!order.diagnosis && !kind) return null
-
-  async function markSent(sent: boolean) {
-    try {
-      await setSent.mutateAsync(sent)
-      toast.success(sent ? 'Cotización marcada como enviada' : 'La cotización volvió a Por cotizar')
-    } catch (err) {
-      toast.error(readApiError(err).message)
-    }
-  }
-
   return (
-    <Card>
-      <CardContent className="grid gap-4">
-        {order.diagnosis ? (
-          <section className="grid gap-1" aria-label="Diagnóstico del mecánico">
-            <h2 className="font-semibold">Diagnóstico o revisión</h2>
-            <p className="whitespace-pre-line wrap-anywhere">{order.diagnosis}</p>
-            {order.mechanic ? <p className="text-sm text-muted-foreground">Mecánico: {order.mechanic.name}</p> : null}
-          </section>
-        ) : null}
-        {kind ? (
-          <div className="flex flex-wrap items-center gap-3">
-            {kind === 'to_quote' ? (
-              <Button
-                size="sm"
-                disabled={setSent.isPending || order.quote.items.length === 0}
-                title={order.quote.items.length === 0 ? 'Primero agrega refacciones o mano de obra a la cotización' : undefined}
-                onClick={() => void markSent(true)}
-              >
-                Ya la envié al cliente
-              </Button>
-            ) : kind === 'awaiting_approval' ? (
-              <>
-                <span className="text-sm">Enviada al cliente el {formatDateTime(order.quoteSentAt!)}</span>
-                <Button variant="ghost" size="sm" disabled={setSent.isPending} onClick={() => void markSent(false)}>
-                  No se ha enviado
-                </Button>
-              </>
-            ) : null}
-            <TakeButton order={order} />
-          </div>
-        ) : null}
+    <Card className="py-5">
+      <CardContent className="flex flex-wrap items-start justify-between gap-4">
+        <dl className="grid min-w-0 flex-1 basis-72 gap-3">
+          <Row label="Motivo">{order.reason ?? <span className="text-muted-foreground">Sin motivo anotado.</span>}</Row>
+          {order.diagnosis ? (
+            <Row label={order.mechanic ? `Diagnóstico de ${order.mechanic.name}` : 'Diagnóstico o revisión'}>{order.diagnosis}</Row>
+          ) : null}
+        </dl>
+        {/* Sin mecánico se resuelve arriba, en el encabezado de la orden. */}
+        {pending && pending !== 'unassigned' ? <TakeButton order={order} /> : null}
       </CardContent>
     </Card>
+  )
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="whitespace-pre-line wrap-anywhere">{children}</dd>
+    </div>
   )
 }

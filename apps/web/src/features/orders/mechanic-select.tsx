@@ -31,7 +31,7 @@ export function MechanicSelect({ order, editable }: { order: Order; editable: bo
       <label htmlFor={`mechanic-${order.id}`}>Mecánico</label>
       <NativeSelect
         id={`mechanic-${order.id}`}
-        className="h-8 w-auto max-w-56"
+        className="h-8 w-auto max-w-56 max-sm:h-11"
         value={order.mechanic?.id ?? ''}
         disabled={assign.isPending}
         onChange={(e) => void onChange(e.target.value)}
