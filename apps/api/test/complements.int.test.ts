@@ -1,6 +1,7 @@
 import { complementListSchema, customerSchema, invoiceSchema, orderHistorySchema, orderInvoicesSchema, orderPaymentsSchema, orderSchema, paymentComplementSchema, vehicleSchema } from '@erp/shared'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { mexicoToday } from '../src/lib/dates.ts'
+import type { Mail, Mailer } from '../src/lib/mail.ts'
 import { paidAt } from '../src/modules/invoices/complements.ts'
 import { createFakeInvoicing } from './fake-invoicing.ts'
 import { ADMIN, createTestEnv } from './helpers.ts'
@@ -10,6 +11,14 @@ let admin: string
 let cashier: string
 let vehicleId: string
 const fake = createFakeInvoicing()
+const sent: Mail[] = []
+let mailFails = false
+const mailer: Mailer = {
+  async send(mail) {
+    if (mailFails) throw new Error('550 no existe')
+    sent.push(mail)
+  },
+}
 
 const call = (method: string, path: string, body?: unknown, cookie = admin) => env.request(`/api${path}`, { method, cookie, body })
 async function json<T>(res: Response, status: number, schema: { parse: (v: unknown) => T }) {
@@ -51,7 +60,7 @@ async function credit() {
 }
 
 beforeAll(async () => {
-  env = await createTestEnv({ invoicing: fake.provider })
+  env = await createTestEnv({ invoicing: fake.provider, mailer })
   admin = await env.login(ADMIN.email, ADMIN.password)
   await call('POST', '/users', { name: 'caja', email: 'caja-cp@x.com', password: 'secreto-123', role: 'cashier' })
   cashier = await env.login('caja-cp@x.com', 'secreto-123')
@@ -162,6 +171,44 @@ describe('complementos de pago', () => {
     expect(refused.status).toBe(422)
     expect(refused.error).toMatch(/le faltan \$1,060\.00 por pagar y aquí \$1,160\.00: no se timbró$/)
     expect(fake.list()).toHaveLength(before)
+  })
+})
+
+describe('enviar por correo', () => {
+  const email = (path: string, to: string, cookie = admin) => call('POST', `/invoices/${path}/email`, { to }, cookie)
+
+  it('manda la factura y el complemento con PDF y XML, y lo anota', async () => {
+    const { orderId, invoice } = await credit()
+    const c = await issue(await pay(orderId, '500'))
+    const workshop = (await (await call('GET', '/workshop')).json()) as { name: string }
+    await call('PUT', '/workshop', { ...workshop, email: 'Taller@Ejemplo.mx' })
+
+    expect((await email(invoice.id, ' Pagos@Empresa.mx ', cashier)).status).toBe(204)
+    expect(sent.at(-1)).toMatchObject({ to: 'pagos@empresa.mx', replyTo: 'taller@ejemplo.mx', fromName: workshop.name })
+    expect(sent.at(-1)!.subject).toMatch(/^Factura FAC-\d{6} de .* \(prueba, sin validez\)$/)
+    expect(sent.at(-1)!.attachments.map((a) => a.filename.replace(/\d+/, 'N'))).toEqual(['factura-FAC-N.pdf', 'factura-FAC-N.xml'])
+    expect((sent.at(-1)!.attachments[0]!.content as Buffer).subarray(0, 5).toString()).toBe('%PDF-')
+
+    expect((await email(`complements/${c.id}`, 'otra@empresa.mx')).status).toBe(204)
+    expect(sent.at(-1)!.text).toMatch(/el complemento de pago CP-\d{6} por \$500\.00, de la factura FAC-/)
+    // Se le guardó el primero; el segundo no lo reemplaza.
+    expect(await json(await call('GET', `/customers/${invoice.customerId}`), 200, customerSchema)).toMatchObject({ email: 'pagos@empresa.mx' })
+    const history = await json(await call('GET', `/orders/${orderId}/history`), 200, orderHistorySchema)
+    expect(history.filter((e) => e.action === 'document_emailed').map((e) => e.data)).toMatchObject([{ kind: 'invoice', to: 'pagos@empresa.mx' }, { kind: 'complement', to: 'otra@empresa.mx' }])
+  })
+
+  it('no manda lo cancelado ni a un correo mal escrito, y si falla no dice que se mandó', async () => {
+    const { orderId, invoice } = await credit()
+    expect((await errorOf(await email(invoice.id, 'sin-arroba'))).fields).toMatchObject({ to: ['Correo inválido'] })
+    mailFails = true
+    expect(await errorOf(await email(invoice.id, 'a@b.mx'))).toMatchObject({ status: 502 })
+    mailFails = false
+    const history = await json(await call('GET', `/orders/${orderId}/history`), 200, orderHistorySchema)
+    expect(history.some((e) => e.action === 'document_emailed')).toBe(false)
+    await call('POST', `/invoices/${invoice.id}/cancel`, { motive: '02' })
+    const before = sent.length
+    expect((await errorOf(await email(invoice.id, 'a@b.mx'))).status).toBe(409)
+    expect(sent).toHaveLength(before)
   })
 })
 

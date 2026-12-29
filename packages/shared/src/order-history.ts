@@ -136,6 +136,11 @@ export const orderEventDataSchema = z.discriminatedUnion('action', [
       result: z.enum(['cancelled', 'requested', 'rejected']),
     }),
   }),
+  /** Se le mandó por correo al cliente una factura o un complemento de pago. */
+  z.object({
+    action: z.literal('document_emailed'),
+    data: z.object({ kind: z.enum(['invoice', 'complement']), number: z.number().int(), to: z.string() }),
+  }),
   /** Complementos de pago de esas facturas. */
   z.object({
     action: z.literal('complement_issued'),

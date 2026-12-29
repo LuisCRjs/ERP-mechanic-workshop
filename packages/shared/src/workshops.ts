@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { phoneSchema, rfcSchema } from './customers.ts'
+import { optionalEmail, phoneSchema, rfcSchema } from './customers.ts'
 import { optional, optionalText } from './fields.ts'
 import { moneySchema } from './money.ts'
 import { optionalFiscalName, optionalPostalCode, optionalTaxRegime, taxRegimeSchema } from './tax.ts'
@@ -9,6 +9,8 @@ export const workshopSettingsSchema = z.object({
   name: z.string().trim().min(2, 'Mínimo 2 caracteres').max(150, 'Máximo 150 caracteres'),
   address: optionalText(300),
   phone: optional(z.string().pipe(z.union([z.literal(''), phoneSchema]))),
+  /** A donde contestan los clientes los correos que manda el taller. Si no viene, no se cambia. */
+  email: optionalEmail.optional(),
   rfc: rfcSchema,
   /** Datos fiscales del taller, como en su constancia. Si no vienen, no se cambian. */
   legalName: optionalFiscalName.optional(),
@@ -37,6 +39,7 @@ export const workshopSchema = z.object({
   name: z.string(),
   address: z.string().nullable(),
   phone: z.string().nullable(),
+  email: z.string().nullable(),
   rfc: z.string().nullable(),
   legalName: z.string().nullable(),
   taxRegime: taxRegimeSchema.nullable(),

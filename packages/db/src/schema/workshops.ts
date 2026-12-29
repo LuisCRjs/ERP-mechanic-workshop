@@ -13,6 +13,8 @@ export const workshops = pgTable('workshops', {
   name: text().notNull(),
   address: text(),
   phone: text(),
+  /** A donde contestan los clientes los correos que manda el taller. */
+  email: text(),
   rfc: text(),
   /** Nombre y régimen como están en la constancia del SAT. */
   legalName: text(),

@@ -107,7 +107,7 @@ function mockWorkshop(laborRate = '400.00') {
     }
     if (url === '/workshop') {
       return {
-        data: { id: '00000000-0000-4000-8000-000000000001', name: 'Taller', address: null, phone: null, rfc: null, legalName: null, taxRegime: null, postalCode: null, laborRate, quoteValidityDays: 15, quoteTerms: null, logoUpdatedAt: null, brandColor: null },
+        data: { id: '00000000-0000-4000-8000-000000000001', name: 'Taller', address: null, phone: null, email: null, rfc: null, legalName: null, taxRegime: null, postalCode: null, laborRate, quoteValidityDays: 15, quoteTerms: null, logoUpdatedAt: null, brandColor: null },
       }
     }
     throw new Error(`GET inesperado: ${url}`)

@@ -177,6 +177,8 @@ function summary(event: OrderEvent, rest: OrderEvent[] = []): string {
       return `hizo la factura ${formatInvoiceNumber(event.data.number)} por ${formatMoney(event.data.total)}`
     case 'invoice_cancelled':
       return `${INVOICE_CANCEL_TEXT[event.data.result]} ${formatInvoiceNumber(event.data.number)}`
+    case 'document_emailed':
+      return `mandó ${event.data.kind === 'invoice' ? `la factura ${formatInvoiceNumber(event.data.number)}` : `el complemento ${formatComplementNumber(event.data.number)}`} a ${event.data.to}`
     case 'complement_issued':
       return `hizo el complemento de pago ${formatComplementNumber(event.data.number)} por ${formatMoney(event.data.amount)} de la factura ${formatInvoiceNumber(event.data.invoiceNumber)}`
     case 'complement_cancelled':

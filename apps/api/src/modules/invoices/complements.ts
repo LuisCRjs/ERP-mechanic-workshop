@@ -26,6 +26,7 @@ import type { UsersService } from '../users/service.ts'
 import { readCfdi } from './cfdi.ts'
 import { renderComplementPdf } from './complement-pdf.ts'
 import type { ComplementData, ComplementsRepo } from './complements-repo.ts'
+import type { DocumentMail } from './document-mail.ts'
 import { type InvoicingProvider, ProviderError } from './provider.ts'
 import type { InvoiceData, InvoicesRepo } from './repo.ts'
 import { createStamping } from './stamping.ts'
@@ -44,6 +45,7 @@ type Deps = {
   inTransaction: <T>(fn: (unit: ComplementsUnit) => Promise<T>) => Promise<T>
   users: Pick<UsersService, 'getNames'>
   provider: InvoicingProvider | null
+  mail: DocumentMail
   orderDocument: (actor: SessionUser, orderId: string) => Promise<OrderDocument>
   now?: () => Date
 }
@@ -68,7 +70,7 @@ export function paidAt(day: string, now: Date): Date {
  * El número de pago y lo que se debía salen de los complementos anteriores; lo que
  * se debía se compara con lo que dice el proveedor antes de timbrar.
  */
-export function createComplementsService({ unit, inTransaction, users, provider, orderDocument, now = () => new Date() }: Deps) {
+export function createComplementsService({ unit, inTransaction, users, provider, mail, orderDocument, now = () => new Date() }: Deps) {
   const { repo } = unit
   const stamping = createStamping<ComplementsUnit, ComplementData>({
     provider,
@@ -221,6 +223,26 @@ export function createComplementsService({ unit, inTransaction, users, provider,
         document,
       })
       return { number: row.number, pdf }
+    },
+
+    /** Se lo manda por correo al cliente. */
+    async email(actor: SessionUser, id: string, to: string) {
+      mail.ready()
+      const row = await getRow(actor, id)
+      if (row.status !== 'valid') throw new BusinessError(409, `${formatComplementNumber(row.number)} no está vigente: no se puede mandar`)
+      const invoice = (await unit.invoices.get(actor.workshopId, row.invoiceId))!
+      const [{ xml }, { pdf }] = [await this.xml(actor, id), await this.pdf(actor, id)]
+      await mail.send(actor, to, {
+        kind: 'complement',
+        number: row.number,
+        orderId: row.orderId,
+        customerId: invoice.customerId,
+        legalName: invoice.receiver.legalName,
+        test: row.test,
+        what: `el complemento de pago ${formatComplementNumber(row.number)} por ${formatMoney(row.amount)}, de la factura ${formatInvoiceNumber(invoice.number)}`,
+        pdf,
+        xml,
+      })
     },
 
     /** Cobros a los que les falta, el que vence primero arriba, y los hechos en el mes. */

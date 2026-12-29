@@ -4,6 +4,7 @@ import { createApp } from '../src/app.ts'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Mailer } from '../src/lib/mail.ts'
 import { createDiskStorage } from '../src/modules/orders/photo-storage.ts'
 import type { AiClient } from '../src/modules/ai/client.ts'
 import type { InvoicingProvider } from '../src/modules/invoices/provider.ts'
@@ -13,10 +14,10 @@ export const ORIGIN = 'http://localhost:5173'
 export const ADMIN = { email: 'admin@prueba.com', password: 'admin-secreto-1', name: 'Admin Prueba' }
 
 /** App completa contra la base de pruebas, con el admin inicial creado. */
-export async function createTestEnv({ ai = null, invoicing = null }: { ai?: AiClient | null; invoicing?: InvoicingProvider | null } = {}) {
+export async function createTestEnv({ ai = null, invoicing = null, mailer = null }: { ai?: AiClient | null; invoicing?: InvoicingProvider | null; mailer?: Mailer | null } = {}) {
   const { db, client } = createDb(process.env.DATABASE_URL_TEST!, { max: 3 })
   const auth = createAuth({ db, secret: 'x'.repeat(32), baseURL: ORIGIN })
-  const { app, users, inventory } = createApp({ db, auth, version: 'test', ai, invoicing, photos: createDiskStorage(mkdtempSync(join(tmpdir(), 'erp-photos-'))) })
+  const { app, users, inventory } = createApp({ db, auth, version: 'test', ai, invoicing, mailer, photos: createDiskStorage(mkdtempSync(join(tmpdir(), 'erp-photos-'))) })
   await users.ensureInitialAdmin(DEFAULT_WORKSHOP_ID, ADMIN)
 
   async function request(path: string, init: { method?: string; body?: unknown; cookie?: string } = {}) {

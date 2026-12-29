@@ -1,6 +1,7 @@
 import {
   cancelInvoiceSchema,
   complementInputSchema,
+  emailDocumentSchema,
   formatComplementNumber,
   formatInvoiceNumber,
   invoiceInputSchema,
@@ -58,6 +59,10 @@ export function invoicesRoutes(service: InvoicesService, complements: Complement
     .post('/complements/:id/cancel', requirePermission('invoices.cancel'), validate('param', idParam), validate('json', cancelInvoiceSchema), async (c) =>
       c.json(await complements.cancel(c.var.user, c.req.valid('param').id, c.req.valid('json').motive)),
     )
+    .post('/complements/:id/email', validate('param', idParam), validate('json', emailDocumentSchema), async (c) => {
+      await complements.email(c.var.user, c.req.valid('param').id, c.req.valid('json').to)
+      return c.body(null, 204)
+    })
     .get('/complements/:id/pdf', validate('param', idParam), async (c) => {
       const { number, pdf } = await complements.pdf(c.var.user, c.req.valid('param').id)
       return pdfResponse(pdf, `complemento-${formatComplementNumber(number)}`)
@@ -71,6 +76,10 @@ export function invoicesRoutes(service: InvoicesService, complements: Complement
     .post('/:id/cancel', requirePermission('invoices.cancel'), validate('param', idParam), validate('json', cancelInvoiceSchema), async (c) =>
       c.json(await service.cancel(c.var.user, c.req.valid('param').id, c.req.valid('json').motive)),
     )
+    .post('/:id/email', validate('param', idParam), validate('json', emailDocumentSchema), async (c) => {
+      await service.email(c.var.user, c.req.valid('param').id, c.req.valid('json').to)
+      return c.body(null, 204)
+    })
     .get('/:id/pdf', validate('param', idParam), async (c) => {
       const { number, pdf } = await service.pdf(c.var.user, c.req.valid('param').id)
       return pdfResponse(pdf, `factura-${formatInvoiceNumber(number)}`)

@@ -7,6 +7,7 @@ import { DEFAULT_WORKSHOP_ID } from '@erp/shared'
 import { serve } from '@hono/node-server'
 import { createApp } from '../src/app.ts'
 import { mexicoDay } from '../src/lib/dates.ts'
+import { createFileMailer } from '../src/lib/mail.ts'
 import { createDiskStorage } from '../src/modules/orders/photo-storage.ts'
 import { createAuth } from '../src/modules/users/auth.ts'
 import { createFakeInvoicing } from '../test/fake-invoicing.ts'
@@ -34,7 +35,9 @@ await prepareTestDatabase(url.toString())
 const { db, client } = createDb(url.toString())
 const auth = createAuth({ db, secret: 'solo-para-el-experimento-de-cobros', baseURL: ORIGIN })
 const photos = createDiskStorage(mkdtempSync(join(tmpdir(), 'erp-experiment-')))
-const { app, users } = createApp({ db, auth, version: 'experimento', invoicing: createFakeInvoicing().provider, photos })
+// Los correos no salen: se guardan aquí para verlos.
+const mailDir = mkdtempSync(join(tmpdir(), 'erp-experiment-mail-'))
+const { app, users } = createApp({ db, auth, version: 'experimento', invoicing: createFakeInvoicing().provider, photos, mailer: createFileMailer(mailDir, 'facturas@taller.example') })
 await users.ensureInitialAdmin(DEFAULT_WORKSHOP_ID, { ...USERS[0], password: PASSWORD })
 
 const signIn = await app.request('/api/auth/sign-in/email', {
@@ -107,7 +110,7 @@ const card = await order('Pilar Público (pagó con tarjeta)')
 await pay(card.id, { method: 'credit_card', amount: '1160', wantsInvoice: false })
 
 const server = serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' }, () => {
-  console.log(`\nExperimento listo: ${ORIGIN}\n  Entra con ${USERS.map((u) => u.email).join(', ')}\n  Contraseña: ${PASSWORD}\n`)
+  console.log(`\nExperimento listo: ${ORIGIN}\n  Entra con ${USERS.map((u) => u.email).join(', ')}\n  Contraseña: ${PASSWORD}\n  Los correos no se mandan, se guardan en ${mailDir}\n`)
 })
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {

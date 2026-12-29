@@ -32,6 +32,7 @@ const toFormValues = (w: Workshop): WorkshopSettingsFormValues => ({
   name: w.name,
   address: w.address ?? '',
   phone: w.phone ?? '',
+  email: w.email ?? '',
   rfc: w.rfc ?? '',
   legalName: w.legalName ?? '',
   taxRegime: w.taxRegime ?? '',
@@ -126,6 +127,9 @@ function DetailsForm({ workshop }: { workshop: Workshop }) {
             </div>
             <Field id="phone" label="Teléfono (opcional)" error={errors.phone?.message}>
               <Input type="tel" inputMode="tel" autoComplete="off" {...input('phone')} />
+            </Field>
+            <Field id="email" label="Correo (opcional)" error={errors.email?.message}>
+              <Input type="email" inputMode="email" autoComplete="off" {...input('email')} />
             </Field>
           </div>
         </SettingsSection>

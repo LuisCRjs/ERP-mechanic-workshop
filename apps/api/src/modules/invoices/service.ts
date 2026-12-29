@@ -43,6 +43,7 @@ import type { WorkshopsService } from '../workshops/service.ts'
 import { readCfdi } from './cfdi.ts'
 import { renderInvoicePdf } from './invoice-pdf.ts'
 import type { ComplementsService } from './complements.ts'
+import type { DocumentMail } from './document-mail.ts'
 import { type InvoicingProvider, ProviderError, type ProviderLine } from './provider.ts'
 import type { InvoiceData, InvoicesRepo } from './repo.ts'
 import { createStamping } from './stamping.ts'
@@ -62,6 +63,7 @@ type Deps = InvoicesUnit & {
   workshops: Pick<WorkshopsService, 'get'>
   provider: InvoicingProvider | null
   complements: Pick<ComplementsService, 'forOrder'>
+  mail: DocumentMail
   /** Lo que va en el PDF además del CFDI: taller, vehículo y orden. */
   orderDocument: (actor: SessionUser, orderId: string) => Promise<OrderDocument>
   inTransaction: <T>(fn: (unit: InvoicesUnit) => Promise<T>) => Promise<T>
@@ -116,7 +118,7 @@ function billedItems(quote: Quote) {
  * Facturas a clientes. Primero se guarda la factura con su folio y después se
  * timbra (`stamping.ts`), si su total es el de la orden.
  */
-export function createInvoicesService({ users, workshops, provider, complements, orderDocument, inTransaction, now = () => new Date(), ...unit }: Deps) {
+export function createInvoicesService({ users, workshops, provider, complements, mail, orderDocument, inTransaction, now = () => new Date(), ...unit }: Deps) {
   const { repo, orders } = unit
   const stamping = createStamping<InvoicesUnit, InvoiceData, { total: string }>({
     provider,
@@ -298,6 +300,25 @@ export function createInvoicesService({ users, workshops, provider, complements,
         document,
       })
       return { number: row.number, pdf }
+    },
+
+    /** Se la manda por correo al cliente. */
+    async email(actor: SessionUser, id: string, to: string) {
+      mail.ready()
+      const row = await getRow(actor, id)
+      if (row.status !== 'valid') throw new BusinessError(409, `${formatInvoiceNumber(row.number)} no está vigente: no se puede mandar`)
+      const [{ xml }, { pdf }] = [await this.xml(actor, id), await this.pdf(actor, id)]
+      await mail.send(actor, to, {
+        kind: 'invoice',
+        number: row.number,
+        orderId: row.orderId,
+        customerId: row.customerId,
+        legalName: row.receiver.legalName,
+        test: row.test,
+        what: `la factura ${formatInvoiceNumber(row.number)} por ${formatMoney(row.total)}`,
+        pdf,
+        xml,
+      })
     },
 
     /** Facturas timbradas en un mes, para el contador. */

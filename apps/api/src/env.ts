@@ -32,6 +32,10 @@ const envSchema = z
     AI_REPLAY_DIR: z.string().optional(),
     /** Clave secreta de Facturapi para timbrar facturas (la de prueba no llega al SAT). Sin ella no se factura. */
     FACTURAPI_KEY: z.string().optional(),
+    /** Correo para mandar facturas (Amazon SES, Gmail…): smtps://usuario:clave@servidor:465. Sin él no se manda. */
+    SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
+    /** Dirección que manda los correos; con SES, de un dominio verificado. */
+    MAIL_FROM: z.email().optional(),
     /** Fotos de las órdenes: bucket de S3 (con las credenciales AWS_*) o, sin bucket, una carpeta. */
     PHOTOS_BUCKET: z.string().optional(),
     AWS_REGION: z.string().default('us-east-1'),
@@ -41,6 +45,7 @@ const envSchema = z
     message: 'ADMIN_EMAIL y ADMIN_PASSWORD van juntos',
     path: ['ADMIN_PASSWORD'],
   })
+  .refine((e) => !e.SMTP_URL === !e.MAIL_FROM, { message: 'SMTP_URL y MAIL_FROM van juntos', path: ['MAIL_FROM'] })
 
 export type Env = z.infer<typeof envSchema>
 

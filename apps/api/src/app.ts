@@ -30,6 +30,8 @@ import { createVehiclesService } from './modules/vehicles/service.ts'
 import { createOrdersRepo } from './modules/orders/repo.ts'
 import { createPartRequestsRepo } from './modules/orders/part-requests-repo.ts'
 import { createPartRequestCapture } from './modules/orders/parts.ts'
+import type { Mailer } from './lib/mail.ts'
+import { createDocumentMail } from './modules/invoices/document-mail.ts'
 import type { InvoicingProvider } from './modules/invoices/provider.ts'
 import { createComplementsRepo } from './modules/invoices/complements-repo.ts'
 import { type ComplementsUnit, createComplementsService, createPaymentComplementLookup } from './modules/invoices/complements.ts'
@@ -63,6 +65,8 @@ export type AppDeps = {
   photos?: PhotoStorage | null
   /** Quién timbra las facturas (Facturapi); null = sin conectar, el ERP funciona sin facturar. */
   invoicing?: InvoicingProvider | null
+  /** Correo para mandarles sus facturas a los clientes; null = sin configurar (responde 503). */
+  mailer?: Mailer | null
 }
 
 type UsersService = ReturnType<typeof createUsersService>
@@ -155,7 +159,7 @@ function complementsUnit(conn: DbConn, users: UsersService): ComplementsUnit {
 }
 
 /** Construye la app a partir de sus dependencias (BD y auth), para poder testearla. */
-export function createApp({ db, auth, version, logRequests, ai = null, photos = null, invoicing = null }: AppDeps) {
+export function createApp({ db, auth, version, logRequests, ai = null, photos = null, invoicing = null, mailer = null }: AppDeps) {
   const users = createUsersService({ auth, repo: createUsersRepo(db) })
   const workshops = createWorkshopsService({ repo: createWorkshopsRepo(db) })
   // `vehicles` y `orders` se crean después (dependen de clientes, que usa las
@@ -236,7 +240,9 @@ export function createApp({ db, auth, version, logRequests, ai = null, photos = 
     orderDocument: (actor, orderId) => orders.document(actor, orderId),
     inTransaction: (fn) => db.transaction((tx) => fn(paymentsUnit(tx, users))),
   })
+  const mail = createDocumentMail({ mailer, workshops, customers, audit: createAuditService({ repo: createAuditRepo(db), users }) })
   const complements = createComplementsService({
+    mail,
     unit: complementsUnit(db, users),
     users,
     provider: invoicing,
@@ -249,6 +255,7 @@ export function createApp({ db, auth, version, logRequests, ai = null, photos = 
     workshops,
     provider: invoicing,
     complements,
+    mail,
     orderDocument: (actor, orderId) => orders.document(actor, orderId),
     inTransaction: (fn) => db.transaction((tx) => fn(invoicesUnit(tx, users, priceLists))),
   })

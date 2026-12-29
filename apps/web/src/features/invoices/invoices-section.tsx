@@ -10,7 +10,7 @@ import {
   type SaleGroup,
 } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
-import { Ban, Download, FileText, ReceiptText, RefreshCw } from 'lucide-react'
+import { Ban, Download, FileText, Mail, ReceiptText, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -23,6 +23,7 @@ import { readApiError } from '@/lib/api'
 import { invoicePdfUrl, invoiceXmlUrl, orderInvoicesQueryOptions, useCancelInvoice, useRefreshInvoice } from './api'
 import { CancelStampedDialog } from './cancel-dialog'
 import { InvoiceComplements } from './complements'
+import { EmailDocumentDialog } from './email-dialog'
 import { InvoiceDialog } from './invoice-dialog'
 import { InvoiceStatusText } from './invoice-status'
 
@@ -117,6 +118,7 @@ function InvoiceRow({
   onCancel?: () => void
 }) {
   const refresh = useRefreshInvoice()
+  const [emailing, setEmailing] = useState(false)
   const waiting = invoice.status === 'pending' || invoice.status === 'cancel_pending'
 
   async function check() {
@@ -165,6 +167,11 @@ function InvoiceRow({
               </Button>
             </>
           ) : null}
+          {invoice.status === 'valid' ? (
+            <Button variant="outline" onClick={() => setEmailing(true)}>
+              <Mail aria-hidden /> Enviar por correo
+            </Button>
+          ) : null}
           {waiting ? (
             <Button variant="outline" onClick={check} disabled={refresh.isPending}>
               <RefreshCw aria-hidden /> {refresh.isPending ? 'Revisando…' : 'Revisar'}
@@ -177,6 +184,7 @@ function InvoiceRow({
           ) : null}
         </div>
       ) : null}
+      <EmailDocumentDialog kind="invoice" id={invoice.id} folio={formatInvoiceNumber(invoice.number)} customerId={invoice.customerId} test={invoice.test} open={emailing} onClose={() => setEmailing(false)} />
       <InvoiceComplements invoice={invoice} payments={payments} complements={complements} canCancel={!!onCancel} />
     </li>
   )

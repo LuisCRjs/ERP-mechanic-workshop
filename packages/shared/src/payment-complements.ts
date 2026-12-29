@@ -103,6 +103,17 @@ export function complementDueOn(paidOn: string): string {
   return m === 12 ? `${y + 1}-01-05` : `${y}-${String(m + 1).padStart(2, '0')}-05`
 }
 
+/** Mandar por correo una factura o un complemento. */
+export const emailDocumentSchema = z.object({
+  to: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(1, 'Escribe el correo')
+    .pipe(z.email('Correo inválido')),
+})
+export type EmailDocumentInput = z.output<typeof emailDocumentSchema>
+
 /** Cobro que todavía no tiene su complemento. */
 export const missingComplementSchema = z.object({
   paymentId: z.uuid(),

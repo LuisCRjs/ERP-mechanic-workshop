@@ -1,5 +1,6 @@
 import {
   type CancelInvoiceInput,
+  type EmailDocumentInput,
   complementListSchema,
   invoiceDraftSchema,
   type InvoiceInput,
@@ -92,3 +93,12 @@ export const useIssueComplement = () =>
 export const useRefreshComplement = () => useStampMutation(paymentComplementSchema, (id: string) => api.post(`/invoices/complements/${id}/refresh`))
 export const useCancelComplement = () =>
   useStampMutation(paymentComplementSchema, ({ id, ...data }: { id: string } & CancelInvoiceInput) => api.post(`/invoices/complements/${id}/cancel`, data))
+
+/** Manda por correo una factura o un complemento. Si el cliente no tenía correo, se le guarda ese. */
+export function useEmailDocument(kind: 'invoice' | 'complement', id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (data: EmailDocumentInput) => api.post(`/invoices/${kind === 'complement' ? 'complements/' : ''}${id}/email`, data),
+    onSuccess: () => refresh(qc, 'documentEmailed'),
+  })
+}

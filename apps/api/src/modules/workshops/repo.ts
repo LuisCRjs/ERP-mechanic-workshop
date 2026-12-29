@@ -7,6 +7,7 @@ const columns = {
   name: workshops.name,
   address: workshops.address,
   phone: workshops.phone,
+  email: workshops.email,
   rfc: workshops.rfc,
   legalName: workshops.legalName,
   taxRegime: workshops.taxRegime,

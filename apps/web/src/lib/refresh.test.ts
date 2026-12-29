@@ -62,6 +62,7 @@ describe('refresh', () => {
     ['expense', ['gastos', 'por pagar']],
     ['orderCreated', ['lista de órdenes', 'pendientes', 'clientes', 'vehículos']],
     ['orderStatus', ['refacciones', 'cobros de la orden', 'por cobrar', 'piezas pendientes', 'en proceso', 'historial']],
+    ['documentEmailed', ['historial', 'clientes']],
     ['customerPayment', ['detalle de orden', 'cobros', 'por cobrar', 'complementos']],
     ['invoice', ['facturas', 'facturas de la orden', 'detalle de orden', 'historial', 'clientes', 'refacciones']],
     ['user', ['usuarios', 'mecánicos']],

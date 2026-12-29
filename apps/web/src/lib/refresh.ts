@@ -49,6 +49,8 @@ const AFFECTED = {
   bankAccount: [['payments', 'accounts']],
   /** Al facturar también se guardan los datos fiscales del cliente y las claves del SAT de las piezas. */
   invoice: [invoices, orders, customers, inventory],
+  /** Queda en el Historial, y en el cliente si no tenía correo. */
+  documentEmailed: [['orders', 'history'], customers],
   inventory: [inventory, ...partsInOrders],
   /** Una entrada a crédito también es dinero que se le debe al proveedor. */
   receipt: [inventory, suppliers, ...partsInOrders],

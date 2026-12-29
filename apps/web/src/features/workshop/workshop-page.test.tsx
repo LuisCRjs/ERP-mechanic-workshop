@@ -11,6 +11,7 @@ const workshop = {
   name: 'Taller Principal',
   address: null,
   phone: null,
+  email: null,
   rfc: null,
   laborRate: '450.00',
   quoteValidityDays: 15,

@@ -13,7 +13,7 @@ import {
   type PaymentForm,
   SAT_FORM_OF_METHOD,
 } from '@erp/shared'
-import { Ban, Download, FileText, ReceiptText, RefreshCw } from 'lucide-react'
+import { Ban, Download, FileText, Mail, ReceiptText, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Field } from '@/components/field'
@@ -24,6 +24,7 @@ import { formatDay } from '@/features/inventory/receipts-page'
 import { readApiError } from '@/lib/api'
 import { complementPdfUrl, complementXmlUrl, useCancelComplement, useIssueComplement, useRefreshComplement } from './api'
 import { CancelStampedDialog } from './cancel-dialog'
+import { EmailDocumentDialog } from './email-dialog'
 import { InvoiceStatusText } from './invoice-status'
 
 type Missing = { payment: CustomerPayment; next: NextComplement }
@@ -70,7 +71,7 @@ export function InvoiceComplements({
           </li>
         ))}
         {own.map((c) => (
-          <ComplementRow key={c.id} complement={c} onCancel={canCancel ? () => setCancelling(c) : undefined} />
+          <ComplementRow key={c.id} complement={c} customerId={invoice.customerId} onCancel={canCancel ? () => setCancelling(c) : undefined} />
         ))}
       </ul>
       <IssueComplementDialog invoice={invoice} missing={issuing} onClose={() => setIssuing(null)} />
@@ -84,7 +85,8 @@ export function InvoiceComplements({
   )
 }
 
-function ComplementRow({ complement: c, onCancel }: { complement: PaymentComplement; onCancel?: () => void }) {
+function ComplementRow({ complement: c, customerId, onCancel }: { complement: PaymentComplement; customerId: string; onCancel?: () => void }) {
+  const [emailing, setEmailing] = useState(false)
   const refresh = useRefreshComplement()
   const folio = formatComplementNumber(c.number)
   const waiting = c.status === 'pending' || c.status === 'cancel_pending'
@@ -129,6 +131,11 @@ function ComplementRow({ complement: c, onCancel }: { complement: PaymentComplem
             </Button>
           </>
         ) : null}
+        {c.status === 'valid' ? (
+          <Button variant="ghost" size="icon" aria-label={`Enviar ${folio} por correo`} onClick={() => setEmailing(true)}>
+            <Mail aria-hidden />
+          </Button>
+        ) : null}
         {waiting ? (
           <Button variant="outline" onClick={check} disabled={refresh.isPending}>
             <RefreshCw aria-hidden /> {refresh.isPending ? 'Revisando…' : 'Revisar'}
@@ -140,6 +147,7 @@ function ComplementRow({ complement: c, onCancel }: { complement: PaymentComplem
           </Button>
         ) : null}
       </div>
+      <EmailDocumentDialog kind="complement" id={c.id} folio={folio} customerId={customerId} test={c.test} open={emailing} onClose={() => setEmailing(false)} />
     </li>
   )
 }

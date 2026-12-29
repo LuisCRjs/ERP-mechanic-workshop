@@ -149,6 +149,11 @@ export function createCustomersService({ repo, priceLists }: Deps) {
       await repo.setTaxData(actor.workshopId, id, data)
     },
 
+    /** Guarda el correo al que se le mandó algo, si no tenía uno. */
+    async saveEmail(actor: SessionUser, id: string, email: string) {
+      await repo.fillEmail(actor.workshopId, id, email)
+    },
+
     async update(actor: SessionUser, id: string, data: CustomerInput) {
       await checkPriceList(actor, data)
       const row = await repo.update(actor.workshopId, id, data)

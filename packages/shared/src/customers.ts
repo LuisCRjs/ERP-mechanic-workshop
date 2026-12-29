@@ -20,15 +20,18 @@ export const rfcSchema = optional(
     .refine((v) => v === '' || /^[A-ZÑ&]{3,4}\d{6}[A-Z\d]{3}$/.test(v), 'RFC inválido'),
 )
 
+/** Correo opcional; se guarda en minúsculas. */
+export const optionalEmail = optional(
+  z
+    .string()
+    .toLowerCase()
+    .refine((v) => v === '' || z.email().safeParse(v).success, 'Correo inválido'),
+)
+
 export const customerInputSchema = z.object({
   name: z.string().trim().min(2, 'Mínimo 2 caracteres').max(150, 'Máximo 150 caracteres'),
   phone: phoneSchema,
-  email: optional(
-    z
-      .string()
-      .toLowerCase()
-      .refine((v) => v === '' || z.email().safeParse(v).success, 'Correo inválido'),
-  ),
+  email: optionalEmail,
   rfc: rfcSchema,
   address: optionalText(300),
   notes: optionalText(1000),

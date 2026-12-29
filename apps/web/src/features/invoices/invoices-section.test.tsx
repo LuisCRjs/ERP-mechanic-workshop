@@ -17,7 +17,7 @@ const customer = {
   legalName: null, taxRegime: null, postalCode: null, cfdiUse: null, createdAt: now, updatedAt: now,
 }
 const workshop = {
-  id: uid(8), name: 'Taller', address: null, phone: null, rfc: 'CACX7605101P8', legalName: null, taxRegime: '612', postalCode: '29000',
+  id: uid(8), name: 'Taller', address: null, phone: null, email: null, rfc: 'CACX7605101P8', legalName: null, taxRegime: '612', postalCode: '29000',
   laborRate: '0.00', quoteValidityDays: 15, quoteTerms: null, logoUpdatedAt: null, brandColor: null,
 }
 const invoice: Invoice = {
@@ -161,6 +161,22 @@ describe('InvoicesSection', () => {
     fireEvent.click(screen.getByLabelText('Tiene un error'))
     fireEvent.click(screen.getByRole('button', { name: 'Sí, cancelar factura' }))
     await waitFor(() => expect(http.post).toHaveBeenCalledWith(`/invoices/${invoice.id}/cancel`, { motive: '02' }))
+  })
+
+  it('la manda al correo del cliente y muestra si no se pudo', async () => {
+    http.post.mockRejectedValueOnce(
+      new AxiosError('502', '502', undefined, undefined, { data: { error: 'No se pudo mandar el correo.' }, status: 502, statusText: '', headers: {}, config: { headers: new AxiosHeaders() } }),
+    )
+    setup(makeOrder({ invoice: { id: invoice.id, number: 12, status: 'valid' } }), { invoices: [invoice] })
+    fireEvent.click(await screen.findByRole('button', { name: 'Enviar por correo' }))
+    fireEvent.change(await screen.findByLabelText('Correo del cliente'), { target: { value: 'ana@correo.mx' } })
+    expect(screen.getByText('Se guarda en el cliente para la próxima.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    expect(await screen.findByText('No se pudo mandar el correo.')).toBeTruthy()
+    http.post.mockResolvedValue({ data: '' })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    await waitFor(() => expect(screen.queryByLabelText('Correo del cliente')).toBeNull())
+    expect(http.post).toHaveBeenLastCalledWith(`/invoices/${invoice.id}/email`, { to: 'ana@correo.mx' })
   })
 
   const ppd: Invoice = { ...invoice, paymentMethod: 'PPD', paymentForm: '99' }
