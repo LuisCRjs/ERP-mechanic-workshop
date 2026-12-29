@@ -26,7 +26,7 @@ const order = (n: number, extra: Partial<Order> = {}): Order => ({
   mileage: 1, fuelLevel: null, reason: null, belongings: [], otherBelongings: null, damageNotes: null,
   diagnosis: 'Balatas', mechanic: { id: uuid(102), name: 'Juan' }, takenBy: null, quoteSentAt: null,
   statusChangedAt: new Date(), receivedBy: { id: uuid(103), name: 'Rosa' }, total: '0.00', balance: '0.00',
-  deliveredAt: null, createdAt: new Date(), updatedAt: new Date(), ...extra,
+  deliveredAt: null, invoice: null, createdAt: new Date(), updatedAt: new Date(), ...extra,
 })
 
 function Probe({ role }: { role: Role }) {

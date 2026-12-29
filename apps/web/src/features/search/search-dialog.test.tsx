@@ -10,7 +10,7 @@ const ID = '11111111-1111-4111-8111-111111111111'
 const NOW = '2026-12-28T12:00:00.000Z'
 const list = (items: unknown[], total = items.length) => ({ data: { items, total, page: 1, perPage: 20 } })
 const customer = (name: string) => ({
-  id: ID, name, phone: '9611234567', email: null, rfc: null, address: null, notes: null, priceListId: null, createdAt: NOW, updatedAt: NOW,
+  id: ID, name, phone: '9611234567', email: null, rfc: null, address: null, notes: null, priceListId: null, legalName: null, taxRegime: null, postalCode: null, cfdiUse: null, createdAt: NOW, updatedAt: NOW,
 })
 
 /** Cada lista responde lo que diga `answers`; sin respuesta, vacía. */

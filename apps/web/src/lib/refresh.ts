@@ -13,6 +13,7 @@ const suppliers = ['suppliers']
 const expenses = ['expenses']
 const payments = ['payments']
 const orders = ['orders']
+const invoices = ['invoices']
 /** Lo que se calcula con la existencia: qué piezas faltan y qué hay para cada orden. */
 const partsInOrders = [
   ['orders', 'parts'],
@@ -44,6 +45,8 @@ const AFFECTED = {
   orderParts: [orders, payments],
   /** Un cobro; lo cobrado de la orden se guarda con la respuesta. */
   customerPayment: [orders, ['payments', 'collections'], ['payments', 'receivables']],
+  /** Al facturar también se guardan los datos fiscales del cliente y las claves del SAT de las piezas. */
+  invoice: [invoices, orders, customers, inventory],
   inventory: [inventory, ...partsInOrders],
   /** Una entrada a crédito también es dinero que se le debe al proveedor. */
   receipt: [inventory, suppliers, ...partsInOrders],

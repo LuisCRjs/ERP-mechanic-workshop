@@ -34,7 +34,7 @@ function makeOrder(status: OrderStatus, extra: Partial<OrderDetail> = {}): Order
     vehicle: { id: uid(2), make: 'Nissan', model: 'Versa', year: 2019, plates: 'ABC123', vin: null, unitNumber: null },
     mileage: 85300, fuelLevel: null, reason: null, belongings: [], otherBelongings: null, damageNotes: null,
     receivedBy: { id: uid(3), name: 'Recepción' }, diagnosis: null, mechanic: null, takenBy: null, quoteSentAt: null,
-    statusChangedAt: now, notes: [], total: '1160.00', balance: '1160.00', deliveredAt: null, createdAt: now, updatedAt: now,
+    statusChangedAt: now, notes: [], total: '1160.00', balance: '1160.00', deliveredAt: null, invoice: null, createdAt: now, updatedAt: now,
     quote: { items: [], discount: { type: 'none' }, totals: computeTotals([], { type: 'none' }) },
     ...extra,
   }

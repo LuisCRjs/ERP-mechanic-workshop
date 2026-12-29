@@ -1,0 +1,46 @@
+import { cancelInvoiceSchema, formatInvoiceNumber, invoiceInputSchema, searchInvoicesSchema, searchSatProductsSchema } from '@erp/shared'
+import { Hono } from 'hono'
+import { z } from 'zod'
+import { pdfResponse } from '../../lib/pdf/response.ts'
+import { validate } from '../../lib/validate.ts'
+import { type AuthedEnv, requirePermission } from '../../middleware/auth.ts'
+import type { InvoicesService } from './service.ts'
+
+const idParam = z.object({ id: z.uuid('Id inválido') })
+const orderParam = z.object({ orderId: z.uuid('Id inválido') })
+
+/** Mostrador (admin, recepción, caja) factura y descarga; cancelar ante el SAT: solo admin. */
+export function invoicesRoutes(service: InvoicesService) {
+  return new Hono<AuthedEnv>()
+    .use(requirePermission('invoices.issue'))
+    .get('/', validate('query', searchInvoicesSchema), async (c) => c.json(await service.search(c.var.user, c.req.valid('query'))))
+    .get('/sat-products', validate('query', searchSatProductsSchema), async (c) =>
+      c.json(await service.searchProducts(c.req.valid('query').q)),
+    )
+    .get('/orders/:orderId', validate('param', orderParam), async (c) =>
+      c.json(await service.forOrder(c.var.user, c.req.valid('param').orderId)),
+    )
+    .get('/orders/:orderId/draft', validate('param', orderParam), async (c) =>
+      c.json(await service.draft(c.var.user, c.req.valid('param').orderId)),
+    )
+    .post('/orders/:orderId', validate('param', orderParam), validate('json', invoiceInputSchema), async (c) =>
+      c.json(await service.issue(c.var.user, c.req.valid('param').orderId, c.req.valid('json')), 201),
+    )
+    /** Vuelve a preguntar por una que quedó en proceso o con la cancelación en espera. */
+    .post('/:id/refresh', validate('param', idParam), async (c) => c.json(await service.refresh(c.var.user, c.req.valid('param').id)))
+    .post('/:id/cancel', requirePermission('invoices.cancel'), validate('param', idParam), validate('json', cancelInvoiceSchema), async (c) =>
+      c.json(await service.cancel(c.var.user, c.req.valid('param').id, c.req.valid('json').motive)),
+    )
+    .get('/:id/pdf', validate('param', idParam), async (c) => {
+      const { number, pdf } = await service.pdf(c.var.user, c.req.valid('param').id)
+      return pdfResponse(pdf, `factura-${formatInvoiceNumber(number)}`)
+    })
+    .get('/:id/xml', validate('param', idParam), async (c) => {
+      const { number, xml } = await service.xml(c.var.user, c.req.valid('param').id)
+      return c.body(xml, 200, {
+        'content-type': 'application/xml; charset=utf-8',
+        'content-disposition': `attachment; filename="factura-${formatInvoiceNumber(number)}.xml"`,
+        'cache-control': 'no-store',
+      })
+    })
+}

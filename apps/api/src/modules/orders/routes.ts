@@ -28,6 +28,7 @@ import {
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
+import { pdfResponse } from '../../lib/pdf/response.ts'
 import { validate } from '../../lib/validate.ts'
 import { type AuthedEnv, requirePermission } from '../../middleware/auth.ts'
 import type { OrdersService } from './service.ts'
@@ -169,13 +170,11 @@ export function ordersRoutes(service: OrdersService) {
     )
     .get('/:id/quote.pdf', validate('param', idParam), async (c) => {
       const { order, pdf } = await service.quotePdf(c.var.user, c.req.valid('param').id)
-      const name = `cotizacion-${formatOrderNumber(order.number)}.pdf`
-      // inline: el navegador lo abre en una pestaña y desde ahí se descarga o imprime.
-      return c.body(new Uint8Array(pdf), 200, {
-        'content-type': 'application/pdf',
-        'content-disposition': `inline; filename="${name}"`,
-        'cache-control': 'no-store',
-      })
+      return pdfResponse(pdf, `cotizacion-${formatOrderNumber(order.number)}`)
+    })
+    .get('/:id/order.pdf', validate('param', idParam), async (c) => {
+      const { order, pdf } = await service.orderPdf(c.var.user, c.req.valid('param').id)
+      return pdfResponse(pdf, `orden-${formatOrderNumber(order.number)}`)
     })
 }
 

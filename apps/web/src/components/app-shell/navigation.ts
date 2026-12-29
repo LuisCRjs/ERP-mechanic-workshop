@@ -4,6 +4,7 @@ import {
   Banknote,
   Car,
   CarFront,
+  FileCheck,
   ClipboardList,
   HandCoins,
   House,
@@ -51,6 +52,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { to: '/collections', label: 'Cobros', icon: HandCoins, permission: 'payments.collect' },
       { to: '/receivables', label: 'Por cobrar', icon: ReceiptText, permission: 'payments.collect' },
+      { to: '/invoices', label: 'Facturas', icon: FileCheck, permission: 'invoices.issue' },
     ],
   },
   {

@@ -1,3 +1,4 @@
+import { CFDI_USES, TAX_REGIMES } from '@erp/shared'
 import { index, pgTable, text, uuid } from 'drizzle-orm/pg-core'
 import { timestamps } from './_columns.ts'
 import { priceLists } from './inventory.ts'
@@ -21,6 +22,11 @@ export const customers = pgTable(
     notes: text(),
     /** Lista de precios del cliente; vacío = la lista por defecto del taller. */
     priceListId: uuid().references(() => priceLists.id),
+    /** Datos para facturarle, como están en su constancia del SAT. */
+    legalName: text(),
+    taxRegime: text({ enum: TAX_REGIMES }),
+    postalCode: text(),
+    cfdiUse: text({ enum: CFDI_USES }),
     ...timestamps,
   },
   (t) => [index().on(t.workshopId, t.name), index().on(t.workshopId, t.phone)],

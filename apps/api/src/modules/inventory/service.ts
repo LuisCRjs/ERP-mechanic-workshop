@@ -14,7 +14,7 @@ import type { UsersService } from '../users/service.ts'
 import type { InventoryRepo } from './repo.ts'
 
 export { PART_AUDIT_ENTITY, RECEIPT_AUDIT_ENTITY } from './helpers.ts'
-export { createOrderStock, fromThousandths, type OrderStock, type OrderStockMove, toThousandths } from './order-stock.ts'
+export { createOrderStock, createPartSatKeys, fromThousandths, type OrderStock, type OrderStockMove, type PartSatKeys, toThousandths } from './order-stock.ts'
 export { createCreditReceipts } from './receipts.ts'
 export { createSupplierReturnStock, type SupplierReturnMove, type SupplierReturnStock } from './supplier-returns.ts'
 

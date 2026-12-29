@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { optional, optionalText } from './fields.ts'
+import { cfdiUseSchema, optionalCfdiUse, optionalFiscalName, optionalPostalCode, optionalTaxRegime, taxRegimeSchema } from './tax.ts'
 
 /**
  * Teléfono: se aceptan espacios, guiones, puntos y paréntesis, y se guardan
@@ -33,6 +34,11 @@ export const customerInputSchema = z.object({
   notes: optionalText(1000),
   /** Lista de precios del cliente; null = la del taller. Si no viene, no se cambia. */
   priceListId: z.uuid('Lista inválida').nullable().optional(),
+  /** Datos para facturarle, como están en su constancia. Si no vienen, no se cambian. */
+  legalName: optionalFiscalName.optional(),
+  taxRegime: optionalTaxRegime.optional(),
+  postalCode: optionalPostalCode.optional(),
+  cfdiUse: optionalCfdiUse.optional(),
 })
 /** Lo que llena el formulario (todo texto). */
 export type CustomerFormValues = z.input<typeof customerInputSchema>
@@ -56,6 +62,10 @@ export const customerSchema = z.object({
   address: z.string().nullable(),
   notes: z.string().nullable(),
   priceListId: z.uuid().nullable(),
+  legalName: z.string().nullable(),
+  taxRegime: taxRegimeSchema.nullable(),
+  postalCode: z.string().nullable(),
+  cfdiUse: cfdiUseSchema.nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 })

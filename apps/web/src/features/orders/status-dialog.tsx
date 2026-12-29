@@ -82,6 +82,7 @@ export function StatusDialog({
         missingParts: notReady.map((t) => t.description),
         timerStale: false,
         balance: order.balance,
+        invoice: order.invoice,
       })
     : null
   const {
@@ -164,7 +165,7 @@ export function StatusDialog({
                   registra la devolución en Cobros.
                 </p>
               ) : null}
-              {blocker?.code === 'drafts' ? (
+              {blocker?.code === 'drafts' || blocker?.code === 'invoice' ? (
                 <p role="alert" className="flex items-center gap-2 rounded-md border border-warning/40 p-3 text-sm font-medium text-warning">
                   <AlertTriangle className="size-4 shrink-0" aria-hidden />
                   {blocker.message}

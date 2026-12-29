@@ -16,24 +16,28 @@ import { expensesRoutes } from './modules/expenses/routes.ts'
 import { createCreditExpenses, createExpensesService, type ExpensesTx, type ExpensesUnit } from './modules/expenses/service.ts'
 import { createInventoryRepo } from './modules/inventory/repo.ts'
 import { inventoryRoutes } from './modules/inventory/routes.ts'
-import { createCreditReceipts, createInventoryService, createOrderStock, createSupplierReturnStock, type InventoryTx, type InventoryUnit } from './modules/inventory/service.ts'
+import { createCreditReceipts, createInventoryService, createOrderStock, createPartSatKeys, createSupplierReturnStock, type InventoryTx, type InventoryUnit } from './modules/inventory/service.ts'
 import { createSupplierDebt } from './modules/suppliers/debt.ts'
 import { createSuppliersRepo } from './modules/suppliers/repo.ts'
 import { suppliersRoutes } from './modules/suppliers/routes.ts'
 import { createSuppliersService, type SuppliersUnit } from './modules/suppliers/service.ts'
 import { createServicesRepo } from './modules/services/repo.ts'
 import { servicesRoutes } from './modules/services/routes.ts'
-import { createServicesService } from './modules/services/service.ts'
+import { createServiceSatKeys, createServicesService } from './modules/services/service.ts'
 import { createVehiclesRepo } from './modules/vehicles/repo.ts'
 import { vehiclesRoutes } from './modules/vehicles/routes.ts'
 import { createVehiclesService } from './modules/vehicles/service.ts'
 import { createOrdersRepo } from './modules/orders/repo.ts'
 import { createPartRequestsRepo } from './modules/orders/part-requests-repo.ts'
 import { createPartRequestCapture } from './modules/orders/parts.ts'
+import type { InvoicingProvider } from './modules/invoices/provider.ts'
+import { createInvoicesRepo } from './modules/invoices/repo.ts'
+import { invoicesRoutes } from './modules/invoices/routes.ts'
+import { createInvoicesService, createOrderInvoices, type InvoicesUnit } from './modules/invoices/service.ts'
 import type { PhotoStorage } from './modules/orders/photo-storage.ts'
 import { createWorkRepo } from './modules/orders/work-repo.ts'
 import { ordersRoutes, workRoutes } from './modules/orders/routes.ts'
-import { createOrderBilling, createOrdersService } from './modules/orders/service.ts'
+import { createOrderBilling, createOrderInvoicing, createOrdersService } from './modules/orders/service.ts'
 import { createPaymentsRepo } from './modules/payments/repo.ts'
 import { paymentsRoutes } from './modules/payments/routes.ts'
 import { createOrderPayments, createPaymentsService, type PaymentsUnit } from './modules/payments/service.ts'
@@ -55,6 +59,8 @@ export type AppDeps = {
   ai?: AiClient | null
   /** Dónde se guardan las fotos de las órdenes; null = sin configurar (responde 503). */
   photos?: PhotoStorage | null
+  /** Quién timbra las facturas (Facturapi); null = sin conectar, el ERP funciona sin facturar. */
+  invoicing?: InvoicingProvider | null
 }
 
 type UsersService = ReturnType<typeof createUsersService>
@@ -69,7 +75,8 @@ function orderUnit(conn: DbConn, users: UsersService, priceLists: PriceListsLook
   const audit = createAuditService({ repo: createAuditRepo(conn), users })
   const stock = createOrderStock(createInventoryRepo(conn))
   const payments = createOrderPayments(createPaymentsRepo(conn))
-  return { customers, vehicles, audit, stock, payments, repo: createOrdersRepo(conn), requests: createPartRequestsRepo(conn), work: createWorkRepo(conn) }
+  const invoices = createOrderInvoices(createInvoicesRepo(conn))
+  return { customers, vehicles, audit, stock, payments, invoices, repo: createOrdersRepo(conn), requests: createPartRequestsRepo(conn), work: createWorkRepo(conn) }
 }
 
 type PriceListsLookup = Parameters<typeof createCustomersService>[0]['priceLists']
@@ -121,8 +128,20 @@ function paymentsUnit(conn: DbConn, users: UsersService): PaymentsUnit {
   }
 }
 
+/** Facturas sobre una conexión: el folio, la orden bloqueada, lo que se aprende y la bitácora van juntos. */
+function invoicesUnit(conn: DbConn, users: UsersService, priceLists: PriceListsLookup): InvoicesUnit {
+  return {
+    repo: createInvoicesRepo(conn),
+    audit: createAuditService({ repo: createAuditRepo(conn), users }),
+    orders: createOrderInvoicing(createOrdersRepo(conn)),
+    customers: createCustomersService({ repo: createCustomersRepo(conn), priceLists }),
+    parts: createPartSatKeys(createInventoryRepo(conn)),
+    services: createServiceSatKeys(createServicesRepo(conn)),
+  }
+}
+
 /** Construye la app a partir de sus dependencias (BD y auth), para poder testearla. */
-export function createApp({ db, auth, version, logRequests, ai = null, photos = null }: AppDeps) {
+export function createApp({ db, auth, version, logRequests, ai = null, photos = null, invoicing = null }: AppDeps) {
   const users = createUsersService({ auth, repo: createUsersRepo(db) })
   const workshops = createWorkshopsService({ repo: createWorkshopsRepo(db) })
   // `vehicles` y `orders` se crean después (dependen de clientes, que usa las
@@ -202,6 +221,14 @@ export function createApp({ db, auth, version, logRequests, ai = null, photos = 
     customers,
     inTransaction: (fn) => db.transaction((tx) => fn(paymentsUnit(tx, users))),
   })
+  const invoices = createInvoicesService({
+    ...invoicesUnit(db, users, priceLists),
+    users,
+    workshops,
+    provider: invoicing,
+    orderDocument: (actor, orderId) => orders.document(actor, orderId),
+    inTransaction: (fn) => db.transaction((tx) => fn(invoicesUnit(tx, users, priceLists))),
+  })
 
   const app = new Hono<AppEnv>().basePath('/api')
 
@@ -235,6 +262,7 @@ export function createApp({ db, auth, version, logRequests, ai = null, photos = 
   app.route('/suppliers', suppliersRoutes(suppliers))
   app.route('/expenses', expensesRoutes(expenses))
   app.route('/payments', paymentsRoutes(payments))
+  app.route('/invoices', invoicesRoutes(invoices))
 
   app.notFound((c) => c.json({ error: 'No encontrado' }, 404))
   app.onError((err, c) => {

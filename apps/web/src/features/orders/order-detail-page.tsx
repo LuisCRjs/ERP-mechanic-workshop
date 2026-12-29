@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowLeft, Check, X } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { InvoicesSection } from '@/features/invoices/invoices-section'
 import { PaymentsSection } from '@/features/payments/payments-section'
 import { useAddOrderNote, useSetOrderDiagnosis } from './api'
 import { ItemDrafts } from './item-drafts'
@@ -108,8 +109,9 @@ export function OrderDetailPage({ order, tab, onTab }: { order: OrderDetail; tab
         <TabsContent value="work">
           <OrderWork order={order} />
         </TabsContent>
-        <TabsContent value="payments">
+        <TabsContent value="payments" className="grid grid-cols-[minmax(0,1fr)] gap-4">
           <PaymentsSection order={order} />
+          <InvoicesSection order={order} />
         </TabsContent>
         <TabsContent value="reception">
           <Card>

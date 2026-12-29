@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { optionalText } from './fields.ts'
+import { formatInvoiceNumber, type OrderInvoice } from './invoices.ts'
 import { formatMoney, toHundredths } from './money.ts'
 import {
   CLOSED_ORDER_STATUSES,
@@ -128,8 +129,10 @@ export type StatusFacts = {
   timerStale: boolean
   /** Lo que debe el cliente. */
   balance: string
+  /** Su factura vigente o en proceso. */
+  invoice: OrderInvoice | null
 }
-export type StatusBlocker = { code: 'diagnosis' | 'drafts' | 'timer' | 'parts' | 'balance'; message: string }
+export type StatusBlocker = { code: 'invoice' | 'diagnosis' | 'drafts' | 'timer' | 'parts' | 'balance'; message: string }
 
 /**
  * Qué impide un cambio que el rol sí puede hacer; null si nada. Lo usan la API
@@ -141,6 +144,10 @@ export function statusBlocker(
   facts: StatusFacts,
 ): StatusBlocker | null {
   const mechanic = role === 'mechanic'
+  // La factura ampara lo que lleva la orden: primero se cancela.
+  if (facts.invoice && !isIssued(to)) {
+    return { code: 'invoice', message: `Ya tiene la factura ${formatInvoiceNumber(facts.invoice.number)}: primero hay que cancelarla.` }
+  }
   if (mechanic && to === 'quote' && !facts.diagnosis) {
     return { code: 'diagnosis', message: 'Escribe y guarda el diagnóstico o la revisión para mandarla a cotizar.' }
   }

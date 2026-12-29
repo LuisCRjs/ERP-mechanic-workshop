@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { FUEL_LEVEL_LABELS, BELONGING_LABELS, type Belonging, type FuelLevel, orderStatusSchema } from './orders.ts'
+import { CANCEL_MOTIVES } from './invoices.ts'
 import { partStepSchema } from './order-parts.ts'
 import { customerPaymentKindSchema } from './payments.ts'
 import { discountTypeSchema, itemKindSchema, laborModeSchema } from './quotes.ts'
@@ -121,6 +122,17 @@ export const orderEventDataSchema = z.discriminatedUnion('action', [
   /** Cobros y devoluciones (los registra el módulo `payments`). */
   z.object({ action: z.literal('payment_created'), data: paymentSnapshotSchema }),
   z.object({ action: z.literal('payment_cancelled'), data: paymentSnapshotSchema.extend({ reason: z.string() }) }),
+  /** Facturas (las registra el módulo `invoices`). */
+  z.object({ action: z.literal('invoice_issued'), data: z.object({ number: z.number().int(), total: z.string() }) }),
+  z.object({
+    action: z.literal('invoice_cancelled'),
+    data: z.object({
+      number: z.number().int(),
+      motive: z.enum(CANCEL_MOTIVES),
+      /** `requested`: falta que el cliente acepte; `rejected`: no aceptó y sigue vigente. */
+      result: z.enum(['cancelled', 'requested', 'rejected']),
+    }),
+  }),
 ])
 export type OrderEventData = z.infer<typeof orderEventDataSchema>
 export type OrderEventAction = OrderEventData['action']

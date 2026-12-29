@@ -45,7 +45,7 @@ function makeOrder(status: OrderStatus, extra: Partial<OrderDetail> = {}): Order
     receivedBy: { id: '00000000-0000-4000-8000-0000000000c3', name: 'Recepción' }, diagnosis: null, mechanic: null, takenBy: null, quoteSentAt: null, statusChangedAt: new Date(), notes: [],
     total: '0.00',
     balance: '0.00',
-    deliveredAt: null,
+    deliveredAt: null, invoice: null,
     createdAt: now,
     updatedAt: now,
     quote: { items: [], discount: { type: 'none' }, totals: computeTotals([], { type: 'none' }) },

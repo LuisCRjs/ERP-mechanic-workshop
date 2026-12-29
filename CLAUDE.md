@@ -127,7 +127,16 @@ Monorepo pnpm, Docker Compose local (Postgres), Hono con `/health`, Vite + React
 - **C. Notas de crédito — hecha (2026-12-16).** Ver decisiones abajo.
 
 ~~Después: rediseño del front, pantalla por pantalla~~ **hecho (2026-12-28)**, ver abajo. Orden: detalle de la orden → recepción → listado de órdenes → clientes/vehículos → refacciones/entradas/consulta → cobros/por cobrar/por pagar → catálogos/usuarios/taller. Por pantalla: captura actual + propuesta, y se cambia con visto bueno.
-**Slice 11** (facturación CFDI vía PAC, falta elegir PAC) se deja **al final** (decisión del 2026-12-26). Slices 8, 9 y 10 cerrados en local.
+**Slice 11** (facturación CFDI con **Facturapi**): hecho en local con un proveedor simulado (2026-12-29); **falta probarlo con la clave de prueba real**. Slices 8, 9 y 10 cerrados en local.
+
+> **Decisiones del slice 11 (2026-12-29):** módulo `invoices`, tablas `invoices` e `invoice_sequences` (folio `FAC-000012`). **Una factura vigente por orden**, terminada o entregada; no se edita. Factura Administrador, Recepción y Caja; **solo el Administrador la cancela** (motivos 02 y 03) y después se puede hacer otra con otro folio. Con factura, **la orden no regresa ni se cancela** (código `invoice` en `statusBlocker`), pero sí se entrega. Quien timbra está detrás de `InvoicingProvider` (`provider.ts`); solo `facturapi.ts` sabe que es Facturapi (`fetch` + Zod, sin SDK). Sin `FACTURAPI_KEY` responde 503 y lo demás funciona igual; la clave decide si es de prueba o real.
+> - **Timbrar** (`service.ts`): se guarda la factura `pending` con la orden bloqueada → borrador allá → se compara el total (`invoiceTotalTolerance`, centavos) → se timbra. Si la rechazan queda `failed` y se reintenta **con el mismo folio**; si no se sabe qué pasó queda `pending` y **"Revisar"** lo averigua con el id del proveedor: nunca se timbra dos veces.
+> - **Importes**: el CFDI no tiene descuento general, se reparte por renglón al centavo (`invoiceAmounts`; lo usan también los PDFs). Lo que queda en cero no se factura.
+> - **Datos fiscales** en cliente y Taller (`legal_name`, `tax_regime`, `postal_code`, `cfdi_use`; catálogos en `packages/shared/src/tax.ts`). Al facturar se guardan en el cliente, y la clave del SAT elegida, en la refacción. La clave **se elige del catálogo del SAT**, nunca se inventa; la mano de obra sin clave usa 78181500.
+> - Sin RFC: genérico `XAXX010101000` con el código postal del taller. Un taller persona física en RESICO (626) no puede facturarle a empresas: falta la retención de ISR.
+> - **Falta**: complemento de pago (PPD), factura global, notas de crédito a clientes.
+>
+> **PDFs (2026-12-29)**, con el formato que ya usaba el taller: **cotización**, **orden de servicio** (objetos, gasolina, dibujo para marcar golpes y firmas; `orders/order-pdf.ts`) y **factura** (`invoices/invoice-pdf.ts`, hecha **del XML timbrado**, no de la orden). Base común en `apps/api/src/lib/pdf/document.ts` (`PdfSheet`).
 
 > **Vista del mecánico (2026-12-26):** un **mecánico responsable por orden** (`service_orders.mechanic_id`), que asignan Administrador, Recepción o Caja en el detalle de la orden (`PUT /api/orders/:id/mechanic`). El mecánico **solo ve sus órdenes** (lo ajeno responde 404; candado `visible` en `orders/service.ts`), en `/work` y `/api/work`, **sin precios, saldos ni teléfono del cliente** (`WorkOrder`, `packages/shared/src/work-orders.ts`); no entra a `/api/orders`. **Su menú es solo Mis órdenes y Refacciones** (2026-12-28; `MECHANIC_ITEMS` y `canVisit` en `app-shell/navigation.ts`): cualquier otra dirección lo regresa a `/work`, y la API le niega clientes, vehículos, servicios y listas de precios. Mueve la orden recepción → diagnóstico → cotización y aprobada → en proceso → **terminada** (salen las refacciones); aprobar, regresar, cancelar y entregar son del mostrador (`MECHANIC_STEPS` en `order-status.ts`). **También el preventivo pasa por revisión previa**: el mismo campo `diagnosis` guarda la falla o lo que encontró al revisar, y sin él no puede mandarla a cotizar. **Avances** en `order_notes` (solo inserciones). El mostrador ve y escribe ambos en la pestaña **Trabajo**. Todo va al Historial.
 >
@@ -204,7 +213,7 @@ Monorepo pnpm, Docker Compose local (Postgres), Hono con `/health`, Vite + React
 
 ## Pendientes
 
-- Elegir PAC para facturación (fase 3).
+- ~~Elegir PAC~~ → **Facturapi**. Antes de facturar de verdad: probar con la clave de prueba, subir el CSD en Facturapi y decidir desde qué folio se sigue (`invoice_sequences.last_number`).
 - ~~TanStack Router vs React Router~~ → **TanStack Router** (rutas tipadas, se integra con TanStack Query).
 - Crear el bucket de fotos en S3 y su usuario IAM (`PHOTOS_*` en `.env.example`) antes de usar fotos en producción.
 - Deploy a Lightsail + GHCR + respaldos `pg_dump` a S3 (al final).

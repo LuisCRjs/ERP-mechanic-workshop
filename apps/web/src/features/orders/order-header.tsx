@@ -10,14 +10,15 @@ import {
   vehicleLabel,
 } from '@erp/shared'
 import { Link } from '@tanstack/react-router'
-import { Ban, Ellipsis, FileText, HandCoins, Pencil, RotateCcw } from 'lucide-react'
+import { Ban, ChevronDown, Ellipsis, FileText, HandCoins, Pencil, RotateCcw } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useCurrentUser } from '@/features/auth/session'
-import { quotePdfUrl } from './api'
+import { invoicePdfUrl } from '@/features/invoices/api'
+import { orderPdfUrl, quotePdfUrl } from './api'
 import { formatDateTime, formatMileage } from './format'
 import { MechanicSelect } from './mechanic-select'
 import { NextStep } from './next-step'
@@ -46,11 +47,16 @@ export function OrderHeader({ order }: { order: OrderDetail }) {
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
-          <Button variant="outline" className="max-sm:hidden" asChild>
-            <a href={quotePdfUrl(order.id)} target="_blank" rel="noreferrer">
-              <FileText aria-hidden /> Ver PDF
-            </a>
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="max-sm:hidden">
+                <FileText aria-hidden /> Ver PDF <ChevronDown aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <PdfItems order={order} />
+            </DropdownMenuContent>
+          </DropdownMenu>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="icon" className="max-sm:size-11" aria-label="Más acciones">
@@ -58,11 +64,7 @@ export function OrderHeader({ order }: { order: OrderDetail }) {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem className="max-sm:py-3 sm:hidden" asChild>
-                <a href={quotePdfUrl(order.id)} target="_blank" rel="noreferrer">
-                  <FileText aria-hidden /> Ver PDF
-                </a>
-              </DropdownMenuItem>
+              <PdfItems order={order} className="sm:hidden" />
               {editable ? (
                 <DropdownMenuItem className="max-sm:py-3" asChild>
                   <Link to="/orders/$orderId/edit" params={{ orderId: order.id }}>
@@ -128,6 +130,22 @@ export function OrderHeader({ order }: { order: OrderDetail }) {
       {dialogs}
     </Card>
   )
+}
+
+/** Los documentos para el cliente; la factura, cuando ya existe. */
+function PdfItems({ order, className = '' }: { order: OrderDetail; className?: string }) {
+  const documents = [
+    { label: 'Cotización', url: quotePdfUrl(order.id) },
+    { label: 'Orden de servicio', url: orderPdfUrl(order.id) },
+  ]
+  if (order.invoice && order.invoice.status !== 'pending') documents.push({ label: 'Factura', url: invoicePdfUrl(order.invoice.id) })
+  return documents.map((d) => (
+    <DropdownMenuItem key={d.label} className={`max-sm:py-3 ${className}`} asChild>
+      <a href={d.url} target="_blank" rel="noreferrer">
+        <FileText aria-hidden /> {d.label}
+      </a>
+    </DropdownMenuItem>
+  ))
 }
 
 function HeaderSection({ title, className = '', children }: { title: string; className?: string; children: ReactNode }) {

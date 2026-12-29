@@ -39,6 +39,10 @@ export const PERMISSIONS = {
   'payments.collect': COUNTER,
   'payments.cancel': ADMIN,
 
+  'invoices.issue': COUNTER,
+  /** Cancelar una factura ante el SAT. */
+  'invoices.cancel': ADMIN,
+
   'suppliers.use': COUNTER,
   /** Ver lo que se debe, pagar y registrar notas de crédito. */
   'suppliers.pay': PAYERS,

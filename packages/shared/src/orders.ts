@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { customerInputSchema } from './customers.ts'
 import { partUnitSchema } from './inventory.ts'
 import { optionalText } from './fields.ts'
+import { orderInvoiceSchema } from './invoices.ts'
 import { quoteSchema } from './quotes.ts'
 import { vehicleInputSchema } from './vehicles.ts'
 
@@ -31,8 +32,8 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
 }
 
 /**
- * Estados en los que la orden ya no se edita. Cuando existan nota de venta y
- * factura (cobros/CFDI), la regla dependerá de que la orden tenga una de ellas.
+ * Estados en los que la orden ya no se edita. Además, con factura vigente no
+ * regresa ni se cancela (`statusBlocker`).
  */
 export const CLOSED_ORDER_STATUSES: readonly OrderStatus[] = ['delivered', 'cancelled']
 export const isOrderEditable = (status: OrderStatus) => !CLOSED_ORDER_STATUSES.includes(status)
@@ -73,6 +74,13 @@ export const BELONGINGS = [
   'warning_triangles',
   'registration_card',
   'emissions_sticker',
+  'side_mirrors',
+  'rearview_mirror',
+  'lighter',
+  'tires',
+  'hubcaps',
+  'valuables',
+  'check_engine',
 ] as const
 export const belongingSchema = z.enum(BELONGINGS)
 export type Belonging = z.infer<typeof belongingSchema>
@@ -88,6 +96,13 @@ export const BELONGING_LABELS: Record<Belonging, string> = {
   warning_triangles: 'Triángulos',
   registration_card: 'Tarjeta de circulación',
   emissions_sticker: 'Verificación',
+  side_mirrors: 'Espejos',
+  rearview_mirror: 'Retrovisor',
+  lighter: 'Encendedor',
+  tires: 'Llantas',
+  hubcaps: 'Tapones de rueda',
+  valuables: 'Objetos de valor',
+  check_engine: 'Check engine prendido',
 }
 
 export const MAX_MILEAGE = 2_000_000
@@ -240,6 +255,8 @@ export const orderSchema = z.object({
   balance: z.string(),
   /** Cuándo se entregó (solo en entregadas). */
   deliveredAt: z.coerce.date().nullable(),
+  /** Factura vigente o en proceso; null si no tiene (o se canceló). */
+  invoice: orderInvoiceSchema.nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 })

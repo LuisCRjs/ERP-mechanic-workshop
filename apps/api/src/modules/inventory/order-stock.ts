@@ -57,3 +57,13 @@ export function createOrderStock(repo: InventoryRepo) {
 }
 
 export type OrderStock = ReturnType<typeof createOrderStock>
+
+/** Claves del SAT de las refacciones, para facturarlas (sobre la conexión que se le dé). */
+export function createPartSatKeys(repo: Pick<InventoryRepo, 'satKeys' | 'learnSatKey'>) {
+  return {
+    get: (actor: SessionUser, ids: string[]) => repo.satKeys(actor.workshopId, [...new Set(ids)]),
+    /** La clave que se eligió al facturar se queda en la refacción si no tenía. */
+    learn: (actor: SessionUser, partId: string, satProductKey: string) => repo.learnSatKey(actor.workshopId, partId, satProductKey),
+  }
+}
+export type PartSatKeys = ReturnType<typeof createPartSatKeys>

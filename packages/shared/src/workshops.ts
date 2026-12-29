@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { phoneSchema, rfcSchema } from './customers.ts'
 import { optional, optionalText } from './fields.ts'
 import { moneySchema } from './money.ts'
+import { optionalFiscalName, optionalPostalCode, optionalTaxRegime, taxRegimeSchema } from './tax.ts'
 
 /** Datos del taller que salen en la cotización, y valores por defecto de las órdenes. */
 export const workshopSettingsSchema = z.object({
@@ -9,6 +10,10 @@ export const workshopSettingsSchema = z.object({
   address: optionalText(300),
   phone: optional(z.string().pipe(z.union([z.literal(''), phoneSchema]))),
   rfc: rfcSchema,
+  /** Datos fiscales del taller, como en su constancia. Si no vienen, no se cambian. */
+  legalName: optionalFiscalName.optional(),
+  taxRegime: optionalTaxRegime.optional(),
+  postalCode: optionalPostalCode.optional(),
   /** Tarifa por hora de mano de obra, sin IVA. Se propone al capturar partidas por horas. */
   laborRate: moneySchema('Escribe la tarifa por hora'),
   quoteValidityDays: z
@@ -33,6 +38,9 @@ export const workshopSchema = z.object({
   address: z.string().nullable(),
   phone: z.string().nullable(),
   rfc: z.string().nullable(),
+  legalName: z.string().nullable(),
+  taxRegime: taxRegimeSchema.nullable(),
+  postalCode: z.string().nullable(),
   laborRate: z.string(),
   quoteValidityDays: z.number().int(),
   quoteTerms: z.string().nullable(),

@@ -154,6 +154,20 @@ export function createServicesRepo(db: DbConn) {
       return row!
     },
 
+    /** Claves del SAT de cada servicio; sin clave propia, la de su categoría. */
+    async satKeys(workshopId: string, ids: string[]) {
+      if (ids.length === 0) return []
+      return db
+        .select({
+          id: services.id,
+          productKey: sql<string | null>`coalesce(${services.satProductKey}, ${serviceCategories.satProductKey})`,
+          unitKey: services.satUnitKey,
+        })
+        .from(services)
+        .leftJoin(serviceCategories, eq(serviceCategories.id, services.categoryId))
+        .where(and(eq(services.workshopId, workshopId), inArray(services.id, ids)))
+    },
+
     async update(workshopId: string, id: string, data: ServiceData) {
       const [row] = await db
         .update(services)

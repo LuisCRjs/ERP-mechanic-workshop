@@ -176,6 +176,13 @@
       "when": 1797606840778,
       "tag": "0024_service_packages",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797606841778,
+      "tag": "0025_invoices",
+      "breakpoints": true
     }
   ]
 }

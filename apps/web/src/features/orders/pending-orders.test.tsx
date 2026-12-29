@@ -25,7 +25,7 @@ function makeOrder(status: OrderStatus, extra: Partial<OrderDetail> = {}): Order
     vehicleId: uid(3), vehicle: { id: uid(3), make: 'Toyota', model: 'Hilux', year: 2018, plates: 'DTB4522', vin: null, unitNumber: null },
     mileage: 1000, fuelLevel: null, reason: 'Ruido', belongings: [], otherBelongings: null, damageNotes: null,
     receivedBy: { id: uid(1), name: 'Sofía' }, diagnosis: null, mechanic: { id: uid(4), name: 'Raúl' }, takenBy: null, quoteSentAt: null,
-    statusChangedAt: now, notes: [], total: '1000.00', balance: '1000.00', deliveredAt: null, createdAt: now, updatedAt: now,
+    statusChangedAt: now, notes: [], total: '1000.00', balance: '1000.00', deliveredAt: null, invoice: null, createdAt: now, updatedAt: now,
     quote: { items: [], discount: { type: 'none' }, totals: computeTotals([], { type: 'none' }) },
     ...extra,
   }

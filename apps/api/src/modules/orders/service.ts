@@ -20,6 +20,8 @@ import {
   isOrderEditable,
   isQuoteEditable,
   isPartReady,
+  PART_UNIT_LABELS,
+  type PartUnit,
   type Order,
   type OrderPartTrack,
   type OrderNote,
@@ -44,11 +46,12 @@ import type { AuditService } from '../audit/service.ts'
 import type { CustomersService } from '../customers/service.ts'
 import type { OrderStock } from '../inventory/service.ts'
 import type { BillableOrder, OrderBilling, OrderPaymentsLookup } from '../payments/service.ts'
+import type { OrderInvoicesLookup } from '../invoices/service.ts'
 import type { ServicesService } from '../services/service.ts'
 import type { UsersService } from '../users/service.ts'
 import type { VehiclesService } from '../vehicles/service.ts'
 import type { WorkshopsService } from '../workshops/service.ts'
-import { renderQuotePdf } from './quote-pdf.ts'
+import { type OrderDocument, renderOrderPdf, renderQuotePdf } from './order-pdf.ts'
 import type { PartRequestsRepo } from './part-requests-repo.ts'
 import { partTracks } from './part-tracks.ts'
 import { createOrderParts, type SupplierContacts } from './parts.ts'
@@ -80,11 +83,13 @@ export type OrderUnit = {
   stock: OrderStock
   /** Cobros (módulo `payments`): el saldo para entregar se lee con la orden bloqueada. */
   payments: OrderPaymentsLookup
+  /** Facturas (módulo `invoices`): con una vigente la orden no regresa ni se cancela. */
+  invoices: OrderInvoicesLookup
 }
 
 /** Catálogos de otros módulos, para validar las partidas. */
 export type OrderCatalog = {
-  parts: (actor: SessionUser, ids: string[]) => Promise<{ id: string; active: boolean }[]>
+  parts: (actor: SessionUser, ids: string[]) => Promise<{ id: string; active: boolean; unit: PartUnit }[]>
   services: (actor: SessionUser, ids: string[]) => Promise<{ id: string; active: boolean }[]>
   package: ServicesService['getPackage']
 }
@@ -192,6 +197,7 @@ export function createOrdersService({
   audit,
   stock,
   payments,
+  invoices,
   users,
   workshops,
   catalog,
@@ -199,7 +205,7 @@ export function createOrdersService({
   photos,
   inTransaction,
 }: Deps) {
-  const unit: OrderUnit = { repo, requests, work: workRepo, customers, vehicles, audit, stock, payments }
+  const unit: OrderUnit = { repo, requests, work: workRepo, customers, vehicles, audit, stock, payments, invoices }
   const parts = createOrderParts({ unit, users, vehicles, suppliers, inTransaction })
   const tracking = createOrderWork({ unit, users, vehicles, photos, inTransaction })
   const drafts = createItemDrafts({ unit, users, vehicles, packages: { get: catalog.package }, inTransaction })
@@ -229,11 +235,12 @@ export function createOrdersService({
 
   async function toOrders(actor: SessionUser, rows: ServiceOrderRow[]): Promise<Order[]> {
     if (rows.length === 0) return []
-    const [cs, vs, us, sums] = await Promise.all([
+    const [cs, vs, us, sums, invoiceOf] = await Promise.all([
       customers.getMany(actor, rows.map((r) => r.customerId)),
       vehicles.getMany(actor, rows.map((r) => r.vehicleId)),
       users.getNames(actor, rows.flatMap((r) => [r.receivedById, r.mechanicId, r.takenById].filter((id) => id !== null))),
       payments.sums(actor, rows.map((r) => r.id)),
+      invoices.active(actor, rows.map((r) => r.id)),
     ])
     const customerById = new Map(cs.map((c) => [c.id, c]))
     const vehicleById = new Map(vs.map((v) => [v.id, v]))
@@ -267,6 +274,7 @@ export function createOrdersService({
         total: r.total,
         balance: orderBalance(r, sums.get(r.id)!).balance,
         deliveredAt: r.deliveredAt,
+        invoice: invoiceOf.get(r.id) ?? null,
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
       }
@@ -328,6 +336,20 @@ export function createOrdersService({
       getNotes(actor, row.id),
     ])
     return { ...order!, quote: toQuote(row, items), notes }
+  }
+
+  /** Todo lo que llevan los documentos en PDF de la orden (también su factura). */
+  async function document(actor: SessionUser, id: string): Promise<OrderDocument> {
+    const row = await getRow(actor, id)
+    const [order, workshop, logo, customer, vehicle] = await Promise.all([
+      toDetail(actor, row),
+      workshops.get(actor),
+      workshops.getLogo(actor),
+      customers.get(actor, row.customerId),
+      vehicles.get(actor, row.vehicleId),
+    ])
+    const found = await catalog.parts(actor, order.quote.items.flatMap((i) => (i.partId ? [i.partId] : [])))
+    return { order, workshop, logo: logo?.data ?? null, customer, vehicle, units: new Map(found.map((p) => [p.id, PART_UNIT_LABELS[p.unit]])) }
   }
 
   /**
@@ -677,13 +699,17 @@ export function createOrdersService({
 
     /** PDF de la cotización con los datos y el logo del taller. No cambia el estado de la orden. */
     async quotePdf(actor: SessionUser, id: string) {
-      const [order, workshop, logo] = await Promise.all([
-        getRow(actor, id).then((row) => toDetail(actor, row)),
-        workshops.get(actor),
-        workshops.getLogo(actor),
-      ])
-      return { order, pdf: await renderQuotePdf({ order, workshop, logo: logo?.data ?? null }) }
+      const data = await document(actor, id)
+      return { order: data.order, pdf: await renderQuotePdf(data) }
     },
+
+    /** Orden de servicio que firma el cliente. */
+    async orderPdf(actor: SessionUser, id: string) {
+      const data = await document(actor, id)
+      return { order: data.order, pdf: await renderOrderPdf(data) }
+    },
+
+    document,
   }
 }
 
@@ -702,3 +728,21 @@ export function createOrderBilling(repo: OrdersRepo): OrderBilling {
     numbers: (actor, ids) => repo.numbers(actor.workshopId, [...new Set(ids)]),
   }
 }
+
+/** Lo que el módulo `invoices` necesita de la orden, sobre la conexión que se le dé. */
+export function createOrderInvoicing(repo: OrdersRepo) {
+  return {
+    /** La orden bloqueada con su cotización: mientras se factura no cambia. */
+    async lock(actor: SessionUser, id: string) {
+      const row = await repo.get(actor.workshopId, id, { lock: true })
+      if (!row) return null
+      return { id: row.id, number: row.number, status: row.status, total: row.total, customerId: row.customerId, quote: toQuote(row, await repo.listItems(actor.workshopId, id)) }
+    },
+    async get(actor: SessionUser, id: string) {
+      const row = await repo.get(actor.workshopId, id)
+      return row && { id: row.id, quote: toQuote(row, await repo.listItems(actor.workshopId, id)) }
+    },
+    numbers: (actor: SessionUser, ids: string[]) => repo.numbers(actor.workshopId, [...new Set(ids)]),
+  }
+}
+export type OrderInvoicing = ReturnType<typeof createOrderInvoicing>

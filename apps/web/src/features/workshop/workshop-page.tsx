@@ -12,6 +12,8 @@ import { useRef } from 'react'
 import { type FieldPath, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { Field } from '@/components/field'
+import { NativeSelect } from '@/components/native-select'
+import { TaxRegimeOptions } from '@/components/tax-options'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -30,6 +32,9 @@ const toFormValues = (w: Workshop): WorkshopSettingsFormValues => ({
   address: w.address ?? '',
   phone: w.phone ?? '',
   rfc: w.rfc ?? '',
+  legalName: w.legalName ?? '',
+  taxRegime: w.taxRegime ?? '',
+  postalCode: w.postalCode ?? '',
   laborRate: w.laborRate,
   quoteValidityDays: String(w.quoteValidityDays),
   quoteTerms: w.quoteTerms ?? '',
@@ -69,6 +74,7 @@ function DetailsForm({ workshop }: { workshop: Workshop }) {
     handleSubmit,
     reset,
     setError,
+    watch,
     formState: { errors, isSubmitting, isDirty },
   } = useForm<WorkshopSettingsFormValues, unknown, WorkshopSettingsInput>({
     resolver: zodResolver(workshopSettingsSchema),
@@ -101,7 +107,7 @@ function DetailsForm({ workshop }: { workshop: Workshop }) {
     <form onSubmit={onSubmit} noValidate>
       {leaveDialog}
       <Card className="gap-0 py-0">
-        <SettingsSection title="Datos del taller" description="Salen en tus cotizaciones.">
+        <SettingsSection title="Datos del taller" description="Salen en tus cotizaciones y órdenes.">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <Field id="name" label="Nombre" error={errors.name?.message}>
@@ -116,9 +122,29 @@ function DetailsForm({ workshop }: { workshop: Workshop }) {
             <Field id="phone" label="Teléfono (opcional)" error={errors.phone?.message}>
               <Input type="tel" inputMode="tel" autoComplete="off" {...input('phone')} />
             </Field>
+          </div>
+        </SettingsSection>
+        <SettingsSection title="Para facturar" description="Como en la constancia fiscal del taller.">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field id="rfc" label="RFC (opcional)" error={errors.rfc?.message}>
               <Input autoComplete="off" className="uppercase" {...input('rfc')} />
             </Field>
+            <Field id="postalCode" label="Código postal (opcional)" error={errors.postalCode?.message}>
+              <Input inputMode="numeric" autoComplete="off" maxLength={5} {...input('postalCode')} />
+            </Field>
+            <div className="sm:col-span-2">
+              <Field id="legalName" label="Nombre o razón social (opcional)" error={errors.legalName?.message}>
+                <Input autoComplete="off" className="uppercase" {...input('legalName')} />
+              </Field>
+            </div>
+            <div className="sm:col-span-2">
+              <Field id="taxRegime" label="Régimen fiscal (opcional)" error={errors.taxRegime?.message}>
+                <NativeSelect {...input('taxRegime')}>
+                  <option value="">Sin elegir</option>
+                  <TaxRegimeOptions rfc={watch('rfc')} value={watch('taxRegime')} />
+                </NativeSelect>
+              </Field>
+            </div>
           </div>
         </SettingsSection>
         <SettingsSection title="Cotizaciones" description="Escribe los precios sin IVA.">

@@ -70,6 +70,7 @@ const TITLES: Record<FileRouteTypes['to'], string | DataTitle> = {
   '/credit-notes/$creditNoteId': fromData('Nota de crédito', creditNoteQueryOptions, (n) => formatCreditNoteNumber(n.number)),
   '/collections': 'Cobros',
   '/receivables': 'Por cobrar',
+  '/invoices': 'Facturas',
   '/users': 'Usuarios',
   '/workshop': 'Datos del taller',
 }

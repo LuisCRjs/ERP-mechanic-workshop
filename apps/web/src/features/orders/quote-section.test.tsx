@@ -42,7 +42,7 @@ function makeOrder(
     receivedBy: { id: '00000000-0000-4000-8000-0000000000c3', name: 'Recepción' }, diagnosis: null, mechanic: null, takenBy: null, quoteSentAt: null, statusChangedAt: new Date(), notes: [],
     total: '0.00',
     balance: '0.00',
-    deliveredAt: null,
+    deliveredAt: null, invoice: null,
     createdAt: now,
     updatedAt: now,
     quote: { items, discount, totals: computeTotals(items, discount) },
@@ -71,7 +71,7 @@ function mockWorkshop(laborRate = '400.00') {
   http.get.mockImplementation(async (url: string, config?: { params?: Record<string, unknown> }) => {
     if (url === `/customers/${CUSTOMER_ID}`) {
       return {
-        data: { id: CUSTOMER_ID, name: 'Ana', phone: '5511110000', email: null, rfc: null, address: null, notes: null, priceListId: MAYOREO, createdAt: now2, updatedAt: now2 },
+        data: { id: CUSTOMER_ID, name: 'Ana', phone: '5511110000', email: null, rfc: null, address: null, notes: null, priceListId: MAYOREO, legalName: null, taxRegime: null, postalCode: null, cfdiUse: null, createdAt: now2, updatedAt: now2 },
       }
     }
     // Sugerencias para el vehículo e historial: vacías en estas pruebas.
@@ -107,7 +107,7 @@ function mockWorkshop(laborRate = '400.00') {
     }
     if (url === '/workshop') {
       return {
-        data: { id: '00000000-0000-4000-8000-000000000001', name: 'Taller', address: null, phone: null, rfc: null, laborRate, quoteValidityDays: 15, quoteTerms: null, logoUpdatedAt: null, brandColor: null },
+        data: { id: '00000000-0000-4000-8000-000000000001', name: 'Taller', address: null, phone: null, rfc: null, legalName: null, taxRegime: null, postalCode: null, laborRate, quoteValidityDays: 15, quoteTerms: null, logoUpdatedAt: null, brandColor: null },
       }
     }
     throw new Error(`GET inesperado: ${url}`)
