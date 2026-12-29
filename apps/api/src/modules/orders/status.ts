@@ -124,11 +124,12 @@ export async function moveOrder(unit: OrderUnit, actor: SessionUser, order: Serv
 /** Lo que `statusBlocker` necesita saber de la orden para ese cambio. */
 async function statusFacts(unit: OrderUnit, actor: SessionUser, order: ServiceOrderRow, to: OrderStatus) {
   const finishing = to === 'finished' || to === 'delivered'
-  const [drafts, tracks, timers, sums] = await Promise.all([
+  const [drafts, tracks, timers, sums, invoices] = await Promise.all([
     finishing ? pendingDrafts(unit, actor, [order.id]) : [],
     finishing && actor.role === 'mechanic' ? partTracks(unit, actor) : null,
     workTimers(unit, actor, [order.id]),
     to === 'delivered' ? unit.payments.sums(actor, [order.id]) : null,
+    unit.invoices.active(actor, [order.id]),
   ])
   return {
     diagnosis: order.diagnosis,
@@ -137,6 +138,7 @@ async function statusFacts(unit: OrderUnit, actor: SessionUser, order: ServiceOr
     timerStale: timers.get(order.id)!.stale,
     // La orden está bloqueada: un cobro simultáneo espera a que esto termine.
     balance: sums ? orderBalance({ status: 'delivered', total: order.total }, sums.get(order.id)!).balance : '0.00',
+    invoice: invoices.get(order.id) ?? null,
   }
 }
 
@@ -176,4 +178,4 @@ export async function changeOrderStatus(
   return moveOrder(unit, actor, order, { to, reason, returnItemIds, creditBalance })
 }
 
-const BLOCKER_STATUS = { diagnosis: 400, drafts: 409, parts: 409, timer: 409, balance: 403 } as const
+const BLOCKER_STATUS = { invoice: 409, diagnosis: 400, drafts: 409, parts: 409, timer: 409, balance: 403 } as const

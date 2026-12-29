@@ -246,6 +246,8 @@ function NextStep({ order, unsaved }: { order: WorkOrderDetail; unsaved: boolean
         timerStale: order.timer.stale,
         // El saldo no se le muestra al mecánico, y él no entrega.
         balance: '0.00',
+        // Con factura la orden ya está terminada: el mecánico no la mueve.
+        invoice: null,
       })?.message
 
   async function confirm() {

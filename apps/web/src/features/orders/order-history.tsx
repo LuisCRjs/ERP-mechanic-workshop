@@ -3,7 +3,11 @@ import {
   CUSTOMER_PAYMENT_KIND_LABELS,
   type DiscountSnapshot,
   type FieldChanges,
+  CANCEL_MOTIVE_LABELS,
+  formatComplementNumber,
+  formatInvoiceNumber,
   formatMoney,
+  formatSaleNoteNumber,
   formatQuantity,
   INSPECTION_LABELS,
   INSPECTION_RESULT_LABELS,
@@ -13,7 +17,7 @@ import {
   ITEM_KIND_LABELS,
   type ItemSnapshot,
   LABOR_MODE_LABELS,
-  PAYMENT_METHOD_LABELS,
+  CUSTOMER_PAYMENT_METHOD_LABELS,
   type PaymentSnapshot,
   type LaborMode,
   ORDER_STATUS_LABELS,
@@ -80,7 +84,7 @@ const discountText = (d: DiscountSnapshot) =>
       : formatMoney(d.value)
 
 const paymentText = (p: PaymentSnapshot) =>
-  `${CUSTOMER_PAYMENT_KIND_LABELS[p.kind].toLowerCase()} de ${formatMoney(p.amount)} (${PAYMENT_METHOD_LABELS[p.method].toLowerCase()})`
+  `${CUSTOMER_PAYMENT_KIND_LABELS[p.kind].toLowerCase()} de ${formatMoney(p.amount)} (${CUSTOMER_PAYMENT_METHOD_LABELS[p.method].toLowerCase()})`
 
 const PART_STEP_TEXT: Record<Extract<OrderEvent, { action: 'part_tracking' }>['data']['step'], string> = {
   ordered: 'pidió la pieza',
@@ -93,6 +97,18 @@ const PART_STEP_TEXT: Record<Extract<OrderEvent, { action: 'part_tracking' }>['d
   kept: 'dejó en almacén la pieza',
   price_kept: 'respetó el precio cotizado de la pieza',
   price_reauthorized: 'mandó a reautorizar el precio de la pieza',
+}
+
+const COMPLEMENT_CANCEL_TEXT: Record<Extract<OrderEvent, { action: 'complement_cancelled' }>['data']['result'], string> = {
+  cancelled: 'canceló el complemento de pago',
+  requested: 'pidió cancelar el complemento de pago',
+  rejected: 'revisó la cancelación y sigue vigente el complemento de pago',
+}
+
+const INVOICE_CANCEL_TEXT: Record<Extract<OrderEvent, { action: 'invoice_cancelled' }>['data']['result'], string> = {
+  cancelled: 'canceló la factura',
+  requested: 'pidió cancelar la factura',
+  rejected: 'revisó la cancelación y el cliente no la aceptó: sigue vigente la factura',
 }
 
 /** Frase de lo que pasó, después del nombre de quien lo hizo. */
@@ -153,6 +169,20 @@ function summary(event: OrderEvent, rest: OrderEvent[] = []): string {
       return `registró ${event.data.kind === 'refund' ? 'una' : 'un'} ${paymentText(event.data)}`
     case 'payment_cancelled':
       return `canceló ${event.data.kind === 'refund' ? 'la' : 'el'} ${paymentText(event.data)}`
+    case 'invoice_choice':
+      return event.data.wants ? 'anotó que el cliente quiere factura' : 'anotó que el cliente no quiere factura'
+    case 'sale_note_created':
+      return `hizo la nota de venta ${formatSaleNoteNumber(event.data.number)}`
+    case 'invoice_issued':
+      return `hizo la factura ${formatInvoiceNumber(event.data.number)} por ${formatMoney(event.data.total)}`
+    case 'invoice_cancelled':
+      return `${INVOICE_CANCEL_TEXT[event.data.result]} ${formatInvoiceNumber(event.data.number)}`
+    case 'document_emailed':
+      return `mandó ${event.data.kind === 'invoice' ? `la factura ${formatInvoiceNumber(event.data.number)}` : `el complemento ${formatComplementNumber(event.data.number)}`} a ${event.data.to}`
+    case 'complement_issued':
+      return `hizo el complemento de pago ${formatComplementNumber(event.data.number)} por ${formatMoney(event.data.amount)} de la factura ${formatInvoiceNumber(event.data.invoiceNumber)}`
+    case 'complement_cancelled':
+      return `${COMPLEMENT_CANCEL_TEXT[event.data.result]} ${formatComplementNumber(event.data.number)}`
   }
 }
 
@@ -214,6 +244,9 @@ function Details({ event }: { event: OrderEvent }) {
       return <p className="whitespace-pre-line text-muted-foreground">{event.data.text}</p>
     case 'payment_cancelled':
       return <p className="whitespace-pre-line text-muted-foreground">Motivo: {event.data.reason}</p>
+    case 'invoice_cancelled':
+    case 'complement_cancelled':
+      return event.data.result === 'rejected' ? null : <p className="text-muted-foreground">Motivo: {CANCEL_MOTIVE_LABELS[event.data.motive]}</p>
     case 'status_changed': {
       const { reason, stock, creditBalance } = event.data
       const lines = (title: string, items: StockLineSnapshot[]) =>

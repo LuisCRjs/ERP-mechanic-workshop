@@ -18,7 +18,7 @@ afterEach(() => {
 
 const now = new Date().toISOString()
 const ana = { id: '00000000-0000-4000-8000-0000000000a1', name: 'Ana López', phone: '5511110000' }
-const anaFull = { ...ana, email: null, rfc: null, address: null, notes: null, priceListId: null, createdAt: now, updatedAt: now }
+const anaFull = { ...ana, email: null, rfc: null, address: null, notes: null, priceListId: null, legalName: null, taxRegime: null, postalCode: null, cfdiUse: null, createdAt: now, updatedAt: now }
 const versa = {
   id: '00000000-0000-4000-8000-000000000123',
   customerId: ana.id,
@@ -56,7 +56,7 @@ const order = (extra: object = {}) => ({
   receivedBy: { id: '00000000-0000-4000-8000-0000000000c3', name: 'Recepción' }, diagnosis: null, mechanic: null, takenBy: null, quoteSentAt: null, statusChangedAt: new Date(),
   total: '0.00',
   balance: '0.00',
-  deliveredAt: null,
+  deliveredAt: null, invoice: null, wantsInvoice: null, saleGroup: null,
   createdAt: now,
   updatedAt: now,
   ...extra,
@@ -196,7 +196,7 @@ describe('OrderNewPage', () => {
             plates: 'XYZ987',
             owner: {
               mode: 'new',
-              data: { name: 'Carla Nueva', phone: '5599887766', email: null, rfc: null, address: 'Calle 1', notes: null },
+              data: { name: 'Carla Nueva', phone: '5599887766', email: null, rfc: null, address: 'Calle 1', notes: null, legalName: null, taxRegime: null, postalCode: null, cfdiUse: null },
             },
           }),
         },

@@ -1,3 +1,4 @@
+import { TAX_REGIMES } from '@erp/shared'
 import { customType, integer, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { timestamps } from './_columns.ts'
 
@@ -12,7 +13,13 @@ export const workshops = pgTable('workshops', {
   name: text().notNull(),
   address: text(),
   phone: text(),
+  /** A donde contestan los clientes los correos que manda el taller. */
+  email: text(),
   rfc: text(),
+  /** Nombre y régimen como están en la constancia del SAT. */
+  legalName: text(),
+  taxRegime: text({ enum: TAX_REGIMES }),
+  postalCode: text(),
   /** Tarifa por hora de mano de obra, sin IVA. */
   laborRate: numeric({ precision: 12, scale: 2 }).notNull().default('0'),
   quoteValidityDays: integer().notNull().default(15),

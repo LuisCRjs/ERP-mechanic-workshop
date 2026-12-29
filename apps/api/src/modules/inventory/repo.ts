@@ -8,6 +8,7 @@ import {
   eq,
   inArray,
   inventorySequences,
+  isNull,
   locations,
   ne,
   or,
@@ -344,6 +345,29 @@ export function createInventoryRepo(db: DbConn) {
         .where(and(eq(parts.workshopId, workshopId), eq(parts.id, id)))
         .returning()
       return row ?? null
+    },
+
+    /** Claves del SAT de cada refacción; sin clave propia, la de su categoría. */
+    async satKeys(workshopId: string, ids: string[]) {
+      if (ids.length === 0) return []
+      return db
+        .select({
+          id: parts.id,
+          productKey: sql<string | null>`coalesce(${parts.satProductKey}, ${partCategories.satProductKey})`,
+          unitKey: parts.satUnitKey,
+          unit: parts.unit,
+        })
+        .from(parts)
+        .leftJoin(partCategories, eq(partCategories.id, parts.categoryId))
+        .where(and(eq(parts.workshopId, workshopId), inArray(parts.id, ids)))
+    },
+
+    /** Guarda la clave del SAT solo si la refacción no tenía. */
+    async learnSatKey(workshopId: string, id: string, satProductKey: string) {
+      await db
+        .update(parts)
+        .set({ satProductKey })
+        .where(and(eq(parts.workshopId, workshopId), eq(parts.id, id), isNull(parts.satProductKey)))
     },
 
     listReferences(workshopId: string, partId: string) {

@@ -7,13 +7,14 @@ export const MIGRATIONS_DIR = path.resolve(path.dirname(fileURLToPath(import.met
 
 /**
  * Recrea desde cero una base de pruebas y le aplica migraciones + semilla.
- * Pensado para el `globalSetup` de Vitest. Nunca usar con la base de desarrollo.
+ * Pensado para el `globalSetup` de Vitest y para el experimento de cobros
+ * (`pnpm experiment`). Nunca usar con la base de desarrollo.
  */
 export async function prepareTestDatabase(url: string) {
   const destination = new URL(url)
   const name = destination.pathname.slice(1)
-  if (!name.endsWith('_test')) {
-    throw new Error(`Por seguridad, la base de pruebas debe terminar en _test (recibí "${name}")`)
+  if (!/_(test|experiment)$/.test(name)) {
+    throw new Error(`Por seguridad, la base de pruebas debe terminar en _test o _experiment (recibí "${name}")`)
   }
   const server = new URL(destination)
   server.pathname = '/postgres'

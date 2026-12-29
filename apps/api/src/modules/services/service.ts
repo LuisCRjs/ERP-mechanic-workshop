@@ -170,4 +170,10 @@ export function createServicesService({
   }
 }
 
+/** Claves del SAT de los servicios, para facturarlos (sobre la conexión que se le dé). */
+export const createServiceSatKeys = (repo: Pick<ServicesRepo, 'satKeys'>) => ({
+  get: (actor: SessionUser, ids: string[]) => repo.satKeys(actor.workshopId, [...new Set(ids)]),
+})
+export type ServiceSatKeys = ReturnType<typeof createServiceSatKeys>
+
 export type ServicesService = ReturnType<typeof createServicesService>

@@ -100,7 +100,7 @@ describe('changeOrderStatusSchema', () => {
 })
 
 describe('statusBlocker', () => {
-  const ready = { diagnosis: 'Balatas gastadas', pendingDrafts: [], missingParts: [], timerStale: false, balance: '0.00' }
+  const ready = { diagnosis: 'Balatas gastadas', pendingDrafts: [], missingParts: [], timerStale: false, balance: '0.00', invoice: null }
   const code = (from: string, to: string, role: string, facts: object = {}) =>
     statusBlocker({ from, to } as Parameters<typeof statusBlocker>[0], role as Parameters<typeof statusBlocker>[1], { ...ready, ...facts })?.code ?? null
 

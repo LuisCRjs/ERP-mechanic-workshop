@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { optional, optionalText } from './fields.ts'
+import { cfdiUseSchema, optionalCfdiUse, optionalFiscalName, optionalPostalCode, optionalTaxRegime, taxRegimeSchema } from './tax.ts'
 
 /**
  * Teléfono: se aceptan espacios, guiones, puntos y paréntesis, y se guardan
@@ -19,20 +20,28 @@ export const rfcSchema = optional(
     .refine((v) => v === '' || /^[A-ZÑ&]{3,4}\d{6}[A-Z\d]{3}$/.test(v), 'RFC inválido'),
 )
 
+/** Correo opcional; se guarda en minúsculas. */
+export const optionalEmail = optional(
+  z
+    .string()
+    .toLowerCase()
+    .refine((v) => v === '' || z.email().safeParse(v).success, 'Correo inválido'),
+)
+
 export const customerInputSchema = z.object({
   name: z.string().trim().min(2, 'Mínimo 2 caracteres').max(150, 'Máximo 150 caracteres'),
   phone: phoneSchema,
-  email: optional(
-    z
-      .string()
-      .toLowerCase()
-      .refine((v) => v === '' || z.email().safeParse(v).success, 'Correo inválido'),
-  ),
+  email: optionalEmail,
   rfc: rfcSchema,
   address: optionalText(300),
   notes: optionalText(1000),
   /** Lista de precios del cliente; null = la del taller. Si no viene, no se cambia. */
   priceListId: z.uuid('Lista inválida').nullable().optional(),
+  /** Datos para facturarle, como están en su constancia. Si no vienen, no se cambian. */
+  legalName: optionalFiscalName.optional(),
+  taxRegime: optionalTaxRegime.optional(),
+  postalCode: optionalPostalCode.optional(),
+  cfdiUse: optionalCfdiUse.optional(),
 })
 /** Lo que llena el formulario (todo texto). */
 export type CustomerFormValues = z.input<typeof customerInputSchema>
@@ -56,6 +65,10 @@ export const customerSchema = z.object({
   address: z.string().nullable(),
   notes: z.string().nullable(),
   priceListId: z.uuid().nullable(),
+  legalName: z.string().nullable(),
+  taxRegime: taxRegimeSchema.nullable(),
+  postalCode: z.string().nullable(),
+  cfdiUse: cfdiUseSchema.nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 })

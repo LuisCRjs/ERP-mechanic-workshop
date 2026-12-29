@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
+    "experiment": "tsx --env-file-if-exists=../../.env scripts/experiment.ts",
+    "check:services": "tsx --env-file-if-exists=../../.env scripts/check-services.ts",
     "build": "node scripts/build.mjs",
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json",
@@ -19,7 +21,9 @@
     "@hono/node-server": "^2.1.13",
     "better-auth": "^1.7.30",
     "hono": "^5.0.3",
+    "nodemailer": "^11.4.1",
     "pdfkit": "^0.21.0",
+    "qrcode-generator": "^2.0.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -6,6 +6,7 @@ import {
   type CustomerImportResult,
   type ImportCustomersInput,
   GENERIC_RFC,
+  type InvoiceReceiver,
   type SearchCustomersInput,
   type Customer,
   CUSTOMERS_PER_PAGE,
@@ -25,6 +26,10 @@ function toCustomer(f: CustomerRow): Customer {
     address: f.address,
     notes: f.notes,
     priceListId: f.priceListId,
+    legalName: f.legalName,
+    taxRegime: f.taxRegime,
+    postalCode: f.postalCode,
+    cfdiUse: f.cfdiUse,
     createdAt: f.createdAt,
     updatedAt: f.updatedAt,
   }
@@ -135,6 +140,18 @@ export function createCustomersService({ repo, priceLists }: Deps) {
         result.warnings.push({ row: 0, message: `La lista de precios “${name}” no existe en el taller: esos clientes quedaron con la lista del taller` })
       }
       return result
+    },
+
+    /** Guarda los datos con que se le facturó, para no volver a pedirlos. */
+    async saveTaxData(actor: SessionUser, id: string, data: InvoiceReceiver) {
+      // El RFC genérico no es de nadie: no reemplaza los datos del cliente.
+      if (data.rfc === GENERIC_RFC) return
+      await repo.setTaxData(actor.workshopId, id, data)
+    },
+
+    /** Guarda el correo al que se le mandó algo, si no tenía uno. */
+    async saveEmail(actor: SessionUser, id: string, email: string) {
+      await repo.fillEmail(actor.workshopId, id, email)
     },
 
     async update(actor: SessionUser, id: string, data: CustomerInput) {

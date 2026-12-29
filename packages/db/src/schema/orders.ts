@@ -15,7 +15,7 @@ import {
 } from '@erp/shared'
 import { sql } from 'drizzle-orm'
 import { suppliers } from './suppliers.ts'
-import { date, index, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { boolean, date, index, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { timestamps } from './_columns.ts'
 import { customers } from './customers.ts'
 import { parts } from './inventory.ts'
@@ -85,6 +85,8 @@ export const serviceOrders = pgTable(
     total: numeric({ precision: 12, scale: 2 }).notNull().default('0'),
     /** Cuándo se entregó; vacío si no está entregada (al reabrirla se limpia). */
     deliveredAt: timestamp({ withTimezone: true }),
+    /** Si el cliente quiere factura; vacío = no se le ha preguntado. */
+    wantsInvoice: boolean(),
     receivedById: uuid()
       .notNull()
       .references(() => users.id),

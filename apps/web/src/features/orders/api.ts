@@ -206,6 +206,7 @@ export function useChangeOrderStatus(orderId: string) {
 
 /** URL del PDF de la cotización (mismo origen: la cookie de sesión viaja sola). */
 export const quotePdfUrl = (orderId: string) => `/api/orders/${orderId}/quote.pdf`
+export const orderPdfUrl = (orderId: string) => `/api/orders/${orderId}/order.pdf`
 
 /** Refacciones que se le pusieron antes al vehículo de la orden. */
 export function vehiclePartsQueryOptions(orderId: string) {

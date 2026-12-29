@@ -110,6 +110,39 @@ export function createOrdersRepo(db: DbConn) {
         )
     },
 
+    /** Terminadas o entregadas en las que el cliente quiere factura, la tenga o no. */
+    async wantingInvoice(workshopId: string) {
+      const rows = await db
+        .select({ id: serviceOrders.id })
+        .from(serviceOrders)
+        .where(and(eq(serviceOrders.workshopId, workshopId), eq(serviceOrders.wantsInvoice, true), inArray(serviceOrders.status, [...STOCK_ISSUED_STATUSES])))
+      return rows.map((r) => r.id)
+    },
+
+    async setWantsInvoice(workshopId: string, id: string, wantsInvoice: boolean) {
+      await db
+        .update(serviceOrders)
+        .set({ wantsInvoice })
+        .where(and(eq(serviceOrders.workshopId, workshopId), eq(serviceOrders.id, id)))
+    },
+
+    async lastWantsInvoice(workshopId: string, customerId: string, exceptId: string) {
+      const [row] = await db
+        .select({ wants: serviceOrders.wantsInvoice })
+        .from(serviceOrders)
+        .where(
+          and(
+            eq(serviceOrders.workshopId, workshopId),
+            eq(serviceOrders.customerId, customerId),
+            sql`${serviceOrders.wantsInvoice} is not null`,
+            sql`${serviceOrders.id} <> ${exceptId}`,
+          ),
+        )
+        .orderBy(desc(serviceOrders.number))
+        .limit(1)
+      return row?.wants ?? null
+    },
+
     getMany(workshopId: string, ids: string[]) {
       if (ids.length === 0) return Promise.resolve([])
       return db

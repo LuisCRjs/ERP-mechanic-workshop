@@ -1,5 +1,5 @@
-import { and, asc, customers, spanishOrder, count, type DbConn, eq, ilike, inArray, like, or, sql } from '@erp/db'
-import type { CustomerInput } from '@erp/shared'
+import { and, asc, customers, spanishOrder, count, type DbConn, eq, ilike, inArray, isNull, like, or, sql } from '@erp/db'
+import type { CustomerInput, InvoiceReceiver } from '@erp/shared'
 
 /** Escapa los comodines de LIKE para buscar el texto tal cual. */
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, '\\$&')
@@ -80,6 +80,21 @@ export function createCustomersRepo(db: DbConn) {
         .values({ ...data, workshopId })
         .returning()
       return row!
+    },
+
+    /** Solo si el cliente no tenía correo. */
+    async fillEmail(workshopId: string, id: string, email: string) {
+      await db
+        .update(customers)
+        .set({ email })
+        .where(and(eq(customers.workshopId, workshopId), eq(customers.id, id), isNull(customers.email)))
+    },
+
+    async setTaxData(workshopId: string, id: string, data: InvoiceReceiver) {
+      await db
+        .update(customers)
+        .set(data)
+        .where(and(eq(customers.workshopId, workshopId), eq(customers.id, id)))
     },
 
     async update(workshopId: string, id: string, data: CustomerInput) {

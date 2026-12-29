@@ -80,7 +80,7 @@ const collect = (orderId: string, data: Record<string, unknown>, cookie = cashie
   call(
     'POST',
     `/api/payments/orders/${orderId}`,
-    { kind: 'payment', paidOn: '2026-12-15', method: 'cash', reference: null, notes: null, ...data },
+    { kind: 'payment', paidOn: '2026-12-15', method: 'cash', reference: null, notes: null, wantsInvoice: false, ...data },
     cookie,
   )
 
@@ -156,7 +156,7 @@ describe('cobros', () => {
 
     const over = await error(await collect(id, { amount: '1000.01' }), 400)
     expect(over.fields?.amount?.[0]).toContain('Es más de lo que se debe')
-    const paid = await json(await collect(id, { amount: '1000', method: 'card', reference: '4242' }), 201, orderPaymentsSchema)
+    const paid = await json(await collect(id, { amount: '1000', method: 'credit_card', reference: '4242' }), 201, orderPaymentsSchema)
     expect(paid.summary).toMatchObject({ paid: '1160.00', balance: '0.00' })
     expect((await error(await collect(id, { amount: '1' }), 409)).error).toBe('La orden ya está pagada')
   })
@@ -271,7 +271,7 @@ describe('resumen de cobros', () => {
     const a = await newOrder('1000')
     const b = await newOrder('0')
     await json(await collect(a, { paidOn: day, amount: '500', method: 'cash' }), 201, orderPaymentsSchema)
-    await json(await collect(a, { paidOn: day, amount: '200', method: 'card' }), 201, orderPaymentsSchema)
+    await json(await collect(a, { paidOn: day, amount: '200', method: 'credit_card' }), 201, orderPaymentsSchema)
     const { payments } = await json(await collect(b, { paidOn: day, amount: '100', method: 'cash' }), 201, orderPaymentsSchema)
     await json(await move(b, 'reception', 'cancelled', 'Se fue'), 200, orderDetailSchema)
     await json(await collect(b, { paidOn: day, kind: 'refund', amount: '100', method: 'cash' }), 201, orderPaymentsSchema)

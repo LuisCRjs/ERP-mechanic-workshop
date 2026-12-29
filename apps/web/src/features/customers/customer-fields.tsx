@@ -5,11 +5,14 @@ import { Field } from '@/components/field'
 import { formPath } from '@/components/form-path'
 import { MoreFields } from '@/components/form-page'
 import { Input } from '@/components/ui/input'
+import { CfdiUseOptions, TaxRegimeOptions } from '@/components/tax-options'
 import { NativeSelect } from '@/components/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { priceListsQueryOptions } from '@/features/inventory/api'
 
-const MORE = ['email', 'rfc', 'address', 'priceListId', 'notes']
+/** Lo que pide el SAT además del RFC. */
+const TAX = ['legalName', 'taxRegime', 'postalCode', 'cfdiUse']
+const MORE = ['email', 'rfc', 'address', 'priceListId', 'notes', ...TAX]
 
 /**
  * Campos del cliente. Usar dentro de un `FormProvider`; `prefix` si van anidados
@@ -18,6 +21,7 @@ const MORE = ['email', 'rfc', 'address', 'priceListId', 'notes']
 export function CustomerFields({ prefix = '', autoFocus, brief }: { prefix?: string; autoFocus?: boolean; brief?: boolean }) {
   const {
     register,
+    watch,
     formState: { errors },
   } = useFormContext()
   const p = formPath(prefix, errors)
@@ -29,7 +33,7 @@ export function CustomerFields({ prefix = '', autoFocus, brief }: { prefix?: str
       <div className="border-t sm:col-span-2">
         <MoreFields
           title="Más datos del cliente"
-          summary="Correo, RFC, dirección, lista de precios y notas"
+          summary="Correo, RFC, datos para facturar, dirección y notas"
           errors={MORE.filter((f) => p.error(f)).length}
           inset={false}
         >
@@ -39,6 +43,33 @@ export function CustomerFields({ prefix = '', autoFocus, brief }: { prefix?: str
     ) : (
       children
     )
+
+  const taxFields = (
+    <>
+      <div className="sm:col-span-2">
+        <Field id={p.id('legalName')} label="Nombre en su constancia fiscal (opcional)" error={p.error('legalName')}>
+          <Input autoComplete="off" className="uppercase" {...input('legalName')} />
+        </Field>
+      </div>
+      <div className="sm:col-span-2">
+        <Field id={p.id('taxRegime')} label="Régimen fiscal (opcional)" error={p.error('taxRegime')}>
+          <NativeSelect {...input('taxRegime')}>
+            <option value="">Sin elegir</option>
+            <TaxRegimeOptions rfc={watch(p.name('rfc'))} value={watch(p.name('taxRegime'))} />
+          </NativeSelect>
+        </Field>
+      </div>
+      <Field id={p.id('postalCode')} label="Código postal fiscal (opcional)" error={p.error('postalCode')}>
+        <Input inputMode="numeric" autoComplete="off" maxLength={5} {...input('postalCode')} />
+      </Field>
+      <Field id={p.id('cfdiUse')} label="Para qué usa la factura (opcional)" error={p.error('cfdiUse')}>
+        <NativeSelect {...input('cfdiUse')}>
+          <option value="">Sin elegir</option>
+          <CfdiUseOptions regime={watch(p.name('taxRegime'))} value={watch(p.name('cfdiUse'))} />
+        </NativeSelect>
+      </Field>
+    </>
+  )
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -80,6 +111,15 @@ export function CustomerFields({ prefix = '', autoFocus, brief }: { prefix?: str
               <Textarea rows={3} {...input('notes')} />
             </Field>
           </div>
+          {brief ? (
+            taxFields
+          ) : (
+            <div className="border-t sm:col-span-2">
+              <MoreFields title="Datos para facturarle" summary="Como en su constancia fiscal" errors={TAX.filter((f) => p.error(f)).length} inset={false}>
+                <div className="grid gap-4 pb-1 sm:grid-cols-2">{taxFields}</div>
+              </MoreFields>
+            </div>
+          )}
         </>,
       )}
     </div>

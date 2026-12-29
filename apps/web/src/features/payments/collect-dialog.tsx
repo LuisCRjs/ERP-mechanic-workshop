@@ -1,5 +1,7 @@
 import {
   cashChange,
+  COLLECT_METHODS,
+  CUSTOMER_PAYMENT_METHOD_LABELS,
   CUSTOMER_PAYMENT_KIND_LABELS,
   type CustomerPaymentFormValues,
   type CustomerPaymentInput,
@@ -10,12 +12,13 @@ import {
   fromHundredths,
   isAdvanceStatus,
   type OrderBalance,
+  type OrderInvoice,
   type OrderStatus,
-  PAYMENT_METHOD_LABELS,
-  PAYMENT_METHODS,
   toHundredths,
+  usesBankAccount,
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -27,7 +30,8 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { showServerErrors } from '@/features/orders/server-errors'
 import { today } from '@/lib/dates'
-import { useCreateCustomerPayment } from './api'
+import { bankAccountsQueryOptions, orderPaymentsQueryOptions, saleNotePdfUrl, useCreateCustomerPayment } from './api'
+import { InvoiceChoice } from './invoice-choice'
 
 const isAmount = (v: string) => /^\d+(\.\d{1,2})?$/.test(v.replace(/[\s$,]/g, ''))
 
@@ -49,7 +53,7 @@ export function CollectDialog({
   onClose,
   onCollected,
 }: {
-  order: { id: string; number: number; status: OrderStatus }
+  order: { id: string; number: number; status: OrderStatus; invoice?: OrderInvoice | null }
   summary: Pick<OrderBalance, 'balance'>
   kind: CustomerPaymentKind | null
   onClose: () => void
@@ -58,6 +62,10 @@ export function CollectDialog({
 }) {
   const create = useCreateCustomerPayment(order.id)
   const [received, setReceived] = useState('')
+  const [answer, setAnswer] = useState<boolean | null>(null)
+  const [unanswered, setUnanswered] = useState(false)
+  const { data: payments } = useQuery({ ...orderPaymentsQueryOptions(order.id), enabled: kind === 'payment' })
+  const { data: allAccounts } = useQuery({ ...bankAccountsQueryOptions, enabled: !!kind })
   const {
     register,
     handleSubmit,
@@ -73,11 +81,14 @@ export function CollectDialog({
   useEffect(() => {
     if (kind) {
       setReceived('')
+      setAnswer(null)
+      setUnanswered(false)
       reset({
         kind,
         paidOn: today(),
         method: 'cash',
         amount: suggestedAmount(kind, summary.balance),
+        accountId: null,
         reference: '',
         notes: '',
       })
@@ -88,6 +99,10 @@ export function CollectDialog({
   const method = watch('method')
   const amount = String(watch('amount') ?? '')
   const refund = kind === 'refund'
+  const accounts = usesBankAccount(method) ? (allAccounts ?? []).filter((a) => a.active) : []
+  // Ya facturada no se pregunta; si no, se propone lo que ya dijo en esta orden o en la anterior.
+  const asks = !refund && !order.invoice
+  const wantsInvoice = order.invoice ? true : (answer ?? payments?.wantsInvoice ?? payments?.suggestedInvoice ?? null)
   const advance = !refund && isAdvanceStatus(order.status)
   const balance = toHundredths(summary.balance)
   const overpaid = advance && isAmount(amount) && toHundredths(amount.replace(/[\s$,]/g, '')) > Math.max(balance, 0)
@@ -103,12 +118,16 @@ export function CollectDialog({
 
   const onSubmit = handleSubmit(async (data) => {
     if (blocked) return
+    if (asks && wantsInvoice === null) return setUnanswered(true)
     try {
-      const { summary: after } = await create.mutateAsync(data)
+      const { summary: after, noteNumber } = await create.mutateAsync({ ...data, wantsInvoice: refund ? null : wantsInvoice })
       const left = toHundredths(after.balance)
       toast.success(
         `${CUSTOMER_PAYMENT_KIND_LABELS[data.kind]} de ${formatMoney(data.amount)} registrado${refund ? 'a' : ''}` +
           (left > 0 ? `. Falta cobrar ${formatMoney(after.balance)}` : left === 0 ? '. La orden quedó pagada' : ''),
+        asks && !wantsInvoice && noteNumber
+          ? { action: { label: 'Ver nota de venta', onClick: () => window.open(saleNotePdfUrl(order.id), '_blank', 'noopener') } }
+          : undefined,
       )
       onCollected?.(after.balance)
       onClose()
@@ -147,14 +166,36 @@ export function CollectDialog({
             </Field>
             <Field id="collect-method" label={refund ? 'Se devuelve en' : 'Forma de pago'} error={errors.method?.message}>
               <NativeSelect id="collect-method" className="h-10" {...register('method')}>
-                {PAYMENT_METHODS.map((m) => (
+                {COLLECT_METHODS.map((m) => (
                   <option key={m} value={m}>
-                    {PAYMENT_METHOD_LABELS[m]}
+                    {CUSTOMER_PAYMENT_METHOD_LABELS[m]}
                   </option>
                 ))}
               </NativeSelect>
             </Field>
           </div>
+
+          {accounts.length ? (
+            <Field id="collect-account" label={refund ? '¿De qué cuenta sale?' : '¿A qué cuenta cayó?'} error={errors.accountId?.message}>
+              <NativeSelect id="collect-account" {...register('accountId', { setValueAs: (v: string) => v || null })}>
+                <option value="">Elige la cuenta</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+          ) : null}
+
+          {asks ? (
+            <InvoiceChoice
+              id="collect-wants-invoice"
+              value={wantsInvoice}
+              error={errors.wantsInvoice?.message ?? (unanswered && wantsInvoice === null ? 'Elige si quiere factura' : undefined)}
+              onChange={setAnswer}
+            />
+          ) : null}
 
           {remaining ? (
             <p className="text-sm text-muted-foreground">
@@ -225,7 +266,7 @@ export function CollectDialog({
               <Input
                 id="collect-reference"
                 autoComplete="off"
-                placeholder={method === 'card' ? 'Últimos 4 dígitos, autorización…' : 'Folio de transferencia, cheque…'}
+                placeholder={method === 'credit_card' || method === 'debit_card' ? 'Últimos 4 dígitos, autorización…' : 'Folio de transferencia, cheque…'}
                 {...register('reference')}
               />
             </Field>

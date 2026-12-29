@@ -2,6 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import { customersKeys } from '@/features/customers/api'
 import { expensesKeys } from '@/features/expenses/api'
+import { invoicesKeys } from '@/features/invoices/api'
 import { inventoryKeys } from '@/features/inventory/api'
 import { mechanicsQueryOptions, ordersKeys, vehiclePartsQueryOptions } from '@/features/orders/api'
 import { orderPartsQueryOptions, pendingPartsQueryOptions } from '@/features/orders/parts-api'
@@ -31,6 +32,11 @@ const VIEWS = {
   'cobros de la orden': paymentsKeys.order('o1'),
   cobros: paymentsKeys.collections({}),
   'por cobrar': paymentsKeys.receivables,
+  'ventas sin factura': paymentsKeys.sales('2026-12'),
+  cuentas: paymentsKeys.accounts,
+  facturas: invoicesKeys.list({}),
+  'facturas de la orden': invoicesKeys.order('o1'),
+  complementos: invoicesKeys.complements('2026-12'),
   refacciones: inventoryKeys.parts,
   entradas: inventoryKeys.receipts,
   proveedores: suppliersKeys.filters({}),
@@ -56,7 +62,9 @@ describe('refresh', () => {
     ['expense', ['gastos', 'por pagar']],
     ['orderCreated', ['lista de órdenes', 'pendientes', 'clientes', 'vehículos']],
     ['orderStatus', ['refacciones', 'cobros de la orden', 'por cobrar', 'piezas pendientes', 'en proceso', 'historial']],
-    ['customerPayment', ['detalle de orden', 'cobros', 'por cobrar']],
+    ['documentEmailed', ['historial', 'clientes']],
+    ['customerPayment', ['detalle de orden', 'cobros', 'por cobrar', 'complementos']],
+    ['invoice', ['facturas', 'facturas de la orden', 'detalle de orden', 'historial', 'clientes', 'refacciones']],
     ['user', ['usuarios', 'mecánicos']],
     ['inventory', ['refacciones', 'piezas pendientes', 'existencia de la orden']],
   ])('%s refresca lo que cambia', (event, views) => {

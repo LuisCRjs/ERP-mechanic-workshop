@@ -4,9 +4,11 @@ import { DEFAULT_WORKSHOP_ID } from '@erp/shared'
 import { serve } from '@hono/node-server'
 import { createApp } from './app.ts'
 import { loadEnv } from './env.ts'
+import { createSmtpMailer } from './lib/mail.ts'
 import { createAnthropicClient, DEFAULT_AI_MODEL } from './modules/ai/anthropic.ts'
 import { createGeminiClient, DEFAULT_GEMINI_MODEL } from './modules/ai/gemini.ts'
 import { createReplayClient } from './modules/ai/replay.ts'
+import { createFacturapiClient } from './modules/invoices/facturapi.ts'
 import { createDiskStorage, createS3Storage } from './modules/orders/photo-storage.ts'
 import { createAuth } from './modules/users/auth.ts'
 
@@ -40,7 +42,13 @@ const [photos, photosLabel] = env.PHOTOS_BUCKET
     : [null, 'sin configurar']
 console.log(`Fotos: ${photosLabel}`)
 
-const { app, users } = createApp({ db, auth, version: env.APP_VERSION, logRequests: env.NODE_ENV !== 'test', ai, photos })
+const invoicing = env.FACTURAPI_KEY ? createFacturapiClient({ apiKey: env.FACTURAPI_KEY }) : null
+console.log(`Facturas: ${invoicing ? 'Facturapi' : 'sin conectar'}`)
+
+const mailer = env.SMTP_URL && env.MAIL_FROM ? createSmtpMailer({ url: env.SMTP_URL, from: env.MAIL_FROM }) : null
+console.log(`Correo: ${mailer ? env.MAIL_FROM : 'sin configurar'}`)
+
+const { app, users } = createApp({ db, auth, version: env.APP_VERSION, logRequests: env.NODE_ENV !== 'test', ai, photos, invoicing, mailer })
 
 if (env.ADMIN_EMAIL && env.ADMIN_PASSWORD) {
   const created = await users.ensureInitialAdmin(DEFAULT_WORKSHOP_ID, {
