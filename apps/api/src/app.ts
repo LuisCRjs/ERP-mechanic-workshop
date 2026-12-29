@@ -31,6 +31,8 @@ import { createOrdersRepo } from './modules/orders/repo.ts'
 import { createPartRequestsRepo } from './modules/orders/part-requests-repo.ts'
 import { createPartRequestCapture } from './modules/orders/parts.ts'
 import type { InvoicingProvider } from './modules/invoices/provider.ts'
+import { createComplementsRepo } from './modules/invoices/complements-repo.ts'
+import { type ComplementsUnit, createComplementsService, createPaymentComplementLookup } from './modules/invoices/complements.ts'
 import { createInvoicesRepo } from './modules/invoices/repo.ts'
 import { invoicesRoutes } from './modules/invoices/routes.ts'
 import { createInvoicesService, createOrderInvoices, type InvoicesUnit } from './modules/invoices/service.ts'
@@ -40,7 +42,7 @@ import { ordersRoutes, workRoutes } from './modules/orders/routes.ts'
 import { createOrderBilling, createOrderInvoicing, createOrdersService } from './modules/orders/service.ts'
 import { createPaymentsRepo } from './modules/payments/repo.ts'
 import { paymentsRoutes } from './modules/payments/routes.ts'
-import { createOrderPayments, createPaymentsService, type PaymentsUnit } from './modules/payments/service.ts'
+import { createInvoicePayments, createOrderPayments, createPaymentsService, type PaymentsUnit } from './modules/payments/service.ts'
 import { createWorkshopsRepo } from './modules/workshops/repo.ts'
 import { workshopRoutes } from './modules/workshops/routes.ts'
 import { createWorkshopsService } from './modules/workshops/service.ts'
@@ -125,6 +127,7 @@ function paymentsUnit(conn: DbConn, users: UsersService): PaymentsUnit {
     repo: createPaymentsRepo(conn),
     audit: createAuditService({ repo: createAuditRepo(conn), users }),
     orders: createOrderBilling(createOrdersRepo(conn)),
+    complements: createPaymentComplementLookup(createComplementsRepo(conn)),
   }
 }
 
@@ -137,6 +140,17 @@ function invoicesUnit(conn: DbConn, users: UsersService, priceLists: PriceListsL
     customers: createCustomersService({ repo: createCustomersRepo(conn), priceLists }),
     parts: createPartSatKeys(createInventoryRepo(conn)),
     services: createServiceSatKeys(createServicesRepo(conn)),
+  }
+}
+
+/** Complementos de pago sobre una conexión: el folio, el saldo de la factura y la bitácora van juntos. */
+function complementsUnit(conn: DbConn, users: UsersService): ComplementsUnit {
+  return {
+    repo: createComplementsRepo(conn),
+    invoices: createInvoicesRepo(conn),
+    payments: createInvoicePayments(createPaymentsRepo(conn)),
+    orders: createOrderInvoicing(createOrdersRepo(conn)),
+    audit: createAuditService({ repo: createAuditRepo(conn), users }),
   }
 }
 
@@ -222,11 +236,19 @@ export function createApp({ db, auth, version, logRequests, ai = null, photos = 
     orderDocument: (actor, orderId) => orders.document(actor, orderId),
     inTransaction: (fn) => db.transaction((tx) => fn(paymentsUnit(tx, users))),
   })
+  const complements = createComplementsService({
+    unit: complementsUnit(db, users),
+    users,
+    provider: invoicing,
+    orderDocument: (actor, orderId) => orders.document(actor, orderId),
+    inTransaction: (fn) => db.transaction((tx) => fn(complementsUnit(tx, users))),
+  })
   const invoices = createInvoicesService({
     ...invoicesUnit(db, users, priceLists),
     users,
     workshops,
     provider: invoicing,
+    complements,
     orderDocument: (actor, orderId) => orders.document(actor, orderId),
     inTransaction: (fn) => db.transaction((tx) => fn(invoicesUnit(tx, users, priceLists))),
   })
@@ -263,7 +285,7 @@ export function createApp({ db, auth, version, logRequests, ai = null, photos = 
   app.route('/suppliers', suppliersRoutes(suppliers))
   app.route('/expenses', expensesRoutes(expenses))
   app.route('/payments', paymentsRoutes(payments))
-  app.route('/invoices', invoicesRoutes(invoices))
+  app.route('/invoices', invoicesRoutes(invoices, complements))
 
   app.notFound((c) => c.json({ error: 'No encontrado' }, 404))
   app.onError((err, c) => {

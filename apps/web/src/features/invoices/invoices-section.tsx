@@ -1,13 +1,12 @@
 import {
   can,
-  CANCEL_MOTIVE_LABELS,
-  CANCEL_MOTIVES,
-  type CancelMotive,
   formatInvoiceNumber,
   formatMoney,
   type Invoice,
   invoiceBlocker,
+  type CustomerPayment,
   type OrderDetail,
+  type PaymentComplement,
   type SaleGroup,
 } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
@@ -16,13 +15,14 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useCurrentUser } from '@/features/auth/session'
 import { orderPaymentsQueryOptions, useSetWantsInvoice } from '@/features/payments/api'
 import { InvoiceChoice } from '@/features/payments/invoice-choice'
 import { formatDateTime } from '@/features/orders/format'
 import { readApiError } from '@/lib/api'
 import { invoicePdfUrl, invoiceXmlUrl, orderInvoicesQueryOptions, useCancelInvoice, useRefreshInvoice } from './api'
+import { CancelStampedDialog } from './cancel-dialog'
+import { InvoiceComplements } from './complements'
 import { InvoiceDialog } from './invoice-dialog'
 import { InvoiceStatusText } from './invoice-status'
 
@@ -42,6 +42,7 @@ export function InvoicesSection({ order }: { order: OrderDetail }) {
   const [cancelling, setCancelling] = useState<Invoice | null>(null)
   const blocker = invoiceBlocker(order)
   const payments = useQuery(orderPaymentsQueryOptions(order.id))
+  const cancel = useCancelInvoice()
   const setWants = useSetWantsInvoice(order.id)
 
   return (
@@ -80,20 +81,41 @@ export function InvoicesSection({ order }: { order: OrderDetail }) {
             {data.invoices.length ? (
               <ul className="grid gap-3" aria-label="Facturas de la orden">
                 {data.invoices.map((i) => (
-                  <InvoiceRow key={i.id} invoice={i} onCancel={can(role, 'invoices.cancel') ? () => setCancelling(i) : undefined} />
+                  <InvoiceRow
+                    key={i.id}
+                    invoice={i}
+                    payments={payments.data?.payments ?? []}
+                    complements={data.complements}
+                    onCancel={can(role, 'invoices.cancel') ? () => setCancelling(i) : undefined}
+                  />
                 ))}
               </ul>
             ) : null}
           </>
         )}
         <InvoiceDialog order={order} open={issuing} onClose={() => setIssuing(false)} />
-        <CancelInvoiceDialog invoice={cancelling} onClose={() => setCancelling(null)} />
+        <CancelStampedDialog
+          kind="invoice"
+          folio={cancelling && formatInvoiceNumber(cancelling.number)}
+          onCancel={(motive) => cancel.mutateAsync({ id: cancelling!.id, motive })}
+          onClose={() => setCancelling(null)}
+        />
       </CardContent>
     </Card>
   )
 }
 
-function InvoiceRow({ invoice, onCancel }: { invoice: Invoice; onCancel?: () => void }) {
+function InvoiceRow({
+  invoice,
+  payments,
+  complements,
+  onCancel,
+}: {
+  invoice: Invoice
+  payments: CustomerPayment[]
+  complements: PaymentComplement[]
+  onCancel?: () => void
+}) {
   const refresh = useRefreshInvoice()
   const waiting = invoice.status === 'pending' || invoice.status === 'cancel_pending'
 
@@ -155,72 +177,7 @@ function InvoiceRow({ invoice, onCancel }: { invoice: Invoice; onCancel?: () => 
           ) : null}
         </div>
       ) : null}
+      <InvoiceComplements invoice={invoice} payments={payments} complements={complements} canCancel={!!onCancel} />
     </li>
-  )
-}
-
-function CancelInvoiceDialog({ invoice, onClose }: { invoice: Invoice | null; onClose: () => void }) {
-  const cancel = useCancelInvoice()
-  const [motive, setMotive] = useState<CancelMotive | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  function close() {
-    setMotive(null)
-    setError(null)
-    onClose()
-  }
-
-  async function submit() {
-    if (!invoice) return
-    if (!motive) return setError('Elige el motivo')
-    try {
-      const { status } = await cancel.mutateAsync({ id: invoice.id, motive })
-      if (status === 'cancelled') toast.success('Factura cancelada')
-      else toast.info('Falta que el cliente acepte la cancelación')
-      close()
-    } catch (err) {
-      setError(readApiError(err).message)
-    }
-  }
-
-  return (
-    <Dialog open={!!invoice} onOpenChange={(o) => !o && close()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Cancelar {invoice ? formatInvoiceNumber(invoice.number) : ''}</DialogTitle>
-          <DialogDescription>Se cancela ante el SAT y no se puede deshacer; después puedes hacer otra.</DialogDescription>
-        </DialogHeader>
-        <fieldset className="grid gap-1">
-          <legend className="mb-1 text-sm font-medium">¿Por qué?</legend>
-          {CANCEL_MOTIVES.map((m) => (
-            <label key={m} className="flex min-h-9 items-center gap-2 text-sm touch:min-h-11">
-              <input
-                type="radio"
-                name="cancel-motive"
-                checked={motive === m}
-                onChange={() => {
-                  setMotive(m)
-                  setError(null)
-                }}
-              />
-              {CANCEL_MOTIVE_LABELS[m]}
-            </label>
-          ))}
-        </fieldset>
-        {error ? (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        ) : null}
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={close}>
-            Volver
-          </Button>
-          <Button type="button" variant="destructive" disabled={cancel.isPending} onClick={submit}>
-            {cancel.isPending ? 'Cancelando…' : 'Sí, cancelar factura'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }

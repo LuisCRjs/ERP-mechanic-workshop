@@ -65,8 +65,8 @@ const today = mexicoDay(new Date())
 let plates = 100
 
 type Payment = { method: string; amount: string; wantsInvoice: boolean; accountId?: string }
-const pay = (orderId: string, p: Payment) =>
-  call('POST', `/payments/orders/${orderId}`, { kind: 'payment', paidOn: today, reference: null, notes: null, ...p })
+const pay = <T>(orderId: string, p: Payment) =>
+  call<T>('POST', `/payments/orders/${orderId}`, { kind: 'payment', paidOn: today, reference: null, notes: null, ...p })
 
 /** Orden terminada de $1,160.00 (o sin terminar) de un cliente nuevo. */
 async function order(name: string, { to = 'finished' as string | null, invoicing = {} as object, vehicleId = null as string | null } = {}) {
@@ -94,6 +94,12 @@ await pay(mixed.id, { method: 'debit_card', amount: '500', wantsInvoice: false }
 await order('Carmen Crédito (se la llevó a crédito)', { to: 'delivered' })
 const advance = await order('Ana Anticipo (dejó anticipo, en proceso)', { to: 'in_progress' })
 await pay(advance.id, { method: 'cash', amount: '400', wantsInvoice: false })
+// Paga en partes con factura: un pago con complemento y otro al que le falta.
+const fleet = await order('Flotilla Ejemplo (paga después, con factura)', { to: 'delivered', invoicing: COMPANY })
+await call('POST', `/invoices/orders/${fleet.id}`, { receiver: COMPANY, paymentMethod: 'PPD', paymentForm: '99', items: [] })
+const part = await pay<{ payments: { id: string }[] }>(fleet.id, { method: 'transfer', amount: '500', wantsInvoice: true, accountId: fiscal.id })
+await call('POST', `/invoices/complements/payments/${part.payments[0]!.id}`, {})
+await pay(fleet.id, { method: 'transfer', amount: '300', wantsInvoice: true, accountId: fiscal.id })
 // Ya cobradas, para que las listas no empiecen vacías.
 const other = await order('Tomás Transferencia (a la cuenta personal)')
 await pay(other.id, { method: 'transfer', amount: '1160', wantsInvoice: false, accountId: personal.id })

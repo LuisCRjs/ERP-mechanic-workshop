@@ -248,7 +248,7 @@ function InvoiceForm({
           )}
           {later ? (
             <p className="text-sm text-muted-foreground sm:col-span-2">
-              Cuando pague, tu contador tiene que hacerle el complemento de pago: todavía no se hace aquí.
+              Cada vez que pague hay que hacerle su complemento de pago, aquí mismo.
             </p>
           ) : null}
         </fieldset>

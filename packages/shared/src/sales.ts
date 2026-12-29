@@ -116,12 +116,3 @@ export function monthRange(month: string): { from: string; to: string } {
 
 /** Suma de los totales de unas ventas. */
 export const sumTotals = (rows: { total: string }[]) => fromHundredths(rows.reduce((s, r) => s + toHundredths(r.total), 0))
-
-/** Un abono a una factura "paga después" necesita su complemento de pago ante el SAT. */
-export const needsPaymentComplement = (
-  payment: { kind: 'payment' | 'refund'; cancelled: boolean; createdAt: Date },
-  invoices: { status: string; paymentMethod: string; stampedAt: Date | null }[],
-) =>
-  payment.kind === 'payment' &&
-  !payment.cancelled &&
-  invoices.some((i) => i.status === 'valid' && i.paymentMethod === 'PPD' && !!i.stampedAt && payment.createdAt > i.stampedAt)

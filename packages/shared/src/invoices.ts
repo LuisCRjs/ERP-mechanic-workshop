@@ -256,10 +256,6 @@ export const invoiceSchema = z.object({
 })
 export type Invoice = z.infer<typeof invoiceSchema>
 
-/** Facturas de una orden, la más reciente primero. `ready`: ya está conectado quien timbra. */
-export const orderInvoicesSchema = z.object({ ready: z.boolean(), invoices: invoiceSchema.array() })
-export type OrderInvoices = z.infer<typeof orderInvoicesSchema>
-
 export const INVOICES_PER_PAGE = 20
 export const searchInvoicesSchema = z.object({
   /** AAAA-MM */

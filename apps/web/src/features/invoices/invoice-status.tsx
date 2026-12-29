@@ -9,13 +9,16 @@ const STYLE: Record<InvoiceStatus, { icon: LucideIcon; tone: string }> = {
   cancelled: { icon: Ban, tone: 'text-muted-foreground' },
 }
 
-/** En qué va la factura, con ícono y texto; avisa si es de prueba. */
-export function InvoiceStatusText({ invoice }: { invoice: Pick<Invoice, 'status' | 'test'> }) {
+/** Lo que en un complemento de pago se dice distinto. */
+const COMPLEMENT_LABELS: Partial<Record<InvoiceStatus, string>> = { failed: 'No se pudo hacer', cancelled: 'Cancelado' }
+
+/** En qué va la factura o el complemento, con ícono y texto; avisa si es de prueba. */
+export function InvoiceStatusText({ invoice, kind = 'invoice' }: { invoice: Pick<Invoice, 'status' | 'test'>; kind?: 'invoice' | 'complement' }) {
   const { icon: Icon, tone } = STYLE[invoice.status]
   return (
     <span className={`inline-flex items-center gap-1 text-sm ${tone}`}>
       <Icon className="size-4 shrink-0" aria-hidden />
-      {INVOICE_STATUS_LABELS[invoice.status]}
+      {(kind === 'complement' && COMPLEMENT_LABELS[invoice.status]) || INVOICE_STATUS_LABELS[invoice.status]}
       {invoice.test ? <span className="text-muted-foreground">· de prueba</span> : null}
     </span>
   )

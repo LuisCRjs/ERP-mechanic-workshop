@@ -44,8 +44,8 @@ const AFFECTED = {
   orderStatus: [...aroundOrder, payments, inventory],
   /** Pedir, recibir o decidir el precio de una pieza cambia el reparto de otras órdenes. */
   orderParts: [orders, payments],
-  /** Un cobro; lo cobrado de la orden se guarda con la respuesta. */
-  customerPayment: [orders, ['payments', 'collections'], ['payments', 'receivables']],
+  /** Un cobro; lo cobrado de la orden se guarda con la respuesta. Si su factura se paga después, falta un complemento. */
+  customerPayment: [orders, ['invoices', 'complements'], ['payments', 'collections'], ['payments', 'receivables']],
   bankAccount: [['payments', 'accounts']],
   /** Al facturar también se guardan los datos fiscales del cliente y las claves del SAT de las piezas. */
   invoice: [invoices, orders, customers, inventory],

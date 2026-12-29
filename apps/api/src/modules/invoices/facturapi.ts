@@ -1,6 +1,6 @@
 import { fromHundredths, IVA_RATE_PERCENT, satProductSchema } from '@erp/shared'
 import { z } from 'zod'
-import { type InvoicingProvider, ProviderError, type ProviderInvoice } from './provider.ts'
+import { type InvoicingProvider, type PaidInvoice, type ProviderDraft, ProviderError, type ProviderInvoice } from './provider.ts'
 
 /*
  * Facturapi (API v2, https://docs.facturapi.io/api). Se usa su API directa: son
@@ -19,8 +19,27 @@ const invoiceSchema = z.object({
   uuid: z.string().nullish(),
   livemode: z.boolean(),
 })
+const paymentSummarySchema = z.object({
+  uuid: z.string(),
+  installment: z.number().int(),
+  last_balance: z.number(),
+  amount: z.number(),
+  taxes: z.object({ type: z.string(), factor: z.string(), rate: z.number(), base: z.number(), withholding: z.boolean() }).array(),
+})
 const errorSchema = z.object({ message: z.string(), code: z.string().nullish() })
 const catalogSchema = z.object({ data: satProductSchema.array() })
+
+const money = (n: number) => fromHundredths(Math.round(n * 100))
+const toPaidInvoice = (body: unknown): PaidInvoice => {
+  const s = paymentSummarySchema.parse(body)
+  return { uuid: s.uuid, installment: s.installment, previousBalance: money(s.last_balance), amount: money(s.amount), taxes: s.taxes }
+}
+const toCustomer = (r: ProviderDraft['receiver']) => ({
+  legal_name: r.legalName,
+  tax_id: r.rfc,
+  tax_system: r.taxRegime,
+  address: { zip: r.postalCode },
+})
 
 const toInvoice = (body: unknown): ProviderInvoice => {
   const i = invoiceSchema.parse(body)
@@ -28,7 +47,7 @@ const toInvoice = (body: unknown): ProviderInvoice => {
     id: i.id,
     status: i.status,
     cancelRequested: i.cancellation_status === 'pending',
-    total: fromHundredths(Math.round((i.total ?? 0) * 100)),
+    total: money(i.total ?? 0),
     uuid: i.uuid ?? null,
     test: !i.livemode,
   }
@@ -82,12 +101,7 @@ export function createFacturapiClient({
         external_id: d.externalId,
         series: d.series,
         folio_number: d.folio,
-        customer: {
-          legal_name: d.receiver.legalName,
-          tax_id: d.receiver.rfc,
-          tax_system: d.receiver.taxRegime,
-          address: { zip: d.receiver.postalCode },
-        },
+        customer: toCustomer(d.receiver),
         use: d.receiver.cfdiUse,
         payment_method: d.paymentMethod,
         payment_form: d.paymentForm,
@@ -104,6 +118,38 @@ export function createFacturapiClient({
             taxes: [{ type: 'IVA', rate: IVA_RATE_PERCENT / 100 }],
           },
         })),
+      }),
+    paymentSummary: async (id, amount) => json(await call('GET', at(id, `/payment-summary?amount=${Number(amount)}`)), toPaidInvoice),
+    createPaymentDraft: ({ invoice: paid, ...d }) =>
+      invoice('POST', '/invoices', {
+        type: 'P',
+        status: 'draft',
+        external_id: d.externalId,
+        series: d.series,
+        folio_number: d.folio,
+        customer: toCustomer(d.receiver),
+        complements: [
+          {
+            type: 'pago',
+            data: [
+              {
+                payment_form: d.paymentForm,
+                date: d.paidAt.toISOString(),
+                related_documents: [
+                  {
+                    uuid: paid.uuid,
+                    series: paid.series,
+                    folio_number: paid.folio,
+                    installment: paid.installment,
+                    last_balance: Number(paid.previousBalance),
+                    amount: Number(paid.amount),
+                    taxes: paid.taxes,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
       }),
     async deleteDraft(id) {
       await call('DELETE', at(id))

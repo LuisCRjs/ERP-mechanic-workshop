@@ -43,6 +43,14 @@ export type CfdiLine = {
   tax: string
 }
 
+/** Un pago de un complemento de pago, con la factura a la que abona. */
+export type CfdiPayment = {
+  date: string
+  form: string
+  amount: string
+  documents: { uuid: string; series: string; folio: string; installment: string; previous: string; paid: string; remaining: string; tax: string }[]
+}
+
 export type Cfdi = {
   version: string
   type: string
@@ -59,6 +67,8 @@ export type Cfdi = {
   issuer: { rfc: string; name: string; regime: string }
   receiver: { rfc: string; name: string; regime: string; postalCode: string; use: string }
   lines: CfdiLine[]
+  /** Vacío si no es un complemento de pago. */
+  payments: CfdiPayment[]
   stamp: { version: string; uuid: string; date: string; provider: string; legend: string | null; satCertificate: string; satSeal: string }
 }
 
@@ -69,7 +79,9 @@ export function readCfdi(xml: string): Cfdi {
   const c = child(parse(xml), 'Comprobante')
   const issuer = child(c, 'Emisor')?.attributes
   const receiver = child(c, 'Receptor')?.attributes
-  const stamp = child(child(c, 'Complemento'), 'TimbreFiscalDigital')?.attributes
+  // El timbre puede venir en su propio nodo Complemento.
+  const complements = (c?.children ?? []).filter((n) => n.name === 'Complemento').flatMap((n) => n.children)
+  const stamp = complements.find((n) => n.name === 'TimbreFiscalDigital')?.attributes
   if (!c || !issuer || !receiver || !stamp?.UUID) throw new Error('El XML no es un CFDI timbrado')
   const a = c.attributes
   return {
@@ -103,6 +115,26 @@ export function readCfdi(xml: string): Cfdi {
       discount: money(n.attributes.Descuento),
       tax: money(String((child(child(n, 'Impuestos'), 'Traslados')?.children ?? []).reduce((s, t) => s + Number(t.attributes.Importe ?? 0), 0))),
     })),
+    payments: complements
+      .filter((n) => n.name === 'Pagos')
+      .flatMap((n) => n.children.filter((p) => p.name === 'Pago'))
+      .map(({ attributes: p, children }) => ({
+        date: p.FechaPago ?? '',
+        form: p.FormaDePagoP ?? '',
+        amount: money(p.Monto),
+        documents: children
+          .filter((d) => d.name === 'DoctoRelacionado')
+          .map((d) => ({
+            uuid: d.attributes.IdDocumento ?? '',
+            series: d.attributes.Serie ?? '',
+            folio: d.attributes.Folio ?? '',
+            installment: d.attributes.NumParcialidad ?? '',
+            previous: money(d.attributes.ImpSaldoAnt),
+            paid: money(d.attributes.ImpPagado),
+            remaining: money(d.attributes.ImpSaldoInsoluto),
+            tax: money(String((child(child(d, 'ImpuestosDR'), 'TrasladosDR')?.children ?? []).reduce((s, t) => s + Number(t.attributes.ImporteDR ?? 0), 0))),
+          })),
+      })),
     stamp: {
       version: stamp.Version ?? '1.1',
       uuid: stamp.UUID,

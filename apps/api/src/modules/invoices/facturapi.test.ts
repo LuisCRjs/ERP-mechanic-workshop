@@ -45,6 +45,40 @@ describe('Facturapi', () => {
     })
   })
 
+  it('pide el saldo de la factura y manda con él el complemento de pago', async () => {
+    const summary = client(() =>
+      Response.json({ uuid: 'U-1', folio_number: 12, series: 'FAC', installment: 2, last_balance: 6600, total: 11600, currency: 'MXN', amount: 1000.5, taxes: [{ base: 862.5, rate: 0.16, type: 'IVA', factor: 'Tasa', withholding: false }] }),
+    )
+    const paid = await summary.api.paymentSummary('i1', '1000.50')
+    expect(summary.calls[0]!.url).toBe('https://www.facturapi.io/v2/invoices/i1/payment-summary?amount=1000.5')
+    expect(paid).toMatchObject({ uuid: 'U-1', installment: 2, previousBalance: '6600.00', amount: '1000.50' })
+
+    const { api, calls } = client(() => ok({ total: 0 }))
+    await api.createPaymentDraft({ externalId: 'ext-2', series: 'CP', folio: 3, receiver: DRAFT.receiver, paymentForm: '03', paidAt: new Date('2026-12-28T18:00:00Z'), invoice: { ...paid, series: 'FAC', folio: 12 } })
+    expect(JSON.parse(calls[0]!.init.body as string)).toEqual({
+      type: 'P',
+      status: 'draft',
+      external_id: 'ext-2',
+      series: 'CP',
+      folio_number: 3,
+      customer: { legal_name: 'EMPRESA EJEMPLO', tax_id: 'URE180429TM6', tax_system: '601', address: { zip: '04310' } },
+      complements: [
+        {
+          type: 'pago',
+          data: [
+            {
+              payment_form: '03',
+              date: '2026-12-28T18:00:00.000Z',
+              related_documents: [
+                { uuid: 'U-1', series: 'FAC', folio_number: 12, installment: 2, last_balance: 6600, amount: 1000.5, taxes: [{ base: 862.5, rate: 0.16, type: 'IVA', factor: 'Tasa', withholding: false }] },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+  })
+
   it('distingue lo que rechazó de lo que no se sabe si se hizo', async () => {
     const answers: [() => Response, string][] = [
       [() => Response.json({ message: 'RFC inválido', code: 'invalid_request' }, { status: 400 }), 'rejected'],

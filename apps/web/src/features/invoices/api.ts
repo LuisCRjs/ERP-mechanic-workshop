@@ -1,10 +1,13 @@
 import {
   type CancelInvoiceInput,
+  complementListSchema,
   invoiceDraftSchema,
   type InvoiceInput,
   invoiceListSchema,
   invoiceSchema,
   orderInvoicesSchema,
+  type PaymentForm,
+  paymentComplementSchema,
   satProductSchema,
   type SearchInvoicesInput,
 } from '@erp/shared'
@@ -16,6 +19,7 @@ export const invoicesKeys = {
   all: ['invoices'] as const,
   list: (params: SearchInvoicesInput) => [...invoicesKeys.all, 'list', params] as const,
   order: (orderId: string) => [...invoicesKeys.all, 'order', orderId] as const,
+  complements: (month: string) => [...invoicesKeys.all, 'complements', month] as const,
   draft: (orderId: string) => [...invoicesKeys.all, 'draft', orderId] as const,
 }
 
@@ -32,6 +36,14 @@ export const orderInvoicesQueryOptions = (orderId: string) =>
   queryOptions({
     queryKey: invoicesKeys.order(orderId),
     queryFn: async () => orderInvoicesSchema.parse((await api.get(`/invoices/orders/${orderId}`)).data),
+  })
+
+/** Complementos de pago: los que faltan y los hechos en el mes. */
+export const complementsQueryOptions = (month: string) =>
+  queryOptions({
+    queryKey: invoicesKeys.complements(month),
+    queryFn: async () => complementListSchema.parse((await api.get('/invoices/complements', { params: { month } })).data),
+    placeholderData: keepPreviousData,
   })
 
 /** Renglones por facturar. Siempre se pide de nuevo: la cotización o el catálogo pudieron cambiar. */
@@ -56,16 +68,27 @@ export const satProductsQueryOptions = (q: string) =>
 export const invoicePdfUrl = (id: string) => `/api/invoices/${id}/pdf`
 export const invoiceXmlUrl = (id: string) => `/api/invoices/${id}/xml`
 
+export const complementPdfUrl = (id: string) => `/api/invoices/complements/${id}/pdf`
+export const complementXmlUrl = (id: string) => `/api/invoices/complements/${id}/xml`
+
 /** También si falla: el intento queda guardado en la orden. */
-function useInvoiceMutation<V>(request: (vars: V) => Promise<{ data: unknown }>) {
+function useStampMutation<V, T>(schema: { parse: (data: unknown) => T }, request: (vars: V) => Promise<{ data: unknown }>) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (vars: V) => invoiceSchema.parse((await request(vars)).data),
+    mutationFn: async (vars: V) => schema.parse((await request(vars)).data),
     onSettled: () => refresh(qc, 'invoice'),
   })
 }
 
-export const useIssueInvoice = (orderId: string) => useInvoiceMutation((data: InvoiceInput) => api.post(`/invoices/orders/${orderId}`, data))
-export const useRefreshInvoice = () => useInvoiceMutation((id: string) => api.post(`/invoices/${id}/refresh`))
+export const useIssueInvoice = (orderId: string) => useStampMutation(invoiceSchema, (data: InvoiceInput) => api.post(`/invoices/orders/${orderId}`, data))
+export const useRefreshInvoice = () => useStampMutation(invoiceSchema, (id: string) => api.post(`/invoices/${id}/refresh`))
 export const useCancelInvoice = () =>
-  useInvoiceMutation(({ id, ...data }: { id: string } & CancelInvoiceInput) => api.post(`/invoices/${id}/cancel`, data))
+  useStampMutation(invoiceSchema, ({ id, ...data }: { id: string } & CancelInvoiceInput) => api.post(`/invoices/${id}/cancel`, data))
+
+export const useIssueComplement = () =>
+  useStampMutation(paymentComplementSchema, ({ paymentId, ...data }: { paymentId: string; paymentForm: PaymentForm | null }) =>
+    api.post(`/invoices/complements/payments/${paymentId}`, data),
+  )
+export const useRefreshComplement = () => useStampMutation(paymentComplementSchema, (id: string) => api.post(`/invoices/complements/${id}/refresh`))
+export const useCancelComplement = () =>
+  useStampMutation(paymentComplementSchema, ({ id, ...data }: { id: string } & CancelInvoiceInput) => api.post(`/invoices/complements/${id}/cancel`, data))

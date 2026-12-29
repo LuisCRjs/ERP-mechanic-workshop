@@ -22,6 +22,27 @@ export type ProviderDraft = {
   lines: ProviderLine[]
 }
 
+/** Lo que un pago abona a una factura "paga después", con su IVA proporcional. */
+export type PaidInvoice = {
+  uuid: string
+  /** Qué número de pago es de esa factura; el que calcula el proveedor cuenta también los cancelados. */
+  installment: number
+  /** Lo que se debía antes de este pago. */
+  previousBalance: string
+  amount: string
+  taxes: { type: string; factor: string; rate: number; base: number; withholding: boolean }[]
+}
+
+export type ProviderPaymentDraft = {
+  externalId: string
+  series: string
+  folio: number
+  receiver: InvoiceReceiver
+  paymentForm: PaymentForm
+  paidAt: Date
+  invoice: PaidInvoice & { series: string; folio: number }
+}
+
 export type ProviderInvoice = {
   id: string
   /** `draft` no tiene efectos fiscales; `pending` ya se mandó al SAT y falta la respuesta. */
@@ -51,6 +72,10 @@ export class ProviderError extends Error {
 export type InvoicingProvider = {
   /** Borrador: calcula el total sin mandar nada al SAT. */
   createDraft: (draft: ProviderDraft) => Promise<ProviderInvoice>
+  /** Cuánto se debe de una factura timbrada y qué impuestos le tocan a un pago de ese importe. */
+  paymentSummary: (id: string, amount: string) => Promise<PaidInvoice>
+  /** Borrador de un complemento de pago. */
+  createPaymentDraft: (draft: ProviderPaymentDraft) => Promise<ProviderInvoice>
   deleteDraft: (id: string) => Promise<void>
   stamp: (id: string) => Promise<ProviderInvoice>
   get: (id: string) => Promise<ProviderInvoice>

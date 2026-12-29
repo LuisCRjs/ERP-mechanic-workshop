@@ -134,7 +134,7 @@ describe('OrderHeader', () => {
   })
 
   it('si pidió factura, se hace entre el cobro y la entrega; dejarla para después no detiene la entrega', async () => {
-    http.get.mockImplementation(async (url: string) => ({ data: url.startsWith('/invoices/orders/') ? { ready: true, invoices: [] } : [] }))
+    http.get.mockImplementation(async (url: string) => ({ data: url.startsWith('/invoices/orders/') ? { ready: true, invoices: [], complements: [] } : [] }))
     http.post.mockResolvedValue(paidSummary('1160.00', '0.00'))
     const { update } = setup(makeOrder('finished'))
     fireEvent.click(step().getByRole('button', { name: 'Cobrar y entregar' }))

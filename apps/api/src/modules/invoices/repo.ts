@@ -69,11 +69,12 @@ export function createInvoicesRepo(db: DbConn) {
       return row?.xml ?? null
     },
 
-    listByOrder(workshopId: string, orderId: string): Promise<InvoiceData[]> {
+    async listByOrders(workshopId: string, orderIds: string[]): Promise<InvoiceData[]> {
+      if (orderIds.length === 0) return []
       return db
         .select(columns)
         .from(invoices)
-        .where(and(eq(invoices.workshopId, workshopId), eq(invoices.orderId, orderId)))
+        .where(and(eq(invoices.workshopId, workshopId), inArray(invoices.orderId, orderIds)))
         .orderBy(desc(invoices.number))
     },
 

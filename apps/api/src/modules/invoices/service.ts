@@ -1,6 +1,7 @@
 import {
   type CancelMotive,
   computeTotals,
+  formatComplementNumber,
   formatInvoiceNumber,
   formatMoney,
   GENERIC_RFC,
@@ -14,6 +15,7 @@ import {
   INVOICES_PER_PAGE,
   invoiceTotalTolerance,
   isCompanyRfc,
+  isLiveInvoice,
   LABOR_SAT_PRODUCT_KEY,
   ORDER_AUDIT_ENTITY,
   type OrderEventData,
@@ -40,8 +42,10 @@ import type { UsersService } from '../users/service.ts'
 import type { WorkshopsService } from '../workshops/service.ts'
 import { readCfdi } from './cfdi.ts'
 import { renderInvoicePdf } from './invoice-pdf.ts'
-import { type InvoicingProvider, ProviderError, type ProviderInvoice, type ProviderLine } from './provider.ts'
+import type { ComplementsService } from './complements.ts'
+import { type InvoicingProvider, ProviderError, type ProviderLine } from './provider.ts'
 import type { InvoiceData, InvoicesRepo } from './repo.ts'
+import { createStamping } from './stamping.ts'
 
 /** Servicios ligados a una misma conexión: la factura, la orden bloqueada y la bitácora van juntas. */
 export type InvoicesUnit = {
@@ -57,14 +61,12 @@ type Deps = InvoicesUnit & {
   users: Pick<UsersService, 'getNames'>
   workshops: Pick<WorkshopsService, 'get'>
   provider: InvoicingProvider | null
+  complements: Pick<ComplementsService, 'forOrder'>
   /** Lo que va en el PDF además del CFDI: taller, vehículo y orden. */
   orderDocument: (actor: SessionUser, orderId: string) => Promise<OrderDocument>
   inTransaction: <T>(fn: (unit: InvoicesUnit) => Promise<T>) => Promise<T>
   now?: () => Date
 }
-
-/** Lo que dura un intento: pasado este tiempo, un borrador sin timbrar ya no se va a timbrar solo. */
-const ATTEMPT_MS = 10 * 60_000
 
 const logEvent = (unit: InvoicesUnit, actor: SessionUser, orderId: string, event: OrderEventData) =>
   unit.audit.record(actor, { entityType: ORDER_AUDIT_ENTITY, entityId: orderId, ...event })
@@ -112,17 +114,21 @@ function billedItems(quote: Quote) {
 
 /**
  * Facturas a clientes. Primero se guarda la factura con su folio y después se
- * manda al proveedor como borrador, se compara su total con el de la orden y
- * solo entonces se timbra. Si se corta a la mitad queda `pending` con el id del
- * proveedor, y con él se averigua qué pasó: nunca se timbra dos veces.
+ * timbra (`stamping.ts`), si su total es el de la orden.
  */
-export function createInvoicesService({ users, workshops, provider, orderDocument, inTransaction, now = () => new Date(), ...unit }: Deps) {
+export function createInvoicesService({ users, workshops, provider, complements, orderDocument, inTransaction, now = () => new Date(), ...unit }: Deps) {
   const { repo, orders } = unit
-
-  function connected(): InvoicingProvider {
-    if (!provider) throw new BusinessError(503, 'Todavía no se conecta Facturapi: pide que lo configuren')
-    return provider
-  }
+  const stamping = createStamping<InvoicesUnit, InvoiceData, { total: string }>({
+    provider,
+    store: (u) => u.repo,
+    unit,
+    inTransaction,
+    now,
+    folio: (row) => formatInvoiceNumber(row.number),
+    stamped: (done) => ({ total: done.total }),
+    onIssued: (tx, actor, row) => logEvent(tx, actor, row.orderId, { action: 'invoice_issued', data: { number: row.number, total: row.total } }),
+    onCancelled: (tx, actor, row, data) => logEvent(tx, actor, row.orderId, { action: 'invoice_cancelled', data: { number: row.number, ...data } }),
+  })
 
   async function toInvoices(actor: SessionUser, rows: InvoiceData[]): Promise<Invoice[]> {
     if (rows.length === 0) return []
@@ -159,50 +165,6 @@ export function createInvoicesService({ users, workshops, provider, orderDocumen
     const row = await repo.get(actor.workshopId, id)
     if (!row) throw new BusinessError(404, 'Factura no encontrada')
     return row
-  }
-
-  /** No se logró: el folio se queda para el siguiente intento y la orden se libera. */
-  async function fail(actor: SessionUser, row: InvoiceData, message: string) {
-    await repo.change(actor.workshopId, row.id, ['pending'], { status: 'failed', error: message, providerId: null })
-  }
-
-  /** Quedó timbrada: se guarda con su XML y se anota en el Historial. */
-  async function settle(actor: SessionUser, row: InvoiceData, done: ProviderInvoice): Promise<InvoiceData> {
-    // Sin el XML la factura vale igual: se vuelve a pedir al descargarla.
-    const xml = await connected().xml(done.id).catch(() => null)
-    return inTransaction(async (tx) => {
-      const changed = await tx.repo.change(actor.workshopId, row.id, ['pending'], {
-        status: 'valid',
-        uuid: done.uuid,
-        total: done.total,
-        test: done.test,
-        xml,
-        error: null,
-        stampedAt: now(),
-      })
-      if (!changed) return (await tx.repo.get(actor.workshopId, row.id))!
-      await logEvent(tx, actor, row.orderId, { action: 'invoice_issued', data: { number: row.number, total: done.total } })
-      return changed
-    })
-  }
-
-  /** Averigua qué pasó con una que quedó en proceso. */
-  async function resolvePending(actor: SessionUser, row: InvoiceData): Promise<InvoiceData> {
-    const p = connected()
-    const old = now().getTime() - row.attemptedAt.getTime() > ATTEMPT_MS
-    if (!row.providerId) {
-      // Se cortó antes de tener borrador: no hay nada timbrado.
-      if (old) await fail(actor, row, 'Se interrumpió antes de facturar')
-      return getRow(actor, row.id)
-    }
-    const found = await p.get(row.providerId)
-    if (found.status === 'valid') return settle(actor, row, found)
-    if (found.status === 'failed' || (found.status === 'draft' && old)) {
-      // Se borra allá antes de soltarla aquí: así ya no se puede timbrar después.
-      await p.deleteDraft(found.id)
-      await fail(actor, row, 'El SAT no la recibió')
-    }
-    return getRow(actor, row.id)
   }
 
   /** Folio y datos guardados, con la orden bloqueada: desde aquí ya no cambia ni se factura dos veces. */
@@ -250,7 +212,11 @@ export function createInvoicesService({ users, workshops, provider, orderDocumen
 
   return {
     async forOrder(actor: SessionUser, orderId: string): Promise<OrderInvoices> {
-      return { ready: provider !== null, invoices: await toInvoices(actor, await repo.listByOrder(actor.workshopId, orderId)) }
+      const [invoices, done] = await Promise.all([
+        repo.listByOrders(actor.workshopId, [orderId]).then((rows) => toInvoices(actor, rows)),
+        complements.forOrder(actor, orderId),
+      ])
+      return { ready: provider !== null, invoices, complements: done }
     },
 
     /** Lo que se va a facturar, con la clave del SAT que ya se conoce de cada renglón. */
@@ -269,7 +235,8 @@ export function createInvoicesService({ users, workshops, provider, orderDocumen
     },
 
     async searchProducts(q: string) {
-      return connected()
+      return stamping
+        .connected()
         .searchProducts(q)
         .catch((err: unknown) => {
           throw err instanceof ProviderError ? new BusinessError(502, err.message) : err
@@ -278,92 +245,49 @@ export function createInvoicesService({ users, workshops, provider, orderDocumen
 
     /** Factura la orden. Si no se supo si quedó, la devuelve `pending`. */
     async issue(actor: SessionUser, orderId: string, input: InvoiceInput): Promise<Invoice> {
-      const p = connected()
+      stamping.connected()
       const { row, lines } = await reserve(actor, orderId, input)
-      const refuse = async (message: string): Promise<never> => {
-        await fail(actor, row, message)
-        throw new BusinessError(422, message)
-      }
-
-      let draft: ProviderInvoice
-      try {
-        draft = await p.createDraft({
-          externalId: row.id,
-          series: INVOICE_SERIES,
-          folio: row.number,
-          receiver: row.receiver,
-          paymentMethod: row.paymentMethod,
-          paymentForm: row.paymentForm,
-          lines,
-        })
-      } catch (err) {
-        if (!(err instanceof ProviderError)) throw err
-        // Un borrador que quedó allá sin saberlo no tiene efectos: se puede reintentar.
-        return refuse(err.kind === 'unknown' ? 'No hubo respuesta de Facturapi. Inténtalo de nuevo.' : err.message)
-      }
-      const off = Math.abs(toHundredths(draft.total) - toHundredths(row.total))
-      if (off > invoiceTotalTolerance(lines.length)) {
-        await p.deleteDraft(draft.id).catch(() => {})
-        return refuse(`La factura saldría por ${formatMoney(draft.total)} y la orden es de ${formatMoney(row.total)}: no se timbró`)
-      }
-      await repo.change(actor.workshopId, row.id, ['pending'], { providerId: draft.id, test: draft.test })
-
-      try {
-        const stamped = await p.stamp(draft.id)
-        if (stamped.status === 'valid') return toInvoice(actor, await settle(actor, row, stamped))
-      } catch (err) {
-        if (!(err instanceof ProviderError)) throw err
-        // Se confirma cómo quedó: sin respuesta (o con un "ya estaba timbrada") puede que sí exista.
-        const found = await p.get(draft.id).catch(() => null)
-        if (found?.status === 'valid') return toInvoice(actor, await settle(actor, row, found))
-        if (found && err.kind === 'rejected') {
-          await p.deleteDraft(draft.id).catch(() => {})
-          return refuse(err.message)
-        }
-      }
-      return toInvoice(actor, await getRow(actor, row.id))
+      const issued = await stamping.stamp(
+        actor,
+        row,
+        (p) =>
+          p.createDraft({
+            externalId: row.id,
+            series: INVOICE_SERIES,
+            folio: row.number,
+            receiver: row.receiver,
+            paymentMethod: row.paymentMethod,
+            paymentForm: row.paymentForm,
+            lines,
+          }),
+        (draft) =>
+          Math.abs(toHundredths(draft.total) - toHundredths(row.total)) > invoiceTotalTolerance(lines.length)
+            ? `La factura saldría por ${formatMoney(draft.total)} y la orden es de ${formatMoney(row.total)}: no se timbró`
+            : null,
+      )
+      return toInvoice(actor, issued)
     },
 
     /** Vuelve a preguntar por una en proceso o con la cancelación en espera. */
     async refresh(actor: SessionUser, id: string): Promise<Invoice> {
-      const row = await getRow(actor, id)
-      try {
-        if (row.status === 'pending') return await toInvoice(actor, await resolvePending(actor, row))
-        if (row.status === 'cancel_pending') return await toInvoice(actor, await applyCancel(actor, row, await connected().refresh(row.providerId!), row.cancelMotive!))
-      } catch (err) {
-        if (err instanceof ProviderError) throw new BusinessError(502, `No se pudo revisar: ${err.message}`)
-        throw err
-      }
-      return toInvoice(actor, row)
+      return toInvoice(actor, await stamping.refresh(actor, await getRow(actor, id)))
     },
 
     async cancel(actor: SessionUser, id: string, motive: CancelMotive): Promise<Invoice> {
-      const p = connected()
       const row = await getRow(actor, id)
-      if (row.status !== 'valid') {
-        throw new BusinessError(409, row.status === 'cancelled' ? 'La factura ya está cancelada' : 'La factura no se puede cancelar en este momento')
-      }
-      let result: ProviderInvoice
-      try {
-        result = await p.cancel(row.providerId!, motive)
-      } catch (err) {
-        if (!(err instanceof ProviderError)) throw err
-        // Sin respuesta: se revisa cómo quedó antes de decir que no se pudo.
-        const found = err.kind === 'unknown' ? await p.refresh(row.providerId!).catch(() => null) : null
-        if (!found || (found.status === 'valid' && !found.cancelRequested)) throw new BusinessError(502, `No se canceló: ${err.message}`)
-        result = found
-      }
-      return toInvoice(actor, await applyCancel(actor, row, result, motive))
+      const complement = (await complements.forOrder(actor, row.orderId)).find((c) => c.invoiceId === row.id && isLiveInvoice(c.status))
+      if (complement) throw new BusinessError(409, `Primero cancela su complemento de pago ${formatComplementNumber(complement.number)}`)
+      return toInvoice(actor, await stamping.cancel(actor, row, motive))
     },
 
     async xml(actor: SessionUser, id: string) {
       const row = await getRow(actor, id)
-      return { number: row.number, xml: await loadXml(actor, row) }
+      return { number: row.number, xml: await stamping.xml(actor, row) }
     },
 
     async pdf(actor: SessionUser, id: string) {
       const row = await getRow(actor, id)
-      const [xml, document, [invoice]] = await Promise.all([loadXml(actor, row), orderDocument(actor, row.orderId), toInvoices(actor, [row])])
+      const [xml, document, [invoice]] = await Promise.all([stamping.xml(actor, row), orderDocument(actor, row.orderId), toInvoices(actor, [row])])
       const pdf = await renderInvoicePdf({
         cfdi: readCfdi(xml),
         number: row.number,
@@ -388,39 +312,6 @@ export function createInvoicesService({ users, workshops, provider, orderDocumen
       })
       return { items: await toInvoices(actor, items), total, page, perPage, amount }
     },
-  }
-
-  /** Deja la factura como contestó el SAT a la cancelación. */
-  async function applyCancel(actor: SessionUser, row: InvoiceData, result: ProviderInvoice, motive: CancelMotive): Promise<InvoiceData> {
-    const to = result.status === 'canceled' ? 'cancelled' : result.cancelRequested ? 'cancel_pending' : 'valid'
-    if (to === row.status) return row
-    return inTransaction(async (tx) => {
-      const changed = await tx.repo.change(actor.workshopId, row.id, [row.status], {
-        status: to,
-        cancelMotive: to === 'valid' ? null : motive,
-        ...(to === 'cancel_pending' ? { cancelledById: actor.id } : {}),
-        ...(to === 'cancelled' ? { cancelledAt: now(), ...(row.status === 'valid' ? { cancelledById: actor.id } : {}) } : {}),
-      })
-      if (!changed) return (await tx.repo.get(actor.workshopId, row.id))!
-      const outcome = to === 'cancelled' ? 'cancelled' : to === 'cancel_pending' ? 'requested' : 'rejected'
-      await logEvent(tx, actor, row.orderId, { action: 'invoice_cancelled', data: { number: row.number, motive, result: outcome } })
-      return changed
-    })
-  }
-
-  /** El XML guardado; si no se pudo bajar al timbrar, se pide ahora y se guarda. */
-  async function loadXml(actor: SessionUser, row: InvoiceData): Promise<string> {
-    if (!row.uuid) throw new BusinessError(409, `${formatInvoiceNumber(row.number)} todavía no está timbrada`)
-    const saved = await repo.getXml(actor.workshopId, row.id)
-    if (saved) return saved
-    try {
-      const xml = await connected().xml(row.providerId!)
-      await repo.change(actor.workshopId, row.id, [row.status], { xml })
-      return xml
-    } catch (err) {
-      if (err instanceof ProviderError) throw new BusinessError(502, `No se pudo descargar la factura: ${err.message}`)
-      throw err
-    }
   }
 }
 

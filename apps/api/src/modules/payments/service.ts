@@ -6,6 +6,7 @@ import {
   type Collections,
   type CustomerPayment,
   type CustomerPaymentInput,
+  formatComplementNumber,
   formatMoney,
   fromHundredths,
   isAdvanceStatus,
@@ -26,6 +27,7 @@ import { BusinessError, notFound } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
 import type { AuditService } from '../audit/service.ts'
 import type { CustomersService } from '../customers/service.ts'
+import type { PaymentComplementLookup } from '../invoices/complements.ts'
 import type { OrderDocument } from '../orders/order-pdf.ts'
 import type { UsersService } from '../users/service.ts'
 import type { PaymentsRepo, PaymentSums } from './repo.ts'
@@ -46,7 +48,13 @@ export type OrderBilling = {
 }
 
 /** Servicios ligados a una misma conexión: el cobro, su bitácora y el bloqueo de la orden van juntos. */
-export type PaymentsUnit = { repo: PaymentsRepo; audit: AuditService; orders: OrderBilling }
+export type PaymentsUnit = {
+  repo: PaymentsRepo
+  audit: AuditService
+  orders: OrderBilling
+  /** Complementos de pago hechos (los lleva el módulo `invoices`). */
+  complements: PaymentComplementLookup
+}
 
 type Deps = PaymentsUnit & {
   users: Pick<UsersService, 'getNames'>
@@ -88,6 +96,27 @@ export function createOrderPayments(repo: PaymentsRepo) {
   }
 }
 export type OrderPaymentsLookup = ReturnType<typeof createOrderPayments>
+
+/** Lo que el módulo `invoices` consulta de los cobros para sus complementos de pago. */
+export function createInvoicePayments(repo: Pick<PaymentsRepo, 'get' | 'listByOrders'>) {
+  const toPayment = (r: CustomerPaymentRow) => ({
+    id: r.id,
+    orderId: r.orderId,
+    kind: r.kind,
+    cancelled: r.cancelledAt !== null,
+    amount: r.amount,
+    method: r.method,
+    paidOn: r.paidOn,
+  })
+  return {
+    async get(actor: SessionUser, id: string) {
+      const row = await repo.get(actor.workshopId, id)
+      return row && toPayment(row)
+    },
+    ofOrders: async (actor: SessionUser, orderIds: string[]) => (await repo.listByOrders(actor.workshopId, orderIds)).map(toPayment),
+  }
+}
+export type InvoicePayments = ReturnType<typeof createInvoicePayments>
 
 /** Guarda la respuesta a "¿Quiere factura?" si cambió. La orden debe venir bloqueada. */
 async function answerInvoice(unit: PaymentsUnit, actor: SessionUser, order: BillableOrder, wants: boolean) {
@@ -160,7 +189,7 @@ export function createPaymentsService({ repo, audit, orders, users, customers, o
     const order = await orders.get(actor, orderId)
     if (!order) throw notFound('Orden')
     const [rows, sums, suggestedInvoice, note] = await Promise.all([
-      repo.listByOrder(actor.workshopId, orderId),
+      repo.listByOrders(actor.workshopId, [orderId]),
       repo.sumsByOrder(actor.workshopId, [orderId]),
       orders.lastWantsInvoice(actor, order.customerId, orderId),
       repo.getNote(actor.workshopId, orderId),
@@ -239,6 +268,9 @@ export function createPaymentsService({ repo, audit, orders, users, customers, o
         await unit.orders.lock(actor, found.orderId)
         const row = (await unit.repo.get(actor.workshopId, id, { lock: true }))!
         if (row.cancelledAt) throw new BusinessError(409, `${row.kind === 'refund' ? 'La devolución' : 'El cobro'} ya está cancelado`)
+        // Ante el SAT ese pago existe: primero se cancela allá.
+        const complement = await unit.complements.ofPayment(actor, id)
+        if (complement) throw new BusinessError(409, `Primero cancela su complemento de pago ${formatComplementNumber(complement.number)}`)
         await unit.repo.cancel(actor.workshopId, id, { cancelledById: actor.id, cancelReason: reason })
         await logEvent(unit, actor, row.orderId, { action: 'payment_cancelled', data: { ...snapshot(row), reason } })
       })

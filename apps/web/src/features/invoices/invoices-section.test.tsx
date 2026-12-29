@@ -1,6 +1,6 @@
-import { computeTotals, type Invoice, type OrderDetail, type Role } from '@erp/shared'
+import { computeTotals, type Invoice, type OrderDetail, type PaymentComplement, type Role } from '@erp/shared'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { InvoicesSection } from './invoices-section'
@@ -36,17 +36,17 @@ const makeOrder = (extra: Partial<OrderDetail> = {}): OrderDetail => ({
   ...extra,
 })
 
-function setup(order: OrderDetail, { invoices = [] as Invoice[], ready = true, method = 'cash' } = {}) {
+function setup(order: OrderDetail, { invoices = [] as Invoice[], complements = [] as PaymentComplement[], ready = true, method = 'cash', amount = '1160.00' } = {}) {
   http.get.mockImplementation(async (url: string) => {
     if (url.endsWith('/draft')) {
       return { data: { items: [{ itemId: uid(6), description: 'Filtro de aceite', total: '500.00', satProductKey: null }, { itemId: uid(7), description: 'Mano de obra', total: '500.00', satProductKey: '78181500' }] } }
     }
-    if (url.startsWith('/invoices/orders/')) return { data: { ready, invoices } }
+    if (url.startsWith('/invoices/orders/')) return { data: { ready, invoices, complements } }
     if (url === '/invoices/sat-products') return { data: [{ key: '40161513', description: 'Filtros de aceite' }] }
     if (url.startsWith('/customers/')) return { data: customer }
     if (url === '/workshop') return { data: workshop }
     if (url.startsWith('/payments/orders/')) {
-      const payment = { id: uid(4), orderId: uid(9), orderNumber: 7, customer: { id: uid(1), name: 'Ana López' }, kind: 'payment', method, account: null, amount: '1160.00', paidOn: '2026-12-29', reference: null, notes: null, cancelled: false, cancelReason: null, cancelledAt: null, createdBy: { id: uid(3), name: 'Caja' }, createdAt: now }
+      const payment = { id: uid(4), orderId: uid(9), orderNumber: 7, customer: { id: uid(1), name: 'Ana López' }, kind: 'payment', method, account: null, amount, paidOn: '2026-12-29', reference: null, notes: null, cancelled: false, cancelReason: null, cancelledAt: null, createdBy: { id: uid(3), name: 'Caja' }, createdAt: now }
       return { data: { summary: { total: '1160.00', billed: '1160.00', paid: '1160.00', refunded: '0.00', balance: '0.00' }, payments: [payment], wantsInvoice: null, suggestedInvoice: null, noteNumber: null } }
     }
     throw new Error(`GET inesperado: ${url}`)
@@ -161,6 +161,54 @@ describe('InvoicesSection', () => {
     fireEvent.click(screen.getByLabelText('Tiene un error'))
     fireEvent.click(screen.getByRole('button', { name: 'Sí, cancelar factura' }))
     await waitFor(() => expect(http.post).toHaveBeenCalledWith(`/invoices/${invoice.id}/cancel`, { motive: '02' }))
+  })
+
+  const ppd: Invoice = { ...invoice, paymentMethod: 'PPD', paymentForm: '99' }
+  const complement: PaymentComplement = {
+    id: uid(6), number: 3, status: 'valid', invoiceId: ppd.id, invoiceNumber: 12, orderId: uid(9), orderNumber: 7, paymentId: uid(4), receiver: ppd.receiver,
+    paidOn: '2026-12-29', paymentForm: '03', amount: '500.00', installment: 1, previousBalance: '1160.00', uuid: 'U2', test: false, error: null,
+    createdBy: { id: uid(3), name: 'Caja' }, createdAt: now, stampedAt: now, cancelMotive: null, cancelledAt: null,
+  }
+  const billed = makeOrder({ balance: '660.00', invoice: { id: invoice.id, number: 12, status: 'valid' } })
+
+  it('hace el complemento del pago que falta, diciendo cuánto queda', async () => {
+    http.post.mockResolvedValue({ data: complement })
+    setup(billed, { invoices: [ppd], method: 'transfer', amount: '500.00' })
+    expect(await screen.findByText(/Falta su complemento: hazlo a más tardar el/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Hacer complemento' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText('$660.00')).toBeTruthy()
+    expect(dialog.getByText('Transferencia electrónica de fondos')).toBeTruthy()
+    fireEvent.click(dialog.getByRole('button', { name: 'Hacer complemento' }))
+    await waitFor(() => expect(http.post).toHaveBeenCalledWith(`/invoices/complements/payments/${uid(4)}`, { paymentForm: null }))
+  })
+
+  it('de una tarjeta de antes pregunta si fue de crédito o débito', async () => {
+    http.post.mockResolvedValue({ data: complement })
+    setup(billed, { invoices: [ppd], method: 'card', amount: '500.00' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Hacer complemento' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    fireEvent.click(dialog.getByRole('button', { name: 'Hacer complemento' }))
+    expect(dialog.getByRole('alert').textContent).toBe('Elige con qué pagó')
+    type('Con qué pagó', '28')
+    fireEvent.click(dialog.getByRole('button', { name: 'Hacer complemento' }))
+    await waitFor(() => expect(http.post).toHaveBeenCalledWith(`/invoices/complements/payments/${uid(4)}`, { paymentForm: '28' }))
+  })
+
+  it('el complemento hecho se descarga y solo el Administrador lo cancela', async () => {
+    setup(billed, { invoices: [ppd], complements: [complement], method: 'transfer', amount: '500.00' })
+    expect((await screen.findByRole('link', { name: 'Ver PDF de CP-000003' })).getAttribute('href')).toBe(`/api/invoices/complements/${complement.id}/pdf`)
+    expect(screen.getByText(/faltan \$660\.00/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Hacer complemento' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Cancelar CP-000003' })).toBeNull()
+    cleanup()
+    session.role = 'admin'
+    http.post.mockResolvedValue({ data: { ...complement, status: 'cancelled', cancelMotive: '02' } })
+    setup(billed, { invoices: [ppd], complements: [complement], method: 'transfer', amount: '500.00' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar CP-000003' }))
+    fireEvent.click(screen.getByLabelText('Tiene un error'))
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, cancelar complemento' }))
+    await waitFor(() => expect(http.post).toHaveBeenCalledWith(`/invoices/complements/${complement.id}/cancel`, { motive: '02' }))
   })
 
   it('una en proceso se puede revisar', async () => {

@@ -12,7 +12,8 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatShortDateTime } from '@/features/orders/format'
 import { salesQueryOptions } from '@/features/payments/api'
-import { invoicePdfUrl, invoicesQueryOptions, invoiceXmlUrl } from './api'
+import { complementsQueryOptions, invoicePdfUrl, invoicesQueryOptions, invoiceXmlUrl } from './api'
+import { ComplementsList } from './complements-list'
 import { InvoiceStatusText } from './invoice-status'
 import type { InvoiceView } from './invoice-views'
 import { SalesList } from './sales-list'
@@ -23,12 +24,14 @@ type Filters = SearchInvoicesInput & { month: string; view?: InvoiceView }
 export function InvoicesPage({ filters, onSearch }: { filters: Filters; onSearch: (f: Partial<Filters>) => void }) {
   const { view = 'done', month } = filters
   const sales = useQuery(salesQueryOptions(month))
+  const complements = useQuery(complementsQueryOptions(month))
+  const missing = complements.data?.missing.length ?? 0
   const pending = sales.data?.toInvoice.length ?? 0
   const tabs = useRef<HTMLDivElement>(null)
   // En celular las pestañas no caben: la elegida siempre queda a la vista.
   useEffect(() => {
     tabs.current?.querySelector('[data-state=active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [view, pending])
+  }, [view, pending, missing])
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:gap-6">
@@ -51,12 +54,16 @@ export function InvoicesPage({ filters, onSearch }: { filters: Filters; onSearch
       <Tabs value={view} onValueChange={(v) => onSearch({ month, view: v === 'done' ? undefined : (v as InvoiceView) })} className="min-w-0 grid-cols-1">
         <TabsList ref={tabs} aria-label="Tipos de venta">
           <TabsTrigger value="done">Hechas</TabsTrigger>
+          <TabsTrigger value="complements">Complementos{missing ? ` (${missing})` : ''}</TabsTrigger>
           <TabsTrigger value="to-invoice">Por facturar{pending ? ` (${pending})` : ''}</TabsTrigger>
           <TabsTrigger value="public">Público en general</TabsTrigger>
           <TabsTrigger value="notes">Notas de venta</TabsTrigger>
         </TabsList>
         <TabsContent value="done" className="min-w-0">
           <DoneInvoices filters={filters} onSearch={onSearch} />
+        </TabsContent>
+        <TabsContent value="complements" className="min-w-0">
+          <ComplementsList data={complements.data} status={complements.status} />
         </TabsContent>
         <TabsContent value="to-invoice" className="min-w-0">
           <SalesList label="Ventas por facturar" note="Pidieron factura y falta hacerla." rows={sales.data?.toInvoice} status={sales.status} empty="No falta ninguna factura" />

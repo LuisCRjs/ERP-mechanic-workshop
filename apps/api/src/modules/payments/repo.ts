@@ -47,11 +47,12 @@ export function createPaymentsRepo(db: DbConn) {
       return rows.map((r) => r.orderId)
     },
 
-    listByOrder(workshopId: string, orderId: string) {
+    async listByOrders(workshopId: string, orderIds: string[]) {
+      if (orderIds.length === 0) return []
       return db
         .select()
         .from(customerPayments)
-        .where(and(eq(customerPayments.workshopId, workshopId), eq(customerPayments.orderId, orderId)))
+        .where(and(eq(customerPayments.workshopId, workshopId), inArray(customerPayments.orderId, orderIds)))
         .orderBy(desc(customerPayments.paidOn), desc(customerPayments.createdAt))
     },
 

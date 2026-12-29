@@ -136,6 +136,15 @@ export const orderEventDataSchema = z.discriminatedUnion('action', [
       result: z.enum(['cancelled', 'requested', 'rejected']),
     }),
   }),
+  /** Complementos de pago de esas facturas. */
+  z.object({
+    action: z.literal('complement_issued'),
+    data: z.object({ number: z.number().int(), invoiceNumber: z.number().int(), amount: z.string() }),
+  }),
+  z.object({
+    action: z.literal('complement_cancelled'),
+    data: z.object({ number: z.number().int(), motive: z.enum(CANCEL_MOTIVES), result: z.enum(['cancelled', 'requested', 'rejected']) }),
+  }),
 ])
 export type OrderEventData = z.infer<typeof orderEventDataSchema>
 export type OrderEventAction = OrderEventData['action']

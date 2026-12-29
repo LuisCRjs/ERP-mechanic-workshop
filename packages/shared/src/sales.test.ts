@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isFiscalPayment, monthRange, needsPaymentComplement, saleGroup } from './sales.ts'
+import { isFiscalPayment, monthRange, saleGroup } from './sales.ts'
 
 const order = (extra: object = {}) => ({ status: 'delivered' as const, total: '1160.00', wantsInvoice: false, invoice: null, ...extra })
 const sums = (paid: string, fiscal = '0.00', refunded = '0.00') => ({ paid, refunded, fiscal })
@@ -42,14 +42,4 @@ describe('isFiscalPayment', () => {
 it('monthRange llega al último día del mes', () => {
   expect(monthRange('2026-02')).toEqual({ from: '2026-02-01', to: '2026-02-28' })
   expect(monthRange('2026-12')).toEqual({ from: '2026-12-01', to: '2026-12-31' })
-})
-
-it('el abono posterior a una factura "paga después" necesita complemento de pago', () => {
-  const at = (h: number) => new Date(Date.UTC(2026, 11, 29, h))
-  const ppd = [{ status: 'valid', paymentMethod: 'PPD', stampedAt: at(10) }]
-  const p = (h: number, extra: object = {}) => ({ kind: 'payment' as const, cancelled: false, createdAt: at(h), ...extra })
-  expect(needsPaymentComplement(p(11), ppd)).toBe(true)
-  expect(needsPaymentComplement(p(9), ppd)).toBe(false)
-  expect(needsPaymentComplement(p(11, { cancelled: true }), ppd)).toBe(false)
-  expect(needsPaymentComplement(p(11), [{ ...ppd[0]!, paymentMethod: 'PUE' }])).toBe(false)
 })

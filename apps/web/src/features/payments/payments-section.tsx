@@ -7,7 +7,7 @@ import {
   formatMoney,
   formatSaleNoteNumber,
   fromHundredths,
-  needsPaymentComplement,
+  nextComplement,
   type OrderDetail,
   toHundredths,
   can,
@@ -32,7 +32,7 @@ import { CollectDialog } from './collect-dialog'
 export function PaymentsSection({ order }: { order: OrderDetail }) {
   const me = useCurrentUser()
   const { data, isPending, isError } = useQuery(orderPaymentsQueryOptions(order.id))
-  const invoices = useQuery({ ...orderInvoicesQueryOptions(order.id), enabled: !!order.invoice }).data?.invoices ?? []
+  const billing = useQuery({ ...orderInvoicesQueryOptions(order.id), enabled: !!order.invoice }).data
   const [collecting, setCollecting] = useState<CustomerPaymentKind | null>(null)
   const [cancelling, setCancelling] = useState<CustomerPayment | null>(null)
   const canCancel = can(me.role, 'payments.cancel')
@@ -98,7 +98,7 @@ export function PaymentsSection({ order }: { order: OrderDetail }) {
                         {p.account ? <SubLine>{p.account.name}</SubLine> : null}
                         {p.reference ? <SubLine>{p.reference}</SubLine> : null}
                         {p.notes ? <SubLine className="whitespace-pre-line">{p.notes}</SubLine> : null}
-                        {needsPaymentComplement(p, invoices) ? <SubLine className="text-warning">Falta el complemento de pago</SubLine> : null}
+                        {billing && nextComplement(p, billing.invoices, billing.complements) ? <SubLine className="text-warning">Falta el complemento de pago</SubLine> : null}
                         {p.cancelled ? <SubLine className="text-destructive">Cancelado: {p.cancelReason}</SubLine> : null}
                       </>
                     ),
