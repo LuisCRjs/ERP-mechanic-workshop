@@ -54,8 +54,8 @@ async function syncStock(
   if (effect === 'ask') {
     const known = new Set(issued.filter((r) => toThousandths(r.issued) > 0).map((r) => r.orderItemId))
     if (returnItemIds.some((itemId) => !known.has(itemId))) {
-      throw new BusinessError(400, 'Esa partida no tiene piezas que regresar al almacén', {
-        returnItemIds: ['Esa partida no tiene piezas que regresar al almacén'],
+      throw new BusinessError(400, 'Ese renglón no tiene piezas que regresar al almacén', {
+        returnItemIds: ['Ese renglón no tiene piezas que regresar al almacén'],
       })
     }
   }
@@ -79,7 +79,7 @@ async function syncStock(
     const delta = t.n - (current.get(k) ?? 0)
     if (delta === 0) continue
     moves.push({ itemId: t.itemId, partId: t.partId, quantity: fromThousandths(delta) })
-    const line = { description: description.get(t.itemId) ?? 'Partida eliminada', quantity: fromThousandths(Math.abs(delta)) }
+    const line = { description: description.get(t.itemId) ?? 'Renglón quitado', quantity: fromThousandths(Math.abs(delta)) }
     ;(delta > 0 ? out : returned).push(line)
   }
   await unit.stock.move(actor, orderId, moves)
@@ -170,7 +170,7 @@ export async function changeOrderStatus(
   if (blocker) throw new BusinessError(BLOCKER_STATUS[blocker.code], blocker.message)
   const creditBalance = to === 'delivered' && toHundredths(facts.balance) > 0 ? facts.balance : null
   if (creditBalance && !reason) {
-    const message = 'Escribe el motivo para entregar con saldo pendiente'
+    const message = 'Escribe por qué se entrega sin pagar'
     throw new BusinessError(400, message, { reason: [message] })
   }
   return moveOrder(unit, actor, order, { to, reason, returnItemIds, creditBalance })

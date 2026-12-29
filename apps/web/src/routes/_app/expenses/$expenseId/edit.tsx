@@ -1,6 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { formatExpenseNumber } from '@erp/shared'
 import { expenseQueryOptions } from '@/features/expenses/api'
 import { ExpenseForm } from '@/features/expenses/expense-form'
 import { requirePermission } from '@/features/auth/route-guard'
@@ -19,10 +18,5 @@ function EditExpense() {
   const { data } = useSuspenseQuery(expenseQueryOptions(expenseId))
   const navigate = Route.useNavigate()
   const back = () => navigate({ to: '/expenses/$expenseId', params: { expenseId } })
-  return (
-    <div className="grid gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Editar gasto {formatExpenseNumber(data.number)}</h1>
-      <ExpenseForm expense={data} onSaved={back} onCancel={back} />
-    </div>
-  )
+  return <ExpenseForm expense={data} onSaved={back} onCancel={back} />
 }

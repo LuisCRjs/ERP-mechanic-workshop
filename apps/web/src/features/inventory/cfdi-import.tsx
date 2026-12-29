@@ -17,14 +17,14 @@ import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useCurrentUser } from '@/features/auth/session'
 import { resolveVehicleModel } from '@/features/vehicles/api'
 import { expectedText } from './expected-parts'
 import { readApiError } from '@/lib/api'
 import { brandsQueryOptions, categoriesQueryOptions, matchCfdi, readInvoicePdf, useAddApplication, useSaveBrand, useSaveCategory } from './api'
 import { type CfdiInvoice, type CfdiLine, parseCfdi } from './cfdi'
-import { PartForm } from './part-form'
+import { PartDialog } from './part-dialog'
+import { shortCost } from './short-cost'
 import { PartPicker } from './part-picker'
 
 const NOT_A_PURCHASE: Partial<Record<CfdiInvoice['type'], string>> = {
@@ -90,7 +90,7 @@ export function InvoiceFileButton({ label, onRead }: { label: string; onRead: (i
         }}
       />
       <Button type="button" variant="outline" disabled={busy !== null} onClick={() => input.current?.click()}>
-        <FileUp aria-hidden /> {busy ?? `${label} (XML y/o PDF)`}
+        <FileUp aria-hidden /> {busy ?? `${label} (XML o PDF)`}
       </Button>
     </>
   )
@@ -191,7 +191,7 @@ export function PendingConcepts({
 
   async function createFromProposal(index: number) {
     const { line, proposal } = items[index]!
-    const blank: Partial<CreatePartFormValues> = { name: line.description, lastCost: line.unitCost }
+    const blank: Partial<CreatePartFormValues> = { name: line.description, lastCost: shortCost(line.unitCost) }
     if (!proposal) {
       setCreating({ index, defaults: blank })
       return
@@ -245,9 +245,9 @@ export function PendingConcepts({
   }
 
   return (
-    <section className="grid gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4" aria-label="Falta identificar">
+    <section className="grid min-w-0 gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4" aria-label="Falta identificar">
       <div>
-        <h2 className="font-medium">Falta identificar ({items.length})</h2>
+        <h2 className="font-semibold">{items.length === 1 ? 'Falta 1 cosa por identificar' : `Faltan ${items.length} cosas por identificar`}</h2>
         <p className="text-sm text-muted-foreground">
           El sistema no reconoció esto de la factura. {proposals === 'ready' ? 'La IA sugiere qué es cada cosa: revisa y confirma.' : null}
           {proposals === 'loading' ? 'La IA está revisando qué es cada cosa…' : null}
@@ -255,10 +255,10 @@ export function PendingConcepts({
         </p>
       </div>
       {items.map(({ line: l, proposal: p }, i) => (
-        <div key={`${i}-${l.code}-${l.description}`} className="grid gap-3 rounded-md border bg-background p-3 text-sm">
+        <div key={`${i}-${l.code}-${l.description}`} className="grid min-w-0 gap-3 border-t border-warning/40 pt-3 text-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <span>
-              <span className="font-medium">{l.description}</span>
+              <span className="font-medium wrap-anywhere">{l.description}</span>
               {l.code ? <span className="ml-2 font-mono text-xs text-muted-foreground">{l.code}</span> : null}
             </span>
             <span className="text-muted-foreground tabular-nums">
@@ -280,7 +280,7 @@ export function PendingConcepts({
           ) : (
             <>
               {p?.existingPart ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-brand-soft px-3 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span>
                     Parece ser <span className="font-mono text-xs">{p.existingPart.code}</span> {p.existingPart.name}{' '}
                     <span className="text-muted-foreground">{[p.existingPart.brand?.name, p.existingPart.partNumber].filter(Boolean).join(' ')}</span>
@@ -325,37 +325,27 @@ export function PendingConcepts({
                   Es un gasto
                 </Button>
                 <Button type="button" variant="ghost" size="sm" onClick={() => onSkip(i)}>
-                  No va a inventario
+                  No lo agregues
                 </Button>
               </div>
             </>
           )}
         </div>
       ))}
-      <Dialog open={creating !== null} onOpenChange={(o) => !o && setCreating(null)}>
-        <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>Nueva refacción</DialogTitle>
-            <DialogDescription>
-              {items[creating?.index ?? -1]?.proposal
-                ? 'La IA llenó estos datos con la factura. Revísalos antes de guardar.'
-                : 'Llena lo básico; lo demás puede esperar.'}
-            </DialogDescription>
-          </DialogHeader>
-          {creating !== null ? (
-            <PartForm
-              compact={!items[creating.index]?.proposal}
-              defaults={creating.defaults}
-              onSaved={(part) => {
-                const { index } = creating
-                setCreating(null)
-                void addApplications(part, items[index]?.proposal ?? null).finally(() => onLink(index, part))
-              }}
-              onCancel={() => setCreating(null)}
-            />
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      <PartDialog
+        defaults={creating?.defaults ?? null}
+        description={
+          items[creating?.index ?? -1]?.proposal
+            ? 'La IA llenó estos datos con la factura. Revísalos antes de guardar.'
+            : 'Llena lo básico: las piezas de esta factura se suman al guardar la entrada.'
+        }
+        onClose={() => setCreating(null)}
+        onSaved={(part) => {
+          const { index } = creating!
+          setCreating(null)
+          void addApplications(part, items[index]?.proposal ?? null).finally(() => onLink(index, part))
+        }}
+      />
     </section>
   )
 }
@@ -363,7 +353,7 @@ export function PendingConcepts({
 /** Lo que propone la IA para un concepto, en una línea fácil de revisar. */
 function ProposalCard({ proposal: p }: { proposal: PartProposal }) {
   return (
-    <div className="grid gap-1.5 rounded-md border border-dashed px-3 py-2" aria-label="Propuesta de la IA">
+    <div className="grid gap-1.5" role="group" aria-label="Propuesta de la IA">
       <div className="flex flex-wrap items-center gap-2">
         {p.kind === 'expense' ? (
           <Badge variant="secondary">

@@ -12,14 +12,17 @@ import {
 } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { ReceiptText, ShoppingCart, TrendingUp, Truck, Undo2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useCurrentUser } from '@/features/auth/session'
 import { readApiError } from '@/lib/api'
-import { formatPromised, waitingText } from './format'
+import { formatPromised } from './format'
+import { HomeList } from './home-list'
 import { OrderPartsDialog } from './order-parts-dialog'
 import { pendingPartsQueryOptions, usePartAction, usePartPrice } from './parts-api'
+import { Waiting } from './order-row'
 import { TakeButton } from './take-button'
 
 /**
@@ -46,8 +49,8 @@ export function PendingParts({ orderId }: { orderId?: string }) {
 
   return (
     <>
-      <div className="grid items-start gap-6 md:grid-cols-2">
-        <PartList title="Piezas por pedir" count={toOrder.length}>
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 empty:hidden lg:grid-cols-2">
+        <HomeList title="Piezas por pedir" icon={ShoppingCart} tone="text-warning" count={toOrder.length}>
           {toOrder.map((r) => (
             <PartRow
               key={r.itemId}
@@ -55,19 +58,20 @@ export function PendingParts({ orderId }: { orderId?: string }) {
               showOrder={!orderId}
               detail={r.supplier ? `Proveedor propuesto: ${r.supplier.name}` : 'Sin proveedor conocido'}
               select={
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  aria-label={`Elegir ${r.description}`}
-                  checked={selected.includes(r.itemId)}
-                  onChange={(e) => setSelected((s) => (e.target.checked ? [...s, r.itemId] : s.filter((x) => x !== r.itemId)))}
-                />
+                <label className="-my-2.5 -ml-3 flex size-11 shrink-0 cursor-pointer items-center justify-center">
+                  <input
+                    type="checkbox"
+                    aria-label={`Elegir ${r.description}`}
+                    checked={selected.includes(r.itemId)}
+                    onChange={(e) => setSelected((s) => (e.target.checked ? [...s, r.itemId] : s.filter((x) => x !== r.itemId)))}
+                  />
+                </label>
               }
             >
               <Button size="sm" onClick={() => setOrdering([r])}>
                 Pedir
               </Button>
-              <TakeButton order={r.order} />
+              <TakeButton order={r.order} variant="ghost" />
             </PartRow>
           ))}
           {chosen.length > 1 ? (
@@ -77,9 +81,9 @@ export function PendingParts({ orderId }: { orderId?: string }) {
               </Button>
             </li>
           ) : null}
-        </PartList>
+        </HomeList>
 
-        <PartList title="Piezas por llegar" count={toArrive.length}>
+        <HomeList title="Piezas por llegar" icon={Truck} count={toArrive.length}>
           {toArrive.map((r) => (
             <PartRow
               key={r.id}
@@ -109,9 +113,9 @@ export function PendingParts({ orderId }: { orderId?: string }) {
               </ActionButton>
             </PartRow>
           ))}
-        </PartList>
+        </HomeList>
 
-        <PartList title="Facturas por capturar" count={toCapture.length}>
+        <HomeList title="Facturas por capturar" icon={ReceiptText} count={toCapture.length}>
           {toCapture.map((r) => (
             <PartRow key={r.id} row={r} showOrder={!orderId} detail={`Llegó de ${r.supplier?.name ?? 'proveedor'}`}>
               <Button size="sm" asChild>
@@ -127,9 +131,9 @@ export function PendingParts({ orderId }: { orderId?: string }) {
               ) : null}
             </PartRow>
           ))}
-        </PartList>
+        </HomeList>
 
-        <PartList title="No le quedaron al vehículo" count={toReturn.length}>
+        <HomeList title="No le quedaron al vehículo" icon={Undo2} tone="text-warning" count={toReturn.length}>
           {toReturn.map((r) => (
             <PartRow
               key={r.id}
@@ -152,9 +156,9 @@ export function PendingParts({ orderId }: { orderId?: string }) {
               </ActionButton>
             </PartRow>
           ))}
-        </PartList>
+        </HomeList>
 
-        <PartList title="Costaron más que lo cotizado" count={pricier.length}>
+        <HomeList title="Costaron más que lo cotizado" icon={TrendingUp} tone="text-warning" count={pricier.length}>
           {pricier.map((r) => (
             <PartRow
               key={r.id}
@@ -169,7 +173,7 @@ export function PendingParts({ orderId }: { orderId?: string }) {
               <PriceDecision request={r} />
             </PartRow>
           ))}
-        </PartList>
+        </HomeList>
       </div>
       {ordering ? (
         <OrderPartsDialog
@@ -181,18 +185,6 @@ export function PendingParts({ orderId }: { orderId?: string }) {
         />
       ) : null}
     </>
-  )
-}
-
-function PartList({ title, count, children }: { title: string; count: number; children: ReactNode }) {
-  if (count === 0) return null
-  return (
-    <section aria-label={title} className="grid gap-3">
-      <h2 className="font-semibold">
-        {title} <span className="font-normal text-muted-foreground">({count})</span>
-      </h2>
-      <ul className="grid divide-y rounded-lg border bg-background">{children}</ul>
-    </section>
   )
 }
 
@@ -211,23 +203,21 @@ function PartRow({
 }) {
   const number = [row.part.brandName, row.part.partNumber].filter(Boolean).join(' ')
   return (
-    <li className="flex gap-3 p-4">
+    <li className="flex gap-1 p-4">
       {select}
       <div className="grid min-w-0 flex-1 gap-2">
         <div className="flex items-start justify-between gap-3">
           <p className="min-w-0 wrap-anywhere">
-            <span className="font-medium">{row.description}</span>{' '}
+            <span className="font-semibold">{row.description}</span>{' '}
             <span className="text-muted-foreground tabular-nums">× {formatQuantity(row.quantity)}</span>
           </p>
-          <span className="shrink-0 text-sm tabular-nums" title="Tiempo esperando">
-            {waitingText(row.since)}
-          </span>
+          <Waiting since={row.since} />
         </div>
-        <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+        <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
           {number ? <span className="font-mono">{number}</span> : null}
           {showOrder ? (
-            <Link to="/orders/$orderId" params={{ orderId: row.order.id }} className="hover:underline">
-              <span className="font-mono">{formatOrderNumber(row.order.number)}</span> {vehicleLabel(row.order.vehicle)}
+            <Link to="/orders/$orderId" params={{ orderId: row.order.id }} className="text-foreground hover:underline touch:inline-flex touch:min-h-11 touch:flex-wrap touch:items-center touch:gap-x-2">
+              <span className="font-mono font-semibold">{formatOrderNumber(row.order.number)}</span> {vehicleLabel(row.order.vehicle)}
             </Link>
           ) : null}
           {row.order.status === 'cancelled' ? <span className="text-destructive">Orden cancelada</span> : null}

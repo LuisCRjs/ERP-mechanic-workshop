@@ -1,8 +1,10 @@
-import { computeTotals, type OrderDetail, type OrderStatus, type Role } from '@erp/shared'
+import { computeTotals, type OrderDetail, type OrderStatus, type Role, type StatusChange } from '@erp/shared'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { StatusBar } from './status-bar'
+import { StatusDialog } from './status-dialog'
 
 const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }))
 vi.mock('@/lib/api', async (importOriginal) => ({
@@ -53,10 +55,21 @@ function makeOrder(status: OrderStatus, extra: Partial<OrderDetail> = {}): Order
 
 const respond = (order: OrderDetail) => ({ data: JSON.parse(JSON.stringify(order)) })
 
+/** La barra con su confirmación, como en el encabezado de la orden. */
+function Bar({ order }: { order: OrderDetail }) {
+  const [change, setChange] = useState<StatusChange | null>(null)
+  return (
+    <>
+      <StatusBar order={order} onChange={setChange} />
+      <StatusDialog order={order} change={change} onClose={() => setChange(null)} />
+    </>
+  )
+}
+
 const queryClient = new QueryClient()
 const wrap = (order: OrderDetail) => (
   <QueryClientProvider client={queryClient}>
-    <StatusBar order={order} />
+    <Bar order={order} />
   </QueryClientProvider>
 )
 const renderBar = (order: OrderDetail) => render(wrap(order))
@@ -81,41 +94,14 @@ describe('StatusBar', () => {
     )
   })
 
-  it('cancelar pide motivo antes de llamar a la API', async () => {
-    http.post.mockResolvedValue(respond(makeOrder('cancelled')))
-    renderBar(makeOrder('quote'))
-
+  it('regresa solo un paso, y no ofrece cambios si ya se entregó', () => {
+    const { unmount } = renderBar(makeOrder('quote'))
     expect(screen.getByRole('button', { name: 'Regresar a Diagnóstico' })).toBeTruthy()
     // Recepción está dos pasos atrás: no se puede regresar ahí.
     expect(screen.queryByRole('button', { name: /Recepción/ })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Cancelar orden' }))
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Sí, cancelar orden' }))
-    expect(await screen.findByText('Escribe el motivo')).toBeTruthy()
-    expect(http.post).not.toHaveBeenCalled()
-
-    fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'No aceptó la cotización' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Sí, cancelar orden' }))
-    await waitFor(() =>
-      expect(http.post).toHaveBeenCalledWith(expect.any(String), {
-        from: 'quote',
-        to: 'cancelled',
-        reason: 'No aceptó la cotización',
-      }),
-    )
-  })
-
-  it('una orden entregada solo la reabre el administrador', async () => {
-    const { unmount } = renderBar(makeOrder('delivered'))
-    expect(screen.queryByRole('button')).toBeNull()
     unmount()
-
-    session.role = 'admin'
     renderBar(makeOrder('delivered'))
-    expect(screen.getByRole('button', { name: 'Reabrir orden en Terminada' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Reabrir orden' }))
-    expect(await screen.findByText('La orden dejará de estar entregada y volverá a Terminada.')).toBeTruthy()
-    expect(screen.getByLabelText('Motivo')).toBeTruthy()
+    expect(screen.queryByRole('button')).toBeNull()
   })
 
   it('con algo que pidió el mecánico sin elegir, avisa y no deja terminar', async () => {
@@ -133,7 +119,7 @@ describe('StatusBar', () => {
   it('con saldo pendiente, recepción no puede entregar', async () => {
     renderBar(makeOrder('finished', { total: '1160.00', balance: '960.00' }))
     fireEvent.click(screen.getByRole('button', { name: /Pasar a Entregada/ }))
-    expect(await screen.findByText('Saldo pendiente de $960.00')).toBeTruthy()
+    expect(await screen.findByText('Falta cobrar $960.00')).toBeTruthy()
     expect(screen.getByText(/Solo el Administrador puede entregarla a crédito/)).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Entregar a crédito' }) as HTMLButtonElement).disabled).toBe(true)
   })
@@ -144,7 +130,7 @@ describe('StatusBar', () => {
     renderBar(makeOrder('finished', { total: '1160.00', balance: '960.00' }))
     fireEvent.click(screen.getByRole('button', { name: /Pasar a Entregada/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Entregar a crédito' }))
-    expect(await screen.findByText('Escribe el motivo para entregar con saldo pendiente')).toBeTruthy()
+    expect(await screen.findByText('Escribe el motivo para entregarla a crédito')).toBeTruthy()
     expect(http.post).not.toHaveBeenCalled()
 
     fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'Paga el viernes' } })

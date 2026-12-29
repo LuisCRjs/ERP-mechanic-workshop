@@ -12,6 +12,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { FormProvider, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
+import { EmptyState } from '@/components/empty-state'
 import { Field } from '@/components/field'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -32,13 +33,13 @@ export function PackagesPage() {
   const [deleting, setDeleting] = useState<ServicePackage | null>(null)
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-4 sm:gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Paquetes</h1>
           <p className="text-muted-foreground">Servicios que siempre llevan lo mismo, para cotizarlos rápido.</p>
         </div>
-        <Button onClick={() => setEditing({ values: EMPTY })}>
+        <Button className="max-sm:w-full" onClick={() => setEditing({ values: EMPTY })}>
           <Plus aria-hidden /> Nuevo paquete
         </Button>
       </div>
@@ -47,18 +48,22 @@ export function PackagesPage() {
       ) : !data ? (
         <p className="text-muted-foreground">Cargando…</p>
       ) : data.length === 0 ? (
-        <div className="grid justify-items-center gap-4 rounded-lg border bg-background p-8 text-center">
-          <p className="text-muted-foreground">Todavía no hay paquetes. Empieza con uno de estos:</p>
-          <div className="flex flex-wrap justify-center gap-2">
-            {PACKAGE_EXAMPLES.map((values) => (
-              <Button key={values.name} variant="outline" onClick={() => setEditing({ values })}>
-                {values.name}
-              </Button>
-            ))}
-          </div>
-        </div>
+        <EmptyState
+          title="Todavía no hay paquetes"
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              {PACKAGE_EXAMPLES.map((values) => (
+                <Button key={values.name} variant="outline" onClick={() => setEditing({ values })}>
+                  {values.name}
+                </Button>
+              ))}
+            </div>
+          }
+        >
+          Empieza con uno de estos.
+        </EmptyState>
       ) : (
-        <ul className="grid divide-y rounded-lg border bg-background">
+        <ul className="grid grid-cols-1 divide-y overflow-hidden rounded-xl border bg-card shadow-xs">
           {data.map((p) => (
             <li key={p.id} className="flex items-start justify-between gap-4 p-4">
               <div className="grid min-w-0 gap-1">

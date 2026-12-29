@@ -10,12 +10,9 @@ export const Route = createFileRoute('/_app/receipts/new')({
 function NewReceipt() {
   const navigate = Route.useNavigate()
   return (
-    <div className="grid gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Nueva entrada</h1>
-      <ReceiptForm
-        onSaved={(r) => navigate({ to: '/receipts/$receiptId', params: { receiptId: r.id } })}
-        onCancel={() => navigate({ to: '/receipts' })}
-      />
-    </div>
+    <ReceiptForm
+      onSaved={(r) => navigate({ to: '/receipts/$receiptId', params: { receiptId: r.id } })}
+      onCancel={() => navigate({ to: '/receipts' })}
+    />
   )
 }

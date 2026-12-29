@@ -15,14 +15,11 @@ function NewCreditNote() {
   // La entrada o el gasto pueden mandar aquí la nota que se cargó por error como factura.
   const fromInvoice = useRouterState({ select: (s) => s.location.state.creditNoteFromInvoice })
   return (
-    <div className="grid gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Nueva nota de crédito</h1>
-      <CreditNoteForm
-        fromInvoice={fromInvoice}
-        supplierId={supplierId}
-        onSaved={(n) => navigate({ to: '/credit-notes/$creditNoteId', params: { creditNoteId: n.id } })}
-        onCancel={() => navigate({ to: '/credit-notes' })}
-      />
-    </div>
+    <CreditNoteForm
+      fromInvoice={fromInvoice}
+      supplierId={supplierId}
+      onSaved={(n) => navigate({ to: '/credit-notes/$creditNoteId', params: { creditNoteId: n.id } })}
+      onCancel={() => navigate({ to: '/credit-notes' })}
+    />
   )
 }

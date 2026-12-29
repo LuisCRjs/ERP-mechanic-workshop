@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect } from 'react'
 import { type FieldPath, FormProvider, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
+import { ErrorSummary } from '@/components/form-actions'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -12,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { useCloseGuard } from '@/components/unsaved-changes'
 import { readApiError } from '@/lib/api'
 import { useSaveCustomer } from './api'
 import { CustomerFields } from './customer-fields'
@@ -45,13 +47,14 @@ export function CustomerDialog({
 
   const form = useForm<CustomerFormValues, unknown, CustomerInput>({
     resolver: zodResolver(customerInputSchema),
+    shouldFocusError: false,
     defaultValues: empty,
   })
   const {
     handleSubmit,
     reset,
     setError,
-    formState: { isSubmitting },
+    formState: { isDirty, isSubmitting },
   } = form
 
   useEffect(() => {
@@ -75,8 +78,10 @@ export function CustomerDialog({
     }
   })
 
+  const { requestClose, leaveDialog } = useCloseGuard(isDirty, onClose)
+
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && requestClose()}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{editing ? 'Editar cliente' : 'Nuevo cliente'}</DialogTitle>
@@ -87,16 +92,20 @@ export function CustomerDialog({
         <FormProvider {...form}>
           <form id="customer-form" onSubmit={onSubmit} noValidate>
             <CustomerFields autoFocus />
+            <div className="mt-4 empty:hidden">
+              <ErrorSummary control={form.control} />
+            </div>
           </form>
         </FormProvider>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} type="button">
+          <Button variant="outline" onClick={requestClose} type="button">
             Cancelar
           </Button>
           <Button type="submit" form="customer-form" disabled={isSubmitting}>
             {isSubmitting ? 'Guardando…' : editing ? 'Guardar cambios' : 'Dar de alta'}
           </Button>
         </DialogFooter>
+        {leaveDialog}
       </DialogContent>
     </Dialog>
   )

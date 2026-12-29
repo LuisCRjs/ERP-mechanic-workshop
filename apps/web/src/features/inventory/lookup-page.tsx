@@ -1,4 +1,4 @@
-import { formatMoney, formatQuantity, type PartsForVehicleQuery, type VehiclePart, vehiclePartHint, can } from '@erp/shared'
+import { formatMoney, formatQuantity, type PartsForVehicleQuery, type Vehicle, vehicleLabel, type VehiclePart, vehiclePartHint, can } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Plus, Search } from 'lucide-react'
@@ -18,17 +18,19 @@ import { PartPicker } from './part-picker'
 /** El vehículo consultado: un modelo (y año) del catálogo, con un nombre para mostrar. */
 type Target = { modelId: string; year: number | null; label: string; vehicleId?: string }
 
+const toTarget = (v: Vehicle): Target => ({ modelId: v.modelId, year: v.year, label: vehicleLabel(v), vehicleId: v.id })
+
 /**
  * Consulta de mostrador y ficha del modelo: eliges el carro (placas o
  * marca/modelo/año) y ves sus refacciones por tipo, con precio y existencia.
  * Desde aquí se agregan piezas al vehículo.
  */
-export function LookupPage() {
+export function LookupPage({ vehicle = null }: { vehicle?: Vehicle | null }) {
   const me = useCurrentUser()
   const canEdit = can(me.role, 'inventory.edit')
   const showPrices = can(me.role, 'prices.see')
   const [mode, setMode] = useState<'plates' | 'model'>('plates')
-  const [target, setTarget] = useState<Target | null>(null)
+  const [target, setTarget] = useState<Target | null>(vehicle ? toTarget(vehicle) : null)
   const [categoryId, setCategoryId] = useState('')
   const [priceListId, setPriceListId] = useState('')
   const [adding, setAdding] = useState(false)
@@ -53,7 +55,7 @@ export function LookupPage() {
   return (
     <div className="grid gap-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Consulta por vehículo</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Refacciones por vehículo</h1>
         <p className="text-muted-foreground">Elige un vehículo y ve qué refacciones le quedan.</p>
       </div>
 
@@ -71,7 +73,7 @@ export function LookupPage() {
               role="radio"
               aria-checked={mode === m}
               onClick={() => setMode(m)}
-              className="flex-1 rounded-sm px-3 py-1 hover:bg-muted aria-checked:bg-primary aria-checked:text-primary-foreground"
+              className="flex-1 rounded-sm px-3 py-1 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background touch:min-h-11 aria-checked:bg-primary aria-checked:text-primary-foreground"
             >
               {label}
             </button>
@@ -95,7 +97,7 @@ export function LookupPage() {
               </NativeSelect>
               {showPrices && lists.length > 1 ? (
                 <NativeSelect aria-label="Lista de precios" className="w-40" value={priceListId} onChange={(e) => setPriceListId(e.target.value)}>
-                  <option value="">Precio por defecto</option>
+                  <option value="">Precio normal</option>
                   {lists.map((l) => (
                     <option key={l.id} value={l.id}>
                       {l.name}
@@ -126,7 +128,7 @@ export function LookupPage() {
                       key={p.id}
                       to="/parts/$partId"
                       params={{ partId: p.id }}
-                      className="grid w-60 gap-0.5 rounded-lg border bg-background p-3 text-sm hover:bg-muted/50"
+                      className="grid w-60 gap-0.5 rounded-lg border bg-background p-3 text-sm hover:bg-muted/50 max-sm:w-full"
                     >
                       <span className="font-medium">{[p.brand?.name, p.partNumber].filter(Boolean).join(' ') || p.name}</span>
                       <span className="text-xs text-muted-foreground">
@@ -136,7 +138,7 @@ export function LookupPage() {
                       <span className="flex justify-between">
                         {showPrices && p.price ? <span className="tabular-nums">{formatMoney(p.price)}</span> : <span />}
                         <span className={`text-xs tabular-nums ${Number(p.stock) <= 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
-                          {formatQuantity(p.stock)} en existencia
+                          {Number(p.stock) <= 0 ? 'Agotada' : `${formatQuantity(p.stock)} en almacén`}
                         </span>
                       </span>
                     </Link>
@@ -183,13 +185,13 @@ function VehicleSearch({ onPick }: { onPick: (t: Target) => void }) {
               <li key={v.id}>
                 <button
                   type="button"
-                  className="flex w-full justify-between gap-3 px-3 py-2 text-left hover:bg-muted"
+                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset touch:min-h-11"
                   onClick={() => {
-                    onPick({ modelId: v.modelId, year: v.year, label: [v.make, v.model, v.year].filter(Boolean).join(' '), vehicleId: v.id })
+                    onPick(toTarget(v))
                     setText('')
                   }}
                 >
-                  <span className="font-medium">{[v.make, v.model, v.year].filter(Boolean).join(' ')}</span>
+                  <span className="font-medium">{vehicleLabel(v)}</span>
                   <span className="text-muted-foreground">
                     {v.plates ?? 'sin placas'} · {v.customer.name}
                   </span>

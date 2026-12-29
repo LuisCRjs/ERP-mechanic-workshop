@@ -65,9 +65,9 @@ export function createCatalogs(ctx: InventoryContext) {
         const current = (await unit.repo.listPriceLists(actor.workshopId)).find((l) => l.id === id)
         if (!current) throw notFound('Lista de precios')
         if (current.isDefault && !data.isDefault) {
-          throw fieldError('isDefault', 'Siempre debe haber una lista por defecto: marca otra como predeterminada')
+          throw fieldError('isDefault', 'Primero marca otra lista como la de siempre')
         }
-        if (data.isDefault && !data.active) throw fieldError('active', 'La lista por defecto no se puede desactivar')
+        if (data.isDefault && !data.active) throw fieldError('active', 'La lista de siempre no se puede dar de baja')
         if (data.isDefault) await unit.repo.clearDefaultPriceList(actor.workshopId, id)
         const row = await unit.repo.updatePriceList(actor.workshopId, id, data).catch(translateDuplicate)
         return toPriceList(row!)

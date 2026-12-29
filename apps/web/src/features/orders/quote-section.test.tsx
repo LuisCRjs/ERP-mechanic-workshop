@@ -118,7 +118,7 @@ const typeInto = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
 
 describe('QuoteSection', () => {
-  it('muestra partidas y totales con IVA', async () => {
+  it('muestra lo cotizado y los totales con IVA', async () => {
     renderWithRouter(<QuoteSection order={makeOrder([balatas])} editable />)
     expect(await screen.findByText('Balatas delanteras')).toBeTruthy()
     const totals = screen.getByLabelText('Totales')
@@ -141,8 +141,8 @@ describe('QuoteSection', () => {
     typeInto('Cantidad', '2')
     typeInto('Descuento % (opcional)', '10')
     expect(await screen.findByText('$630.00')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar partida' }))
-    await waitFor(() => expect(screen.queryByRole('form', { name: 'Nueva partida' })).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar a la cotización' }))
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'Agregar a la cotización' })).toBeNull())
     expect(http.post).toHaveBeenCalledWith('/orders/00000000-0000-4000-8000-000000000999/items', {
       kind: 'part',
       laborMode: null,
@@ -155,13 +155,13 @@ describe('QuoteSection', () => {
     })
   })
 
-  it('sin elegir refacción no se agrega la partida', async () => {
+  it('sin elegir refacción no se agrega nada', async () => {
     mockWorkshop()
     renderWithRouter(<QuoteSection order={makeOrder()} editable />)
     fireEvent.click(await screen.findByRole('button', { name: 'Refacción' }))
     typeInto('Descripción', 'Algo')
     typeInto('Precio unitario (sin IVA)', '10')
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar partida' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar a la cotización' }))
     expect(await screen.findByText('Elige la refacción del catálogo')).toBeTruthy()
     expect(http.post).not.toHaveBeenCalled()
   })
@@ -178,19 +178,19 @@ describe('QuoteSection', () => {
     expect(screen.getByLabelText('Horas')).toBeTruthy()
   })
 
-  it('borrar pide confirmación', async () => {
+  it('quitar pide confirmación', async () => {
     http.delete.mockResolvedValue(respond(makeOrder()))
     renderWithRouter(<QuoteSection order={makeOrder([balatas])} editable />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Borrar Balatas delanteras' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Quitar Balatas delanteras' }))
     expect(http.delete).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Borrar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, quitar' }))
     await waitFor(() => expect(http.delete).toHaveBeenCalledWith(`/orders/00000000-0000-4000-8000-000000000999/items/${ITEM_ID}`))
   })
 
-  it('aplica un descuento global', async () => {
+  it('aplica un descuento general', async () => {
     http.put.mockResolvedValue(respond(makeOrder([balatas], { type: 'amount', value: '100.00' })))
     renderWithRouter(<QuoteSection order={makeOrder([balatas])} editable />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Agregar' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Agregar descuento' }))
     fireEvent.click(screen.getByRole('radio', { name: 'Monto' }))
     typeInto('Monto de descuento', '$100')
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
@@ -206,6 +206,6 @@ describe('QuoteSection', () => {
     renderWithRouter(<QuoteSection order={makeOrder([balatas])} editable={false} />)
     expect(await screen.findByText('Balatas delanteras')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Refacción' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /Borrar/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Quitar/ })).toBeNull()
   })
 })

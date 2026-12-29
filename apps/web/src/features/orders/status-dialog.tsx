@@ -4,13 +4,13 @@ import {
   changeOrderStatusSchema,
   formatMoney,
   formatOrderNumber,
+  formatPartQuantity,
   fromHundredths,
   isPartReady,
   formatQuantity,
   ORDER_STATUS_LABELS,
   type OrderDetail,
   type OrderStockLine,
-  PART_UNIT_LABELS,
   statusBlocker,
   type StatusChange,
   statusChangeLabel,
@@ -53,10 +53,13 @@ export function StatusDialog({
   order,
   change,
   onClose,
+  onCollect,
 }: {
   order: OrderDetail
   change: StatusChange | null
   onClose: () => void
+  /** Si debe al entregar, ofrece cobrarle antes. */
+  onCollect?: () => void
 }) {
   const qc = useQueryClient()
   const me = useCurrentUser()
@@ -104,7 +107,7 @@ export function StatusDialog({
 
   const onSubmit = handleSubmit(async (data) => {
     if (credit && !data.reason) {
-      setError('reason', { message: 'Escribe el motivo para entregar con saldo pendiente' })
+      setError('reason', { message: 'Escribe el motivo para entregarla a crédito' })
       return
     }
     try {
@@ -146,7 +149,7 @@ export function StatusDialog({
                 <div className="grid gap-1 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
                   <p className="flex items-center gap-2 font-medium text-destructive">
                     <AlertTriangle className="size-4 shrink-0" aria-hidden />
-                    Saldo pendiente de {formatMoney(order.balance)}
+                    Falta cobrar {formatMoney(order.balance)}
                   </p>
                   <p className="text-muted-foreground">
                     {blocker?.code === 'balance'
@@ -223,11 +226,16 @@ export function StatusDialog({
               <Button
                 type="submit"
                 form="status-form"
-                variant={destructive ? 'destructive' : 'default'}
+                variant={destructive ? 'destructive' : credit && onCollect ? 'outline' : 'default'}
                 disabled={isSubmitting || !!blocker}
               >
                 {isSubmitting ? 'Guardando…' : destructive ? 'Sí, cancelar orden' : credit ? 'Entregar a crédito' : 'Confirmar'}
               </Button>
+              {credit && onCollect ? (
+                <Button type="button" onClick={onCollect}>
+                  Cobrar {formatMoney(order.balance)}
+                </Button>
+              ) : null}
             </DialogFooter>
           </>
         ) : null}
@@ -237,7 +245,7 @@ export function StatusDialog({
 }
 
 const quantityText = (l: Pick<OrderStockLine, 'unit'>, q: string | number) =>
-  `${formatQuantity(String(q))} ${PART_UNIT_LABELS[l.unit].toLowerCase()}`
+  formatPartQuantity(String(q), l.unit)
 
 /**
  * Qué pasa con las refacciones del almacén: las que salen al terminar (con la

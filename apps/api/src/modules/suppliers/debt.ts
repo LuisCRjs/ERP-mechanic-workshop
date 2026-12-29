@@ -1,4 +1,4 @@
-import { fromHundredths, type PayableKind, toHundredths } from '@erp/shared'
+import { formatMoney, fromHundredths, type PayableKind, toHundredths } from '@erp/shared'
 import { BusinessError } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
 import type { DocumentAllocation, SuppliersRepo } from './repo.ts'
@@ -109,7 +109,7 @@ export function createSupplierDebt(repo: SuppliersRepo, sources: Record<PayableK
         const d = docs.get(key)
         if (!d || d.supplierId !== supplierId) throw fieldError(`allocations.${i}.amount`, 'La factura no es de este proveedor o no es a crédito')
         const balance = toHundredths(d.total) - settled.settled(key)
-        if (toHundredths(a.amount) > balance) throw fieldError(`allocations.${i}.amount`, `Excede el saldo de la factura (${fromHundredths(balance)})`)
+        if (toHundredths(a.amount) > balance) throw fieldError(`allocations.${i}.amount`, `Es más de lo que se debe (${formatMoney(fromHundredths(balance))})`)
       }
       return {
         sum: used.reduce((s, a) => s + toHundredths(a.amount), 0),

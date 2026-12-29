@@ -42,7 +42,7 @@ const allocationInputSchema = z.object({
 
 export const creditNoteLineInputSchema = z.object({
   kind: creditNoteLineKindSchema,
-  description: z.string().trim().min(1, 'Escribe el concepto').max(300, 'Máximo 300 caracteres'),
+  description: z.string().trim().min(1, 'Escribe qué es').max(300, 'Máximo 300 caracteres'),
   /** Importe sin IVA que acredita el proveedor. */
   amount: moneySchema('Escribe el importe'),
   /** Devolución: la entrada de donde salió la pieza, la refacción y cuántas. */
@@ -66,7 +66,7 @@ export const creditNoteInputSchema = z
     /** IVA de la nota; el total es subtotal (suma de conceptos) + IVA. */
     tax: moneySchema('Escribe el IVA (0 si no lleva)'),
     notes: optionalText(500),
-    lines: creditNoteLineInputSchema.array().min(1, 'Agrega al menos un concepto').max(100, 'Máximo 100 conceptos'),
+    lines: creditNoteLineInputSchema.array().min(1, 'Agrega al menos un renglón').max(100, 'Máximo 100 renglones'),
     /** A qué facturas se abona al registrarla (los renglones en 0 se ignoran); lo que no, queda a favor. */
     allocations: allocationInputSchema.array().max(200),
   })

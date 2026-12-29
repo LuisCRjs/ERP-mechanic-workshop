@@ -13,10 +13,10 @@ import { useQuery } from '@tanstack/react-query'
 import { Ban, HandCoins, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { DataList, SubLine } from '@/components/data-list'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentUser } from '@/features/auth/session'
 import { formatDay } from '@/features/inventory/receipts-page'
@@ -24,7 +24,7 @@ import { readApiError } from '@/lib/api'
 import { orderPaymentsQueryOptions, useCancelCustomerPayment } from './api'
 import { CollectDialog } from './collect-dialog'
 
-/** Cobros de la orden: total, cobrado, saldo, la lista y los botones para cobrar o devolver. */
+/** Cobros de la orden: total, cobrado, lo que debe, la lista y los botones para cobrar o devolver. */
 export function PaymentsSection({ order }: { order: OrderDetail }) {
   const me = useCurrentUser()
   const { data, isPending, isError } = useQuery(orderPaymentsQueryOptions(order.id))
@@ -64,7 +64,7 @@ export function PaymentsSection({ order }: { order: OrderDetail }) {
               <Amount label="Cobrado" value={data.summary.paid} />
               {toHundredths(data.summary.refunded) > 0 ? <Amount label="Devuelto" value={data.summary.refunded} /> : null}
               {balance >= 0 ? (
-                <Amount label="Saldo" value={data.summary.balance} tone={balance > 0 ? 'due' : 'ok'} />
+                <Amount label="Debe" value={data.summary.balance} tone={balance > 0 ? 'due' : 'ok'} />
               ) : (
                 <Amount label="A favor del cliente" value={fromHundredths(-balance)} tone="due" />
               )}
@@ -75,57 +75,57 @@ export function PaymentsSection({ order }: { order: OrderDetail }) {
             {data.payments.length === 0 ? (
               <p className="text-sm text-muted-foreground">Todavía no se ha cobrado nada.</p>
             ) : (
-              <div className="rounded-lg border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Fecha</TableHead>
-                      <TableHead>Movimiento</TableHead>
-                      <TableHead>Registró</TableHead>
-                      <TableHead className="text-right">Importe</TableHead>
-                      {canCancel ? (
-                        <TableHead className="w-12">
-                          <span className="sr-only">Acciones</span>
-                        </TableHead>
-                      ) : null}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {data.payments.map((p) => (
-                      <TableRow key={p.id} className={p.cancelled ? 'text-muted-foreground' : undefined}>
-                        <TableCell className="whitespace-nowrap">{formatDay(p.paidOn)}</TableCell>
-                        <TableCell>
-                          {CUSTOMER_PAYMENT_KIND_LABELS[p.kind]} · {PAYMENT_METHOD_LABELS[p.method]}
-                          {p.reference ? <div className="text-xs text-muted-foreground">{p.reference}</div> : null}
-                          {p.notes ? <div className="text-xs text-muted-foreground whitespace-pre-line">{p.notes}</div> : null}
-                          {p.cancelled ? <div className="text-xs text-destructive">Cancelado: {p.cancelReason}</div> : null}
-                        </TableCell>
-                        <TableCell>{p.createdBy.name}</TableCell>
-                        <TableCell
-                          className={`text-right tabular-nums ${p.cancelled ? 'line-through' : 'font-medium'} ${p.kind === 'refund' && !p.cancelled ? 'text-destructive' : ''}`}
+              <DataList
+                plain
+                label="Cobros de la orden"
+                rows={data.payments}
+                rowKey={(p) => p.id}
+                empty={null}
+                rowClassName={(p) => (p.cancelled ? 'text-muted-foreground' : undefined)}
+                columns={[
+                  {
+                    header: 'Movimiento',
+                    slot: 'title',
+                    cell: (p) => (
+                      <>
+                        {CUSTOMER_PAYMENT_KIND_LABELS[p.kind]} · {PAYMENT_METHOD_LABELS[p.method]}
+                        {p.reference ? <SubLine>{p.reference}</SubLine> : null}
+                        {p.notes ? <SubLine className="whitespace-pre-line">{p.notes}</SubLine> : null}
+                        {p.cancelled ? <SubLine className="text-destructive">Cancelado: {p.cancelReason}</SubLine> : null}
+                      </>
+                    ),
+                  },
+                  { header: 'Fecha', slot: 'detail', cell: (p) => <span className="whitespace-nowrap">{formatDay(p.paidOn)}</span> },
+                  { header: 'Quién', slot: 'extra', cell: (p) => p.createdBy.name },
+                  {
+                    header: 'Importe',
+                    slot: 'amount',
+                    align: 'right',
+                    cell: (p) => (
+                      <span className={p.cancelled ? 'line-through' : undefined}>
+                        {p.kind === 'refund' ? '−' : ''}
+                        {formatMoney(p.amount)}
+                      </span>
+                    ),
+                  },
+                  canCancel && {
+                    header: 'Acciones',
+                    hideHeader: true,
+                    slot: 'action',
+                    cell: (p) =>
+                      p.cancelled ? null : (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Cancelar ${CUSTOMER_PAYMENT_KIND_LABELS[p.kind].toLowerCase()} de ${formatMoney(p.amount)}`}
+                          onClick={() => setCancelling(p)}
                         >
-                          {p.kind === 'refund' ? '−' : ''}
-                          {formatMoney(p.amount)}
-                        </TableCell>
-                        {canCancel ? (
-                          <TableCell>
-                            {!p.cancelled ? (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label={`Cancelar ${CUSTOMER_PAYMENT_KIND_LABELS[p.kind].toLowerCase()}`}
-                                onClick={() => setCancelling(p)}
-                              >
-                                <Ban aria-hidden />
-                              </Button>
-                            ) : null}
-                          </TableCell>
-                        ) : null}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+                          <Ban aria-hidden />
+                        </Button>
+                      ),
+                  },
+                ]}
+              />
             )}
             <CollectDialog order={order} summary={data.summary} kind={collecting} onClose={() => setCollecting(null)} />
           </>

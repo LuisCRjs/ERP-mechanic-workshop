@@ -2,58 +2,58 @@ import { formatMoney, fromHundredths, toHundredths } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Undo2 } from 'lucide-react'
+import { EmptyState } from '@/components/empty-state'
+import { Summary, SummaryItem } from '@/components/summary'
 import { Button } from '@/components/ui/button'
 import { creditNotesQueryOptions, payablesQueryOptions } from './api'
 import { PayablesTable } from './payables-table'
 
-/** Cuentas por pagar de todos los proveedores, por fecha de vencimiento. */
+/** Lo que se debe a todos los proveedores, por fecha de vencimiento. */
 export function PayablesPage() {
-  const { data = [], isPending, isError } = useQuery(payablesQueryOptions({}))
+  const { data, status } = useQuery(payablesQueryOptions({}))
   const { data: favor = [] } = useQuery(creditNotesQueryOptions({ open: true }))
-  const credit = fromHundredths(favor.reduce((s, n) => s + toHundredths(n.available), 0))
-  const sum = (filter: (p: (typeof data)[number]) => boolean) =>
-    fromHundredths(data.filter(filter).reduce((s, p) => s + toHundredths(p.balance), 0))
+  const rows = data ?? []
+  const credit = favor.reduce((s, n) => s + toHundredths(n.available), 0)
+  const sum = (list: typeof rows) => list.reduce((s, p) => s + toHundredths(p.balance), 0)
+  const overdue = sum(rows.filter((p) => p.overdue))
   return (
-    <div className="grid gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="grid grid-cols-1 gap-4 sm:gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Cuentas por pagar</h1>
-          <p className="text-muted-foreground">
-            Lo que el taller les debe a los proveedores.
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">Por pagar</h1>
+          <p className="text-muted-foreground">Lo que el taller les debe a los proveedores.</p>
         </div>
-        <Button variant="outline" asChild>
+        <Button variant="outline" className="max-sm:w-full" asChild>
           <Link to="/credit-notes/new">
             <Undo2 aria-hidden /> Registrar nota de crédito
           </Link>
         </Button>
       </div>
-      <div className="flex flex-wrap gap-4">
-        <Stat label="Por pagar" value={formatMoney(sum(() => true))} />
-        <Stat label="Vencido" value={formatMoney(sum((p) => p.overdue))} danger />
-        <Stat label="Facturas" value={String(data.length)} />
-        {toHundredths(credit) > 0 ? (
-          <Link to="/credit-notes" search={{ open: true }} className="rounded-lg hover:ring-2 hover:ring-ring/40">
-            <Stat label="A favor (notas de crédito)" value={formatMoney(credit)} />
-          </Link>
-        ) : null}
-      </div>
-      {isPending ? (
-        <p className="text-muted-foreground">Cargando…</p>
-      ) : isError ? (
-        <p className="text-destructive">No se pudieron cargar las cuentas por pagar.</p>
-      ) : (
-        <PayablesTable payables={data} showSupplier empty="No hay facturas pendientes de pago." />
-      )}
-    </div>
-  )
-}
-
-export function Stat({ label, value, danger }: { label: string; value: string; danger?: boolean }) {
-  return (
-    <div className="min-w-40 rounded-lg border bg-background px-4 py-3">
-      <div className="text-sm text-muted-foreground">{label}</div>
-      <div className={`text-xl font-semibold tabular-nums ${danger ? 'text-destructive' : ''}`}>{value}</div>
+      {rows.length || credit > 0 ? (
+        <Summary
+          note={
+            credit > 0 ? (
+              <>
+                Tienes {formatMoney(fromHundredths(credit))} a favor en{' '}
+                <Link to="/credit-notes" search={{ open: true }} className="font-medium text-foreground underline underline-offset-4">
+                  notas de crédito
+                </Link>
+                .
+              </>
+            ) : null
+          }
+        >
+          <SummaryItem label="Debes" value={formatMoney(fromHundredths(sum(rows)))} />
+          <SummaryItem label="Ya venció" value={formatMoney(fromHundredths(overdue))} danger={overdue > 0} muted={overdue === 0} />
+          <SummaryItem label="Facturas" value={String(rows.length)} />
+        </Summary>
+      ) : null}
+      <PayablesTable
+        payables={data}
+        status={status}
+        showSupplier
+        empty={<EmptyState title="No le debes a nadie">Aquí salen las compras a crédito.</EmptyState>}
+      />
     </div>
   )
 }

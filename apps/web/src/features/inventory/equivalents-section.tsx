@@ -1,4 +1,4 @@
-import { formatMoney, formatQuantity, type Part } from '@erp/shared'
+import { formatMoney, formatPartQuantity, type Part } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Plus, Star, X } from 'lucide-react'
@@ -23,12 +23,12 @@ export function EquivalentsSection({ part, showPrices, canEdit }: { part: Part; 
       <div className="flex flex-wrap gap-3">
         {data.length === 0 ? <p className="text-sm text-muted-foreground">Todavía no hay otras refacciones que sirvan igual.</p> : null}
         {data.map((p, i) => (
-          <div key={p.id} className="relative grid w-56 gap-0.5 rounded-lg border bg-background p-3 text-sm">
+          <div key={p.id} className="relative grid w-full gap-0.5 rounded-lg sm:w-56 border bg-background p-3 text-sm">
             {canEdit ? (
               <button
                 type="button"
                 aria-label={`Ya no es equivalente: ${p.partNumber ?? p.name}`}
-                className="absolute top-1 right-1 rounded-full p-1 text-muted-foreground hover:bg-muted"
+                className="absolute top-1 right-1 grid place-items-center rounded-full p-1 touch:size-11 text-muted-foreground hover:bg-muted"
                 onClick={() =>
                   unlink.mutate(
                     { id: part.id, otherId: p.id },
@@ -42,7 +42,7 @@ export function EquivalentsSection({ part, showPrices, canEdit }: { part: Part; 
                 <X className="size-3.5" aria-hidden />
               </button>
             ) : null}
-            <Link to="/parts/$partId" params={{ partId: p.id }} className="pr-5 font-medium hover:underline">
+            <Link to="/parts/$partId" params={{ partId: p.id }} className="pr-5 font-medium touch:pr-10 hover:underline">
               {i === 0 && p.brand ? <Star className="mr-1 inline size-3.5 fill-amber-400 text-amber-400" aria-label="Preferida" /> : null}
               {[p.brand?.name, p.partNumber].filter(Boolean).join(' ') || p.name}
             </Link>
@@ -50,7 +50,7 @@ export function EquivalentsSection({ part, showPrices, canEdit }: { part: Part; 
             <span className="flex justify-between">
               {showPrices && p.price ? <span className="tabular-nums">{formatMoney(p.price)}</span> : <span />}
               <span className={`text-xs tabular-nums ${Number(p.stock) <= 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
-                {formatQuantity(p.stock)} en existencia
+                Hay {formatPartQuantity(p.stock, p.unit)}
               </span>
             </span>
           </div>
@@ -59,10 +59,10 @@ export function EquivalentsSection({ part, showPrices, canEdit }: { part: Part; 
           <button
             type="button"
             onClick={() => setLinking(true)}
-            className="grid w-56 place-items-center rounded-lg border border-dashed p-3 text-sm text-muted-foreground hover:bg-muted"
+            className="grid w-full place-items-center touch:min-h-11 sm:w-56 rounded-lg border border-dashed p-3 text-sm text-muted-foreground hover:bg-muted"
           >
             <span className="flex items-center gap-1">
-              <Plus className="size-4" aria-hidden /> Ligar equivalente
+              <Plus className="size-4" aria-hidden /> Agregar equivalente
             </span>
           </button>
         ) : null}
@@ -70,7 +70,7 @@ export function EquivalentsSection({ part, showPrices, canEdit }: { part: Part; 
       <Dialog open={linking} onOpenChange={setLinking}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Ligar equivalente</DialogTitle>
+            <DialogTitle>Agregar equivalente</DialogTitle>
             <DialogDescription>Busca la otra refacción que sirve igual que {part.name}.</DialogDescription>
           </DialogHeader>
           <PartPicker

@@ -8,10 +8,10 @@ import {
   ITEM_KIND_LABELS,
   type ItemDraft,
   type OrderDetail,
-  vehicleLabel,
 } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { MessageSquarePlus } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -21,8 +21,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { draftOrdersQueryOptions, itemDraftsQueryOptions, useDismissDraft, useRemoveOrderDraft, useSaveOrderItem } from './api'
-import { waitingText } from './format'
+import { HomeList } from './home-list'
 import { ItemForm } from './item-form'
+import { OrderRow } from './order-row'
 import { showServerErrors } from './server-errors'
 import { type DraftSuggestion, useDraftSuggestions } from './use-draft-suggestions'
 
@@ -56,7 +57,7 @@ export function ItemDrafts({ order }: { order: OrderDetail }) {
 
   return (
     <Card>
-      <CardContent className="grid gap-4">
+      <CardContent className="grid gap-4 max-sm:px-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
           <h2 className="font-semibold">
@@ -75,9 +76,9 @@ export function ItemDrafts({ order }: { order: OrderDetail }) {
             </Button>
           ) : null}
         </div>
-        <ul className="grid divide-y rounded-md border">
+        <ul className="-mb-4 grid divide-y border-t">
           {pending.map((d) => (
-            <li key={d.id} className="grid gap-3 p-3">
+            <li key={d.id} className="grid grid-cols-[minmax(0,1fr)] gap-3 py-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="min-w-0 wrap-anywhere">
                   <span className="font-medium">{d.description}</span>{' '}
@@ -105,14 +106,14 @@ export function ItemDrafts({ order }: { order: OrderDetail }) {
                     {d.packageName ? (
                       <Button
                         size="sm"
-                        variant="outline"
+                        variant="ghost"
                         disabled={adding || remove.isPending}
                         onClick={() => remove.mutate(d.id, { onError: (err) => toast.error(readApiError(err).message) })}
                       >
                         Quitar
                       </Button>
                     ) : (
-                      <Button size="sm" variant="outline" disabled={adding} onClick={() => setOpen({ id: d.id, mode: 'dismiss' })}>
+                      <Button size="sm" variant="ghost" disabled={adding} onClick={() => setOpen({ id: d.id, mode: 'dismiss' })}>
                         No agregar
                       </Button>
                     )}
@@ -187,33 +188,24 @@ export function DraftOrders() {
   const { data } = useQuery(draftOrdersQueryOptions)
   if (!data?.length) return null
   return (
-    <section aria-label="El mecánico pidió algo más" className="grid gap-3">
-      <h2 className="font-semibold">
-        El mecánico pidió algo más <span className="font-normal text-muted-foreground">({data.length})</span>
-      </h2>
-      <ul className="grid divide-y rounded-lg border bg-background">
-        {data.map((o) => (
-          <li key={o.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-            <div className="grid min-w-0 gap-1">
-              <p>
-                <span className="font-medium">{vehicleLabel(o.vehicle)}</span>{' '}
-                <span className="font-mono text-sm text-muted-foreground">
-                  {formatOrderNumber(o.number)} {o.vehicle.plates}
-                </span>
-              </p>
-              <p className="text-sm wrap-anywhere">{o.drafts.map((d) => `${d.description} × ${formatQuantity(d.quantity)}`).join(', ')}</p>
-              <p className="text-sm text-muted-foreground">
-                {o.drafts[0]!.author.name}, hace {waitingText(o.drafts[0]!.createdAt)}
-              </p>
-            </div>
-            <Button size="sm" asChild>
-              <Link to="/orders/$orderId" params={{ orderId: o.id }}>
+    <HomeList title="El mecánico pidió algo más" icon={MessageSquarePlus} tone="text-warning" count={data.length}>
+      {data.map((o) => (
+        <OrderRow
+          key={o.id}
+          order={o}
+          since={o.drafts[0]!.createdAt}
+          actions={
+            <Button asChild>
+              <Link to="/orders/$orderId" params={{ orderId: o.id }} aria-label={`Atender ${formatOrderNumber(o.number)}`}>
                 Atender
               </Link>
             </Button>
-          </li>
-        ))}
-      </ul>
-    </section>
+          }
+        >
+          <p className="text-sm wrap-anywhere">{o.drafts.map((d) => `${d.description} × ${formatQuantity(d.quantity)}`).join(', ')}</p>
+          <p className="text-sm text-muted-foreground">Lo pidió {o.drafts[0]!.author.name}</p>
+        </OrderRow>
+      ))}
+    </HomeList>
   )
 }

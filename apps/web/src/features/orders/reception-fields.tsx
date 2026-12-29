@@ -7,13 +7,13 @@ import {
   mileageSchema,
   type OrderReceptionFormValues,
 } from '@erp/shared'
-import { useEffect, useState } from 'react'
 import { useFormContext } from 'react-hook-form'
-import { Field } from '@/components/field'
+import { Field, FieldError } from '@/components/field'
+import { MoreFields } from '@/components/form-page'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { formatMileage } from './format'
-import { CollapsibleSection, receptionSummary } from './reception-details'
+import { receptionSummary } from './reception-details'
 
 /** Lo que va siempre a la vista: motivo de la visita y kilometraje. */
 export function ReasonAndMileageFields({ lastMileage }: { lastMileage?: number | null }) {
@@ -30,8 +30,7 @@ export function ReasonAndMileageFields({ lastMileage }: { lastMileage?: number |
       <Field id="reason" label="Motivo (opcional)" error={errors.reason?.message}>
         <Textarea
           id="reason"
-          rows={3}
-          className="text-base"
+          rows={2}
           placeholder="Servicio de 60,000 km, ruido al frenar, no enciende…"
           aria-invalid={!!errors.reason}
           {...register('reason')}
@@ -68,18 +67,18 @@ export function ReceptionDetailsFields() {
     <div className="grid gap-4">
       <fieldset className="grid gap-2 sm:max-w-md">
         <legend className="mb-2 text-sm font-medium">Gasolina (opcional)</legend>
-        <div className="flex rounded-md border p-0.5" role="radiogroup" aria-label="Gasolina">
+        <div className="flex rounded-md border p-0.5 touch:h-11" role="radiogroup" aria-label="Gasolina">
           {FUEL_LEVELS.map((f) => (
             <label
               key={f}
-              className="flex-1 cursor-pointer rounded-sm px-2 py-1 text-center text-sm hover:bg-muted has-checked:bg-primary has-checked:text-primary-foreground has-checked:hover:bg-primary"
+              className="grid flex-1 cursor-pointer place-items-center rounded-sm px-2 py-1 text-sm hover:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring has-checked:bg-primary has-checked:text-primary-foreground has-checked:hover:bg-primary"
             >
               <input type="radio" value={f} className="sr-only" {...register('fuelLevel')} />
               {FUEL_LEVEL_LABELS[f]}
             </label>
           ))}
         </div>
-        {errors.fuelLevel ? <p className="text-sm text-destructive">{errors.fuelLevel.message}</p> : null}
+        <FieldError id="fuelLevel">{errors.fuelLevel?.message}</FieldError>
       </fieldset>
       <fieldset>
         <legend className="mb-2 text-sm font-medium">Objetos en el vehículo</legend>
@@ -116,21 +115,12 @@ export function ReceptionDetailsFields() {
 
 const DETAIL_FIELDS = ['fuelLevel', 'belongings', 'otherBelongings', 'damageNotes'] as const
 
-/**
- * Sección contraíble con los detalles de recepción. Muestra un resumen de lo
- * capturado y se abre sola si alguno de sus campos tiene error.
- */
-export function ReceptionDetailsSection({ defaultOpen = false }: { defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(defaultOpen)
+/** Lo opcional de la recepción. Empieza cerrado, con un resumen de lo capturado. */
+export function ReceptionDetailsSection() {
   const {
     watch,
-    formState: { errors, submitCount },
+    formState: { errors },
   } = useFormContext<OrderReceptionFormValues>()
-  const hasError = DETAIL_FIELDS.some((f) => errors[f])
-  useEffect(() => {
-    if (hasError) setOpen(true)
-  }, [hasError, submitCount])
-
   const [fuelLevel, belongings, otherBelongings, damageNotes] = watch(DETAIL_FIELDS)
   const summary = receptionSummary({
     fuelLevel: fuelLevelSchema.safeParse(fuelLevel).data ?? null,
@@ -140,8 +130,10 @@ export function ReceptionDetailsSection({ defaultOpen = false }: { defaultOpen?:
   })
 
   return (
-    <CollapsibleSection title="Gasolina, inventario y daños" summary={summary} open={open} onOpenChange={setOpen}>
-      <ReceptionDetailsFields />
-    </CollapsibleSection>
+    <MoreFields title="Gasolina, objetos y golpes" summary={summary} errors={DETAIL_FIELDS.filter((f) => errors[f]).length}>
+      <div className="p-4 sm:px-6">
+        <ReceptionDetailsFields />
+      </div>
+    </MoreFields>
   )
 }

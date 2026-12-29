@@ -24,6 +24,8 @@ declare module '@tanstack/react-router' {
   interface HistoryState {
     /** Factura (o parte) que la entrada manda a registrar como gasto. */
     expenseFromInvoice?: ExpenseFromInvoice
+    /** La entrada se guardó, pero sus piezas no entraron al almacén: por qué. */
+    receiptNotStored?: string
     /** Nota de crédito (CFDI tipo E) que se cargó en la entrada o el gasto, para registrarla. */
     creditNoteFromInvoice?: CfdiInvoice
   }

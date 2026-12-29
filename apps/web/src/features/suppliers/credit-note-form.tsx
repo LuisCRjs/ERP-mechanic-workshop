@@ -23,11 +23,14 @@ import { AlertTriangle, CheckCircle2, Plus, Sparkles, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { type UseFormReturn, useFieldArray, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
-import { Field } from '@/components/field'
+import { errorProps, Field, FieldError } from '@/components/field'
+import { FormActions } from '@/components/form-actions'
+import { FormCard, FormHeader, FormPart, formPageClass } from '@/components/form-page'
 import { NativeSelect } from '@/components/native-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { useUnsavedChanges } from '@/components/unsaved-changes'
 import { receiptsQueryOptions } from '@/features/inventory/api'
 import type { CfdiInvoice } from '@/features/inventory/cfdi'
 import { InvoiceFileButton } from '@/features/inventory/cfdi-import'
@@ -36,7 +39,7 @@ import { showServerErrors } from '@/features/orders/server-errors'
 import { today } from '@/lib/dates'
 import { AllocationsTable, allocatedTotal, distribute } from './allocations'
 import { matchCreditNote, payablesQueryOptions, returnableQueryOptions, supplierQueryOptions, useCreateCreditNote } from './api'
-import { InvoiceSource, PdfNotice, readFromText, SupplierField, useSupplierDocument, invoiceTax, useIncomingInvoice } from './supplier-document'
+import { DocumentTotals, InvoiceSource, PdfNotice, readFromText, SupplierField, useSupplierDocument, invoiceTax, useIncomingInvoice } from './supplier-document'
 
 const amountOf = (quantity: string, unitCost: string) => fromHundredths(toHundredths(costAmount(quantity, unitCost)))
 const keyOf = (p: { kind: string; documentId: string }) => `${p.kind}:${p.documentId}`
@@ -91,18 +94,21 @@ export function CreditNoteForm({
       lines: [blankLine()],
       allocations: [],
     },
+    shouldFocusError: false,
   })
   const {
     register,
     control,
     watch,
     setValue,
-    formState: { errors, isSubmitting },
+    formState: { errors, isDirty, isSubmitting },
   } = form
+  const { allowLeaving, leaveDialog } = useUnsavedChanges(isDirty)
   const { fields, append, remove, replace } = useFieldArray({ control, name: 'lines' })
   const doc = useSupplierDocument({
     setSupplierId: (id) => {
-      setValue('supplierId', id)
+      // El que ya venía en la dirección no es un cambio de la persona.
+      setValue('supplierId', id, { shouldDirty: id !== (initialSupplierId ?? '') })
       form.clearErrors('supplierId')
     },
   })
@@ -199,6 +205,7 @@ export function CreditNoteForm({
     try {
       const saved = await create.mutateAsync(data)
       toast.success(`Nota de crédito ${formatCreditNoteNumber(saved.number)} registrada`)
+      allowLeaving()
       onSaved(saved)
     } catch (err) {
       showServerErrors(err, form.setError)
@@ -206,8 +213,10 @@ export function CreditNoteForm({
   })
 
   return (
-    <form onSubmit={onSubmit} noValidate aria-label="Nota de crédito" className="grid gap-6">
-      <InvoiceSource button={<InvoiceFileButton label="Cargar nota" onRead={applyInvoice} />} cfdiUuid={cfdiUuid} hint="o captúrala a mano." />
+    <form onSubmit={onSubmit} noValidate aria-label="Nota de crédito" className={formPageClass}>
+      <FormHeader back={{ to: '/credit-notes', label: 'Notas de crédito' }} title="Nueva nota de crédito">
+        <InvoiceSource button={<InvoiceFileButton label="Cargar nota" onRead={applyInvoice} />} cfdiUuid={cfdiUuid} />
+      </FormHeader>
 
       <PdfNotice doc={doc}>
         La IA leyó esta nota del PDF. Revisa qué incluye, los importes y el IVA antes de guardar.
@@ -218,94 +227,80 @@ export function CreditNoteForm({
         </p>
       ) : null}
 
-      <section className="grid gap-4 sm:grid-cols-6">
-        <div className="sm:col-span-3">
-          <SupplierField id="note-supplier" doc={doc} error={errors.supplierId?.message} />
-        </div>
-        <div className="sm:col-span-2">
-          <Field id="note-supplierInvoice" label="Folio de la nota (opcional)" error={errors.supplierInvoice?.message}>
-            <Input id="note-supplierInvoice" autoComplete="off" {...register('supplierInvoice')} />
-          </Field>
-        </div>
-        <div className="sm:col-span-1">
-          <Field id="note-issuedOn" label="Fecha" error={errors.issuedOn?.message}>
-            <Input id="note-issuedOn" type="date" {...register('issuedOn')} />
-          </Field>
-        </div>
-      </section>
+      <FormCard>
+        <FormPart title="Nota">
+          <div className="grid grid-cols-2 items-start gap-4 sm:grid-cols-6">
+            <div className="col-span-2 min-w-0 sm:col-span-3">
+              <SupplierField id="note-supplier" doc={doc} error={errors.supplierId?.message} />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-1">
+              <Field id="note-supplierInvoice" label="Número (opcional)" error={errors.supplierInvoice?.message}>
+                <Input id="note-supplierInvoice" autoComplete="off" {...register('supplierInvoice')} />
+              </Field>
+            </div>
+            <div className="sm:col-span-2">
+              <Field id="note-issuedOn" label="Fecha" error={errors.issuedOn?.message}>
+                <Input id="note-issuedOn" type="date" {...register('issuedOn')} />
+              </Field>
+            </div>
+          </div>
+        </FormPart>
 
-      <section className="grid gap-3" aria-label="Conceptos">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-medium">Conceptos</h2>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              append(blankLine())
-              setHints((h) => [...h, null])
-            }}
-          >
-            <Plus aria-hidden /> Agregar concepto
-          </Button>
-        </div>
-        {fields.map((f, i) => (
-          <LineFields
-            key={f.id}
-            form={form}
-            index={i}
-            hint={hints[i] ?? null}
-            supplierId={supplierId}
-            extraReceipts={extraReceipts}
-            canRemove={fields.length > 1}
-            onRemove={() => {
-              remove(i)
-              setHints((h) => h.filter((_, j) => j !== i))
-            }}
+        <FormPart
+          title="Qué incluye"
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                append(blankLine())
+                setHints((h) => [...h, null])
+              }}
+            >
+              <Plus aria-hidden /> Agregar renglón
+            </Button>
+          }
+        >
+          <div className="grid gap-4 divide-y [&>*:not(:last-child)]:pb-4">
+            {fields.map((f, i) => (
+              <LineFields
+                key={f.id}
+                form={form}
+                index={i}
+                hint={hints[i] ?? null}
+                supplierId={supplierId}
+                extraReceipts={extraReceipts}
+                canRemove={fields.length > 1}
+                onRemove={() => {
+                  remove(i)
+                  setHints((h) => h.filter((_, j) => j !== i))
+                }}
+              />
+            ))}
+          </div>
+          <FieldError id="note-lines">{errors.lines?.message ?? errors.lines?.root?.message}</FieldError>
+          <DocumentTotals
+            id="note-tax"
+            subtotal={subtotal}
+            total={total}
+            totalLabel="Total de la nota"
+            taxField={register('tax')}
+            taxError={errors.tax?.message}
+            onStandardTax={() => setValue('tax', expenseTax(fromHundredths(subtotal)), { shouldDirty: true, shouldValidate: !!errors.tax })}
           />
-        ))}
-        {errors.lines?.message || errors.lines?.root?.message ? (
-          <p className="text-sm text-destructive">{errors.lines.message ?? errors.lines.root?.message}</p>
-        ) : null}
+        </FormPart>
 
-        <div className="ml-auto grid w-full max-w-sm gap-2 text-sm">
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Subtotal</span>
-            <span className="tabular-nums">{formatMoney(fromHundredths(subtotal))}</span>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <label htmlFor="note-tax" className="text-muted-foreground">
-              IVA
-            </label>
-            <span className="flex items-center gap-1">
-              <Button type="button" variant="ghost" size="sm" onClick={() => setValue('tax', expenseTax(fromHundredths(subtotal)))}>
-                16%
-              </Button>
-              <Input id="note-tax" inputMode="decimal" className="w-32 text-right" aria-invalid={!!errors.tax} {...register('tax')} />
-            </span>
-          </div>
-          {errors.tax ? <p className="text-right text-xs text-destructive">{errors.tax.message}</p> : null}
-          <div className="flex justify-between border-t pt-2 font-semibold">
-            <span>Total de la nota</span>
-            <span className="tabular-nums">{formatMoney(fromHundredths(total))}</span>
-          </div>
-        </div>
-      </section>
+        <Allocations form={form} payables={supplierId ? payables : undefined} total={total} allocated={allocated} />
 
-      <Allocations form={form} payables={supplierId ? payables : undefined} total={total} allocated={allocated} />
+        <FormPart>
+          <Field id="note-notes" label="Notas (opcional)" error={errors.notes?.message}>
+            <Textarea id="note-notes" rows={2} {...register('notes')} />
+          </Field>
+        </FormPart>
+      </FormCard>
 
-      <Field id="note-notes" label="Notas (opcional)" error={errors.notes?.message}>
-        <Textarea id="note-notes" rows={2} {...register('notes')} />
-      </Field>
-
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancelar
-        </Button>
-        <Button type="submit" disabled={isSubmitting}>
-          Registrar nota de crédito
-        </Button>
-      </div>
+      <FormActions control={control} submitting={isSubmitting} submitLabel="Registrar nota de crédito" onCancel={onCancel} />
+      {leaveDialog}
     </form>
   )
 }
@@ -350,14 +345,15 @@ function LineFields({
   const row = returnable?.find((r) => r.part.id === partId)
 
   return (
-    <div className="grid gap-2 rounded-lg border bg-background p-3" aria-label={`Concepto ${i + 1}`}>
-      <div className="grid grid-cols-[12rem_1fr_9rem_auto] items-start gap-2">
+    <div className="grid min-w-0 gap-2" role="group" aria-label={`Renglón ${i + 1}`}>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[12rem_minmax(0,1fr)_9rem_auto]">
         <NativeSelect
-          aria-label={`Tipo del concepto ${i + 1}`}
+          className="max-sm:col-span-2"
+          aria-label={`Tipo del renglón ${i + 1}`}
           value={kind}
           onChange={(e) => {
             const next = e.target.value as 'return' | 'discount'
-            setValue(`lines.${i}.kind`, next)
+            setValue(`lines.${i}.kind`, next, { shouldDirty: true })
             if (next === 'discount') {
               setValue(`lines.${i}.receiptId`, null)
               setValue(`lines.${i}.partId`, null)
@@ -371,41 +367,41 @@ function LineFields({
             </option>
           ))}
         </NativeSelect>
-        <div>
+        <div className="grid gap-1.5 max-sm:col-span-2">
           <Input
-            aria-label={`Descripción del concepto ${i + 1}`}
+            aria-label={`Descripción ${i + 1}`}
             placeholder={kind === 'return' ? 'Devolución de balatas…' : 'Bonificación, pronto pago…'}
-            aria-invalid={!!err?.description}
+            {...errorProps(`note-line-${i}-description`, err?.description)}
             {...register(`lines.${i}.description`)}
           />
-          {err?.description ? <p className="mt-1 text-xs text-destructive">{err.description.message}</p> : null}
+          <FieldError id={`note-line-${i}-description`}>{err?.description?.message}</FieldError>
         </div>
-        <div>
+        <div className="grid gap-1.5">
           <Input
-            aria-label={`Importe sin IVA del concepto ${i + 1}`}
+            aria-label={`Importe sin IVA ${i + 1}`}
             inputMode="decimal"
-            placeholder="$0.00"
+            placeholder="$0.00 sin IVA"
             className="text-right"
-            aria-invalid={!!err?.amount}
+            {...errorProps(`note-line-${i}-amount`, err?.amount)}
             {...register(`lines.${i}.amount`)}
           />
-          {err?.amount ? <p className="mt-1 text-xs text-destructive">{err.amount.message}</p> : null}
+          <FieldError id={`note-line-${i}-amount`}>{err?.amount?.message}</FieldError>
         </div>
-        <Button type="button" variant="ghost" size="icon" aria-label={`Quitar concepto ${i + 1}`} disabled={!canRemove} onClick={onRemove}>
+        <Button type="button" variant="ghost" size="icon" aria-label={`Quitar renglón ${i + 1}`} disabled={!canRemove} onClick={onRemove}>
           <X aria-hidden />
         </Button>
       </div>
 
       {kind === 'return' ? (
-        <div className="grid gap-2 sm:grid-cols-[12rem_1fr_9rem]">
-          <div>
+        <div className="grid gap-2 sm:grid-cols-[12rem_minmax(0,1fr)_9rem]">
+          <div className="grid content-start gap-1.5">
             <NativeSelect
               aria-label={`Entrada de donde sale la pieza ${i + 1}`}
               value={receiptId ?? ''}
-              aria-invalid={!!err?.receiptId}
+              {...errorProps(`note-line-${i}-receiptId`, err?.receiptId)}
               disabled={!supplierId}
               onChange={(e) => {
-                setValue(`lines.${i}.receiptId`, e.target.value || null)
+                setValue(`lines.${i}.receiptId`, e.target.value || null, { shouldDirty: true })
                 setValue(`lines.${i}.partId`, null)
               }}
             >
@@ -417,15 +413,15 @@ function LineFields({
                 </option>
               ))}
             </NativeSelect>
-            {err?.receiptId ? <p className="mt-1 text-xs text-destructive">{err.receiptId.message}</p> : null}
+            <FieldError id={`note-line-${i}-receiptId`}>{err?.receiptId?.message}</FieldError>
           </div>
-          <div>
+          <div className="grid content-start gap-1.5">
             <NativeSelect
               aria-label={`Refacción que se devuelve ${i + 1}`}
               value={partId ?? ''}
-              aria-invalid={!!err?.partId}
+              {...errorProps(`note-line-${i}-partId`, err?.partId)}
               disabled={!receiptId}
-              onChange={(e) => setValue(`lines.${i}.partId`, e.target.value || null)}
+              onChange={(e) => setValue(`lines.${i}.partId`, e.target.value || null, { shouldDirty: true })}
             >
               <option value="">{receiptId ? 'Refacción…' : 'Elige la entrada'}</option>
               {returnable?.map((r) => (
@@ -434,18 +430,18 @@ function LineFields({
                 </option>
               ))}
             </NativeSelect>
-            {err?.partId ? <p className="mt-1 text-xs text-destructive">{err.partId.message}</p> : null}
+            <FieldError id={`note-line-${i}-partId`}>{err?.partId?.message}</FieldError>
           </div>
-          <div>
+          <div className="grid content-start gap-1.5">
             <Input
               aria-label={`Cantidad devuelta ${i + 1}`}
               inputMode="decimal"
               placeholder="Cantidad"
               className="text-right"
-              aria-invalid={!!err?.quantity}
+              {...errorProps(`note-line-${i}-quantity`, err?.quantity)}
               {...register(`lines.${i}.quantity`)}
             />
-            {err?.quantity ? <p className="mt-1 text-xs text-destructive">{err.quantity.message}</p> : null}
+            <FieldError id={`note-line-${i}-quantity`}>{err?.quantity?.message}</FieldError>
           </div>
           {row ? (
             <p className="text-xs text-muted-foreground sm:col-span-3">
@@ -456,7 +452,7 @@ function LineFields({
       ) : null}
 
       {hint ? (
-        <div className="grid gap-1 text-xs" aria-label={`Cómo se reconoció el concepto ${i + 1}`}>
+        <div className="grid gap-1 text-xs" role="group" aria-label={`Cómo se reconoció el renglón ${i + 1}`}>
           {hint.matchedBy ? (
             <p className="flex items-center gap-1.5 text-muted-foreground">
               {hint.matchedBy === 'ai' ? <Sparkles className="size-3.5" aria-hidden /> : <CheckCircle2 className="size-3.5 text-success" aria-hidden />}
@@ -484,25 +480,23 @@ function Allocations({ form, payables, total, allocated }: { form: Form; payable
   } = form
   const left = total - allocated
   return (
-    <section className="grid gap-2" aria-label="Se abona a">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="font-medium">Se abona a</h2>
-          <p className="text-sm text-muted-foreground">Elige a qué facturas se descuenta.</p>
-        </div>
-        {payables?.length ? (
+    <FormPart
+      label="Se abona a"
+      title="Se abona a"
+      action={
+        payables?.length ? (
           <Button
             type="button"
             variant="outline"
-            size="sm"
-            onClick={() => distribute(fromHundredths(total), payables).forEach((amount, i) => setValue(`allocations.${i}.amount`, amount))}
+            onClick={() => distribute(fromHundredths(total), payables).forEach((amount, i) => setValue(`allocations.${i}.amount`, amount, { shouldDirty: true }))}
           >
             Repartir de la más antigua
           </Button>
-        ) : null}
-      </div>
+        ) : null
+      }
+    >
       {!payables?.length ? (
-        <p className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           {payables ? 'No le debes nada a este proveedor: todo queda a tu favor.' : 'Elige el proveedor para ver sus facturas por pagar.'}
         </p>
       ) : (
@@ -515,6 +509,6 @@ function Allocations({ form, payables, total, allocated }: { form: Form; payable
         <span className={`font-semibold tabular-nums ${left < 0 ? 'text-destructive' : ''}`}>{formatMoney(fromHundredths(Math.max(left, 0)))}</span>
         {left < 0 ? <span className="text-destructive"> (lo abonado pasa del total)</span> : null}
       </p>
-    </section>
+    </FormPart>
   )
 }

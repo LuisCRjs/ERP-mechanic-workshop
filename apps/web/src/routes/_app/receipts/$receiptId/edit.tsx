@@ -1,4 +1,3 @@
-import { formatReceiptNumber } from '@erp/shared'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { receiptQueryOptions } from '@/features/inventory/api'
@@ -21,10 +20,5 @@ function EditReceipt() {
   const navigate = Route.useNavigate()
   const { data } = useSuspenseQuery(receiptQueryOptions(receiptId))
   const toDetail = () => navigate({ to: '/receipts/$receiptId', params: { receiptId } })
-  return (
-    <div className="grid gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Editar entrada {formatReceiptNumber(data.number)}</h1>
-      <ReceiptForm receipt={data} onSaved={toDetail} onCancel={toDetail} />
-    </div>
-  )
+  return <ReceiptForm receipt={data} onSaved={toDetail} onCancel={toDetail} />
 }

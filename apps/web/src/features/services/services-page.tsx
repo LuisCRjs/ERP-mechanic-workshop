@@ -12,20 +12,22 @@ import {
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
-import { Pencil, Plus, Search } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Pencil, Plus } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
+import { DataList, InTable, rowLinkClass } from '@/components/data-list'
+import { EmptyState } from '@/components/empty-state'
 import { Field } from '@/components/field'
+import { FilterToggle } from '@/components/filter-toggle'
 import { NativeSelect } from '@/components/native-select'
 import { Pager } from '@/components/pager'
+import { SearchBox } from '@/components/search-box'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentUser } from '@/features/auth/session'
-import { MessageRow } from '@/features/inventory/parts-page'
 import { showServerErrors } from '@/features/orders/server-errors'
 import { serviceCategoriesQueryOptions, servicesQueryOptions, useSaveService } from './api'
 
@@ -37,87 +39,83 @@ export function ServicesPage({ filters, onSearch }: { filters: SearchServicesInp
   const me = useCurrentUser()
   const canEdit = can(me.role, 'inventory.edit')
   const showPrices = can(me.role, 'prices.see')
-  const { data, isPending, isError, isPlaceholderData } = useQuery(servicesQueryOptions(filters))
+  const { data, status, isPlaceholderData } = useQuery(servicesQueryOptions(filters))
   const [dialog, setDialog] = useState<{ service?: Service } | null>(null)
 
-  const [text, setText] = useState(filters.q ?? '')
-  useEffect(() => setText(filters.q ?? ''), [filters.q])
-  useEffect(() => {
-    const q = text.trim()
-    if (q === (filters.q ?? '')) return
-    const t = setTimeout(() => onSearch({ ...filters, q: q || undefined, page: undefined }), 300)
-    return () => clearTimeout(t)
-  }, [text, filters, onSearch])
+  const onText = useCallback((q: string | undefined) => onSearch({ ...filters, q, page: undefined }), [filters, onSearch])
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-4 sm:gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Servicios</h1>
           <p className="text-muted-foreground">Los trabajos que ofreces y cuánto cobras.</p>
         </div>
         {canEdit ? (
-          <Button onClick={() => setDialog({})}>
+          <Button className="max-sm:w-full" onClick={() => setDialog({})}>
             <Plus aria-hidden /> Nuevo servicio
           </Button>
         ) : null}
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-md">
-          <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input type="search" aria-label="Buscar servicios" placeholder="Buscar…" className="pl-9" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
-        </div>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={filters.active === false}
-            onChange={(e) => onSearch({ ...filters, active: e.target.checked ? false : undefined, page: undefined })}
-          />
-          Inactivos
-        </label>
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+        <SearchBox label="Buscar servicios" placeholder="Nombre o código…" value={filters.q} onSearch={onText} autoFocus />
+        <FilterToggle
+          pressed={filters.active === false}
+          onChange={(on) => onSearch({ ...filters, active: on ? false : undefined, page: undefined })}
+        >
+          Dados de baja
+        </FilterToggle>
       </div>
-      <div className="rounded-lg border bg-background">
-        <Table className={isPlaceholderData ? 'opacity-60 transition-opacity' : undefined}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Código</TableHead>
-              <TableHead>Servicio</TableHead>
-              <TableHead>Categoría</TableHead>
-              {showPrices ? <TableHead className="text-right">Precio</TableHead> : null}
-              {canEdit ? (
-                <TableHead className="w-12">
-                  <span className="sr-only">Acciones</span>
-                </TableHead>
-              ) : null}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isPending ? (
-              <MessageRow columns={5}>Cargando…</MessageRow>
-            ) : isError ? (
-              <MessageRow columns={5}>No se pudieron cargar los servicios.</MessageRow>
-            ) : data.items.length === 0 ? (
-              <MessageRow columns={5}>No hay servicios.</MessageRow>
-            ) : (
-              data.items.map((s) => (
-                <TableRow key={s.id}>
-                  <TableCell className="font-mono text-xs">{s.code}</TableCell>
-                  <TableCell className="font-medium">{s.name}</TableCell>
-                  <TableCell>{s.category?.name ?? '—'}</TableCell>
-                  {showPrices ? <TableCell className="text-right tabular-nums">{servicePriceLabel(s)}</TableCell> : null}
-                  {canEdit ? (
-                    <TableCell>
-                      <Button variant="ghost" size="icon" aria-label={`Editar ${s.name}`} onClick={() => setDialog({ service: s })}>
-                        <Pencil aria-hidden />
-                      </Button>
-                    </TableCell>
-                  ) : null}
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
+      <DataList
+        label="Servicios"
+        rows={data?.items}
+        rowKey={(s) => s.id}
+        status={status}
+        errorMessage="No se pudieron cargar los servicios."
+        dimmed={isPlaceholderData}
+        empty={
+          filters.q || filters.active === false ? (
+            <EmptyState
+              title={filters.q ? `Nada coincide con “${filters.q}”` : 'No hay servicios dados de baja'}
+              action={
+                <Button variant="outline" onClick={() => onSearch({})}>
+                  Quitar filtros
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState title="Todavía no hay servicios">Agrega los trabajos que más haces para cotizarlos rápido.</EmptyState>
+          )
+        }
+        columns={[
+          {
+            header: 'Servicio',
+            slot: 'title',
+            cell: (s) =>
+              canEdit ? (
+                <button type="button" className={rowLinkClass} onClick={() => setDialog({ service: s })}>
+                  {s.name}
+                </button>
+              ) : (
+                <span className="font-semibold">{s.name}</span>
+              ),
+          },
+          { header: 'Código', slot: 'hidden', className: 'font-mono text-muted-foreground', cell: (s) => s.code },
+          { header: 'Categoría', slot: 'detail', cell: (s) => s.category?.name ?? <InTable className="text-muted-foreground">—</InTable> },
+          showPrices && { header: 'Precio', slot: 'amount', align: 'right', cell: servicePriceLabel },
+          canEdit && {
+            header: 'Acciones',
+            hideHeader: true,
+            slot: 'hidden',
+            className: 'w-14 @2xl/list:py-1.5',
+            cell: (s) => (
+              <Button variant="ghost" size="icon" aria-label={`Editar ${s.name}`} onClick={() => setDialog({ service: s })}>
+                <Pencil aria-hidden />
+              </Button>
+            ),
+          },
+        ]}
+      />
       {data ? (
         <Pager
           total={data.total}

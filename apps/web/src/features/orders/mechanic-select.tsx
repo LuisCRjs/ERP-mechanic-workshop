@@ -11,7 +11,7 @@ export function MechanicSelect({ order, editable }: { order: Order; editable: bo
   const assign = useAssignMechanic(order.id)
 
   if (!editable) {
-    return <p className="mt-2 text-sm">Mecánico: {order.mechanic?.name ?? 'sin asignar'}</p>
+    return <p className="text-sm">Mecánico: {order.mechanic?.name ?? 'sin asignar'}</p>
   }
   // Si el asignado ya no está activo, se sigue mostrando hasta que se cambie.
   const options =
@@ -27,11 +27,11 @@ export function MechanicSelect({ order, editable }: { order: Order; editable: bo
   }
 
   return (
-    <div className="mt-2 flex items-center gap-2 text-sm">
+    <div className="flex items-center gap-2 text-sm">
       <label htmlFor={`mechanic-${order.id}`}>Mecánico</label>
       <NativeSelect
         id={`mechanic-${order.id}`}
-        className="h-8 w-auto max-w-56"
+        className="w-auto max-w-56"
         value={order.mechanic?.id ?? ''}
         disabled={assign.isPending}
         onChange={(e) => void onChange(e.target.value)}

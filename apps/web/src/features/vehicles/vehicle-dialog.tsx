@@ -3,6 +3,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useState } from 'react'
 import { type FieldPath, FormProvider, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
+import { errorProps, FieldError } from '@/components/field'
+import { ErrorSummary } from '@/components/form-actions'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -12,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { useCloseGuard } from '@/components/unsaved-changes'
 import { Label } from '@/components/ui/label'
 import { CustomerPicker, type PickedCustomer } from '@/features/customers/customer-picker'
 import { readApiError } from '@/lib/api'
@@ -67,6 +70,7 @@ export function VehicleDialog({
 
   const form = useForm<VehicleFormValues, unknown, VehicleInput>({
     resolver: zodResolver(vehicleInputSchema),
+    shouldFocusError: false,
     defaultValues: empty(),
   })
   const {
@@ -74,7 +78,7 @@ export function VehicleDialog({
     reset,
     setValue,
     setError,
-    formState: { errors, isSubmitting },
+    formState: { errors, isDirty, isSubmitting },
   } = form
 
   useEffect(() => {
@@ -88,7 +92,7 @@ export function VehicleDialog({
   function pick(c: PickedCustomer) {
     setOwner(c)
     setPicking(false)
-    setValue('customerId', c.id, { shouldValidate: true })
+    setValue('customerId', c.id, { shouldValidate: true, shouldDirty: true })
   }
 
   const onSubmit = handleSubmit(async (data) => {
@@ -110,8 +114,10 @@ export function VehicleDialog({
 
   const ownerChanged = editing && owner && owner.id !== vehicle.customerId
 
+  const { requestClose, leaveDialog } = useCloseGuard(isDirty, onClose)
+
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && requestClose()}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{editing ? 'Editar vehículo' : 'Nuevo vehículo'}</DialogTitle>
@@ -124,7 +130,7 @@ export function VehicleDialog({
           <div className="grid gap-2 sm:col-span-2">
             <Label htmlFor="customer">Dueño</Label>
             {picking ? (
-              <CustomerPicker id="customer" onPick={pick} invalid={!!errors.customerId} />
+              <CustomerPicker id="customer" onPick={pick} {...errorProps('customer', errors.customerId)} />
             ) : (
               <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-1.5">
                 <span id="customer" className="font-medium">
@@ -140,21 +146,25 @@ export function VehicleDialog({
                 El vehículo pasará a {owner.name}. Las órdenes pasadas conservan a su dueño anterior.
               </p>
             ) : null}
-            {errors.customerId ? <p className="text-sm text-destructive">{errors.customerId.message}</p> : null}
+            <FieldError id="customer">{errors.customerId?.message}</FieldError>
           </div>
           <div className="sm:col-span-2">
             <VehicleFields />
           </div>
+          <div className="sm:col-span-2">
+            <ErrorSummary control={form.control} />
+          </div>
         </form>
         </FormProvider>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} type="button">
+          <Button variant="outline" onClick={requestClose} type="button">
             Cancelar
           </Button>
           <Button type="submit" form="vehicle-form" disabled={isSubmitting}>
             {isSubmitting ? 'Guardando…' : editing ? 'Guardar cambios' : 'Dar de alta'}
           </Button>
         </DialogFooter>
+        {leaveDialog}
       </DialogContent>
     </Dialog>
   )

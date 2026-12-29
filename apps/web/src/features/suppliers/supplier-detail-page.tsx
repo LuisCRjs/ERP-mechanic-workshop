@@ -13,22 +13,21 @@ import { Link } from '@tanstack/react-router'
 import { ArrowLeft, Ban, Banknote, Pencil, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { DataList, InRows, SubLine } from '@/components/data-list'
+import { Summary, SummaryItem } from '@/components/summary'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentUser } from '@/features/auth/session'
-import { MessageRow } from '@/features/inventory/parts-page'
 import { formatDay } from '@/features/inventory/receipts-page'
 import { readApiError } from '@/lib/api'
 import { creditNotesQueryOptions, payablesQueryOptions, supplierPaymentsQueryOptions, supplierQueryOptions, useCancelSupplierPayment } from './api'
 import { CreditNotesTable } from './credit-notes-page'
 import { PaymentDialog } from './payment-dialog'
 import { PayablesTable } from './payables-table'
-import { Stat } from './payables-page'
 import { SupplierDialog } from './supplier-dialog'
 
-/** Proveedor: datos, saldo, facturas por pagar, pagos y sus entradas. */
+/** Proveedor: datos, lo que se le debe, facturas por pagar, pagos y sus entradas. */
 export function SupplierDetailPage({ supplierId }: { supplierId: string }) {
   const me = useCurrentUser()
   const canPay = can(me.role, 'suppliers.pay')
@@ -38,17 +37,18 @@ export function SupplierDetailPage({ supplierId }: { supplierId: string }) {
   const [editing, setEditing] = useState(false)
   const [paying, setPaying] = useState(false)
   if (!supplier) return <p className="text-muted-foreground">Cargando…</p>
+  const overdue = toHundredths(supplier.overdue ?? '0') > 0
 
   return (
-    <div className="grid gap-6">
-      <Link to="/suppliers" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+    <div className="grid grid-cols-1 gap-4 sm:gap-6">
+      <Link to="/suppliers" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline touch:min-h-11 justify-self-start">
         <ArrowLeft className="size-4" aria-hidden /> Proveedores
       </Link>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
             {supplier.name}
-            {!supplier.active ? <span className="ml-2 text-base font-normal text-muted-foreground">(inactivo)</span> : null}
+            {!supplier.active ? <span className="ml-2 text-base font-normal text-muted-foreground">(dado de baja)</span> : null}
           </h1>
           <p className="text-muted-foreground">
             {[supplier.legalName, supplier.rfc, supplier.creditDays ? `Crédito ${supplier.creditDays} días` : 'Contado'].filter(Boolean).join(' · ')}
@@ -58,7 +58,7 @@ export function SupplierDetailPage({ supplierId }: { supplierId: string }) {
           </p>
           {supplier.notes ? <p className="mt-1 text-sm whitespace-pre-line">{supplier.notes}</p> : null}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" asChild>
             <Link to="/receipts" search={{ supplierId }}>
               Ver entradas
@@ -84,18 +84,20 @@ export function SupplierDetailPage({ supplierId }: { supplierId: string }) {
 
       {canPay ? (
         <>
-          <div className="flex flex-wrap gap-4">
-            <Stat label="Saldo" value={formatMoney(supplier.balance ?? '0')} />
-            <Stat label="Vencido" value={formatMoney(supplier.overdue ?? '0')} danger={toHundredths(supplier.overdue ?? '0') > 0} />
-            {toHundredths(supplier.credit ?? '0') > 0 ? <Stat label="A favor (notas de crédito)" value={formatMoney(supplier.credit ?? '0')} /> : null}
-          </div>
-          <section className="grid gap-2">
+          <Summary
+            note={toHundredths(supplier.credit ?? '0') > 0 ? `Tienes ${formatMoney(supplier.credit ?? '0')} a favor en notas de crédito.` : null}
+          >
+            <SummaryItem label="Debes" value={formatMoney(supplier.balance ?? '0')} />
+            <SummaryItem label="Ya venció" value={formatMoney(supplier.overdue ?? '0')} danger={overdue} muted={!overdue} />
+            <SummaryItem label="Facturas" value={String(payables.length)} />
+          </Summary>
+          <section className="grid grid-cols-1 gap-2">
             <h2 className="font-medium">Facturas por pagar</h2>
             <PayablesTable payables={payables} empty="No se le debe nada." />
           </section>
           <Payments supplier={supplier} />
           {creditNotes.length ? (
-            <section className="grid gap-2">
+            <section className="grid grid-cols-1 gap-2">
               <h2 className="font-medium">Notas de crédito</h2>
               <CreditNotesTable notes={creditNotes} empty="Sin notas de crédito." />
             </section>
@@ -117,63 +119,75 @@ export function SupplierDetailPage({ supplierId }: { supplierId: string }) {
 
 function Payments({ supplier }: { supplier: Supplier }) {
   const me = useCurrentUser()
-  const { data, isPending } = useQuery(supplierPaymentsQueryOptions(supplier.id))
+  const { data, status } = useQuery(supplierPaymentsQueryOptions(supplier.id))
   const [cancelling, setCancelling] = useState<SupplierPayment | null>(null)
   const canCancel = can(me.role, 'suppliers.cancel')
-  const columns = canCancel ? 6 : 5
   return (
-    <section className="grid gap-2">
+    <section className="grid grid-cols-1 gap-2">
       <h2 className="font-medium">Pagos</h2>
-      <div className="rounded-lg border bg-background">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Fecha</TableHead>
-              <TableHead>Forma</TableHead>
-              <TableHead>Aplicado a</TableHead>
-              <TableHead>Registró</TableHead>
-              <TableHead className="text-right">Importe</TableHead>
-              {canCancel ? (
-                <TableHead className="w-12">
-                  <span className="sr-only">Acciones</span>
-                </TableHead>
-              ) : null}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isPending ? (
-              <MessageRow columns={columns}>Cargando…</MessageRow>
-            ) : !data?.length ? (
-              <MessageRow columns={columns}>Sin pagos.</MessageRow>
-            ) : (
-              data.map((p) => (
-                <TableRow key={p.id} className={p.cancelled ? 'text-muted-foreground' : undefined}>
-                  <TableCell className="whitespace-nowrap">{formatDay(p.paidOn)}</TableCell>
-                  <TableCell>
-                    {PAYMENT_METHOD_LABELS[p.method]}
-                    {p.reference ? <div className="text-xs text-muted-foreground">{p.reference}</div> : null}
-                  </TableCell>
-                  <TableCell className="text-sm">
-                    {p.allocations.map((a) => `${formatPayableNumber(a.kind, a.documentNumber)} ${formatMoney(a.amount)}`).join(', ')}
-                    {p.cancelled ? <div className="text-xs text-destructive">Cancelado: {p.cancelReason}</div> : null}
-                  </TableCell>
-                  <TableCell>{p.createdBy.name}</TableCell>
-                  <TableCell className={`text-right tabular-nums ${p.cancelled ? 'line-through' : 'font-medium'}`}>{formatMoney(p.amount)}</TableCell>
-                  {canCancel ? (
-                    <TableCell>
-                      {!p.cancelled ? (
-                        <Button variant="ghost" size="icon" aria-label="Cancelar pago" onClick={() => setCancelling(p)}>
-                          <Ban aria-hidden />
-                        </Button>
-                      ) : null}
-                    </TableCell>
-                  ) : null}
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
+      <DataList
+        label="Pagos"
+        rows={data}
+        rowKey={(p) => p.id}
+        status={status}
+        errorMessage="No se pudieron cargar los pagos."
+        empty="Todavía no hay pagos."
+        rowClassName={(p) => (p.cancelled ? 'text-muted-foreground' : undefined)}
+        columns={[
+          {
+            header: 'Fecha',
+            slot: 'title',
+            cell: (p) => <span className="font-semibold whitespace-nowrap">{formatDay(p.paidOn)}</span>,
+          },
+          {
+            header: 'Forma',
+            slot: 'detail',
+            cell: (p) => (
+              <>
+                {PAYMENT_METHOD_LABELS[p.method]}
+                {p.reference ? <SubLine>{p.reference}</SubLine> : null}
+              </>
+            ),
+          },
+          {
+            header: 'Qué se pagó',
+            slot: 'extra',
+            cell: (p) => (
+              <>
+                {p.allocations.map((a) => `${formatPayableNumber(a.kind, a.documentNumber)} ${formatMoney(a.amount)}`).join(', ')}
+                {p.cancelled ? <SubLine className="text-destructive">Cancelado: {p.cancelReason}</SubLine> : null}
+              </>
+            ),
+          },
+          {
+            header: 'Pagó',
+            slot: 'extra',
+            cell: (p) => (
+              <>
+                <InRows>Pagó </InRows>
+                {p.createdBy.name}
+              </>
+            ),
+          },
+          {
+            header: 'Importe',
+            slot: 'amount',
+            align: 'right',
+            cell: (p) => <span className={p.cancelled ? 'line-through' : undefined}>{formatMoney(p.amount)}</span>,
+          },
+          canCancel && {
+            header: 'Acciones',
+            hideHeader: true,
+            slot: 'action',
+            cell: (p) =>
+              p.cancelled ? null : (
+                <Button variant="ghost" size="icon" aria-label={`Cancelar pago de ${formatMoney(p.amount)}`} onClick={() => setCancelling(p)}>
+                  <Ban aria-hidden />
+                </Button>
+              ),
+          },
+        ]}
+      />
       <CancelPaymentDialog payment={cancelling} onClose={() => setCancelling(null)} />
     </section>
   )

@@ -1,7 +1,9 @@
 import { ROLE_LABELS, type Workshop } from '@erp/shared'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { ChevronDown, ChevronsUpDown, LogOut, Monitor, Moon, Search, Sun, Wrench, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { Dialog as DialogPrimitive } from 'radix-ui'
+import { useEffect, useId, useRef } from 'react'
+import { Dialog, DialogClose, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,38 +14,43 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useConfirmLeave } from '@/components/unsaved-changes'
 import type { SessionUser } from '@/features/auth/session'
 import { logoUrl } from '@/features/workshop/api'
 import { THEME_MODE_LABELS, type ThemeMode, useThemeMode } from '@/lib/theme'
 import { cn } from '@/lib/utils'
-import { canVisit, isActive, type NavItem, type NavSection, SEARCH_ITEM, sectionsFor, topItemsFor } from './navigation'
+import { canSearch, isActive, type NavItem, type NavSection, sectionsFor, topItemsFor } from './navigation'
 import { useSidebar } from './sidebar-store'
+
+/** Contorno del teclado por dentro: el menú recorta lo que se sale. */
+const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
+
+/** Botón de solo ícono del encabezado y del menú en celular. */
+export const ICON_BUTTON = cn('inline-flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-muted', FOCUS)
 
 const usePathname = () => useRouterState({ select: (s) => s.location.pathname })
 
-/**
- * Menú lateral: la búsqueda (Consulta) arriba, Inicio y las secciones
- * desplegables con las pantallas que el rol puede ver; el usuario abajo.
- * En pantallas grandes queda fijo a la izquierda; en chicas se abre sobre el contenido.
- */
-export function Sidebar({
-  user,
-  workshop,
-  pendingCount = 0,
-  onLogout,
-}: {
+type SidebarProps = {
   user: SessionUser
   /** Mientras carga, se muestra el nombre genérico. */
   workshop?: Workshop
   /** Pendientes: junto a Inicio (mostrador) o a Mis órdenes (mecánico). */
   pendingCount?: number
   onLogout: () => void
-}) {
-  const { mode, setMode } = useThemeMode()
+}
+
+/** El botón que abre el menú en pantallas chicas; al cerrarlo, el foco regresa ahí. */
+export const MENU_BUTTON_ID = 'open-menu'
+
+/**
+ * Menú lateral: el buscador, lo de todos los días y las secciones desplegables
+ * con las pantallas que el rol puede ver; el usuario abajo. En pantallas grandes
+ * queda fijo a la izquierda; en chicas es un diálogo sobre el contenido.
+ */
+export function Sidebar(props: SidebarProps) {
   const pathname = usePathname()
   const { open, setOpen, mobileOpen, setMobileOpen } = useSidebar()
-  const sections = sectionsFor(user.role)
-  const activeSection = sections.find((s) => s.items.some((i) => isActive(i.to, pathname)))
+  const activeSection = sectionsFor(props.user.role).find((s) => s.items.some((i) => isActive(i.to, pathname)))
 
   // Al llegar a una pantalla, su sección se abre aunque el usuario la hubiera cerrado.
   // Solo al cambiar de pantalla: estando en ella, el usuario puede volver a cerrarla.
@@ -54,90 +61,151 @@ export function Sidebar({
     if (activeSection && open[activeSection.id] === false) setOpen(activeSection.id, true)
   }, [pathname, activeSection, open, setOpen])
 
+  // Cerrar sesión no pasa por el aviso de cambiar de pantalla: aquí se pregunta si algo quedó sin guardar.
+  const { run: logout, leaveDialog } = useConfirmLeave(props.onLogout)
+  function onLogout() {
+    setMobileOpen(false)
+    logout()
+  }
+
   // En pantallas chicas, el menú se cierra al navegar.
   useEffect(() => setMobileOpen(false), [pathname, setMobileOpen])
 
+  // Si la pantalla crece (se gira la tableta), el menú fijo ya se ve: el diálogo sobra.
+  useEffect(() => {
+    if (!mobileOpen) return
+    const wide = window.matchMedia('(min-width: 48rem)')
+    const close = () => setMobileOpen(false)
+    wide.addEventListener('change', close)
+    return () => wide.removeEventListener('change', close)
+  }, [mobileOpen, setMobileOpen])
+
   return (
     <>
-      {mobileOpen ? (
-        <button
-          type="button"
-          aria-label="Cerrar menú"
-          className="fixed inset-0 z-30 bg-black/40 md:hidden"
-          onClick={() => setMobileOpen(false)}
-        />
-      ) : null}
+      {leaveDialog}
       <aside
-        id="app-sidebar"
         aria-label="Menú principal"
-        className={cn(
-          'fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r bg-background transition-transform md:translate-x-0',
-          mobileOpen ? 'translate-x-0' : '-translate-x-full',
-        )}
+        className="fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r bg-background max-md:hidden"
       >
-        <div className="flex h-14 shrink-0 items-center gap-2 border-b px-3">
-          <WorkshopBrand workshop={workshop} />
-          {canVisit(user.role, SEARCH_ITEM.to) ? <SearchButton active={isActive(SEARCH_ITEM.to, pathname)} className="ml-auto" /> : null}
+        <SidebarContent {...props} onLogout={onLogout} pathname={pathname} />
+      </aside>
+      <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
+        <DialogPortal>
+          <DialogOverlay className="md:hidden" />
+          <DialogPrimitive.Content
+            id="app-sidebar"
+            aria-describedby={undefined}
+            className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r bg-background outline-none data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left motion-reduce:animate-none md:hidden"
+            onOpenAutoFocus={(e) => {
+              // Empieza en la pantalla actual; si no está a la vista, en lo primero del menú.
+              const current = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('nav [aria-current="page"]')
+              if (!current) return
+              e.preventDefault()
+              current.focus()
+            }}
+            onCloseAutoFocus={(e) => {
+              e.preventDefault()
+              document.getElementById(MENU_BUTTON_ID)?.focus()
+            }}
+          >
+            <DialogTitle className="sr-only">Menú principal</DialogTitle>
+            <SidebarContent {...props} onLogout={onLogout} pathname={pathname} onNavigate={() => setMobileOpen(false)} />
+          </DialogPrimitive.Content>
+        </DialogPortal>
+      </Dialog>
+    </>
+  )
+}
+
+/** Lo de adentro del menú. Con `onNavigate` (celular) se cierra al elegir, aunque sea la pantalla actual. */
+function SidebarContent({
+  user,
+  workshop,
+  pendingCount = 0,
+  onLogout,
+  pathname,
+  onNavigate,
+}: SidebarProps & { pathname: string; onNavigate?: () => void }) {
+  const { mode, setMode } = useThemeMode()
+  const { open, setOpen, setSearchOpen } = useSidebar()
+  const idPrefix = useId()
+  return (
+    <>
+      <div className="flex h-14 shrink-0 items-center gap-2 border-b px-3">
+        <WorkshopBrand workshop={workshop} onClick={onNavigate} />
+        {onNavigate ? (
+          <DialogClose className={cn(ICON_BUTTON, 'ml-auto')} aria-label="Cerrar menú">
+            <X className="size-5" aria-hidden />
+          </DialogClose>
+        ) : null}
+      </div>
+
+      {!onNavigate && canSearch(user.role) ? (
+        <div className="shrink-0 px-2 pt-3">
           <button
             type="button"
-            aria-label="Cerrar menú"
-            className="ml-auto rounded-md p-1.5 text-muted-foreground hover:bg-muted md:hidden"
-            onClick={() => setMobileOpen(false)}
+            className="flex h-9 w-full items-center gap-2 rounded-md border border-input bg-background px-2.5 text-sm text-muted-foreground shadow-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring touch:h-11"
+            onClick={() => setSearchOpen(true)}
           >
-            <X className="size-4" aria-hidden />
+            <Search className="size-4 shrink-0" aria-hidden /> Buscar
+            <kbd className="ml-auto font-sans text-xs" aria-hidden>
+              Ctrl K
+            </kbd>
           </button>
         </div>
+      ) : null}
 
-        <nav className="flex-1 overflow-y-auto px-2 py-3 text-sm">
-          <ul className="grid gap-0.5">
-            {topItemsFor(user.role).map((item, i) => (
-              <li key={item.to}>
-                <NavLink item={item} active={isActive(item.to, pathname)} count={i === 0 ? pendingCount : 0} />
-              </li>
-            ))}
-          </ul>
-          {sections.map((section) => (
-            <Section
-              key={section.id}
-              section={section}
-              pathname={pathname}
-              open={open[section.id] ?? section === activeSection}
-              onToggle={(value) => setOpen(section.id, value)}
-            />
+      <nav className="flex-1 overflow-y-auto px-2 py-3 text-sm">
+        <ul className="grid gap-0.5">
+          {topItemsFor(user.role).map((item, i) => (
+            <li key={item.to}>
+              <NavLink item={item} active={isActive(item.to, pathname)} count={i === 0 ? pendingCount : 0} onClick={onNavigate} />
+            </li>
           ))}
-        </nav>
+        </ul>
+        {sectionsFor(user.role).map((section) => (
+          <Section
+            key={section.id}
+            listId={`${idPrefix}-${section.id}`}
+            section={section}
+            pathname={pathname}
+            open={open[section.id] ?? (section.defaultOpen || section.items.some((i) => isActive(i.to, pathname)))}
+            onToggle={(value) => setOpen(section.id, value)}
+            onNavigate={onNavigate}
+          />
+        ))}
+      </nav>
 
-        <div className="shrink-0 border-t p-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted">
-              <span className="grid min-w-0 flex-1">
-                <span className="truncate font-medium">{user.name}</span>
-                <span className="truncate text-xs text-muted-foreground">{ROLE_LABELS[user.role]}</span>
-              </span>
-              <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="top" align="start" className="w-56">
-              <DropdownMenuLabel className="font-normal">
-                <div className="font-medium">{user.name}</div>
-                <div className="text-xs text-muted-foreground">{user.email}</div>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Apariencia</DropdownMenuLabel>
-              <DropdownMenuRadioGroup value={mode} onValueChange={(v) => setMode(v as ThemeMode)}>
-                {THEME_MODES.map(({ mode: m, icon: Icon }) => (
-                  <DropdownMenuRadioItem key={m} value={m} onSelect={(e) => e.preventDefault()}>
-                    <Icon aria-hidden /> {THEME_MODE_LABELS[m]}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={onLogout}>
-                <LogOut aria-hidden /> Cerrar sesión
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </aside>
+      <div className="shrink-0 border-t p-2">
+        <DropdownMenu>
+          <DropdownMenuTrigger className={cn('flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted', FOCUS)}>
+            <span className="grid min-w-0 flex-1">
+              <span className="truncate font-medium">{user.name}</span>
+              <span className="truncate text-xs text-muted-foreground">{ROLE_LABELS[user.role]}</span>
+            </span>
+            <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="start" className="w-56">
+            <DropdownMenuLabel className="font-normal">
+              <div className="font-medium">{user.name}</div>
+              <div className="text-xs text-muted-foreground">{user.email}</div>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Apariencia</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={mode} onValueChange={(v) => setMode(v as ThemeMode)}>
+              {THEME_MODES.map(({ mode: m, icon: Icon }) => (
+                <DropdownMenuRadioItem key={m} value={m} onSelect={(e) => e.preventDefault()}>
+                  <Icon aria-hidden /> {THEME_MODE_LABELS[m]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onLogout}>
+              <LogOut aria-hidden /> Cerrar sesión
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </>
   )
 }
@@ -149,9 +217,14 @@ const THEME_MODES = [
 ] as const satisfies readonly { mode: ThemeMode; icon: unknown }[]
 
 /** Logo y nombre del taller (lleva a Inicio); sin logo, una llave. */
-export function WorkshopBrand({ workshop }: { workshop?: Workshop }) {
+export function WorkshopBrand({ workshop, onClick }: { workshop?: Workshop; onClick?: () => void }) {
   return (
-    <Link to="/" className="flex min-w-0 items-center gap-2 font-semibold" title={workshop?.name}>
+    <Link
+      to="/"
+      onClick={onClick}
+      className={cn('flex min-w-0 items-center gap-2 rounded-md font-semibold touch:min-h-11', FOCUS)}
+      title={workshop?.name}
+    >
       {workshop?.logoUpdatedAt ? (
         // Fondo blanco: el logo es el de la cotización (pensado para papel) y en oscuro se perdería.
         <img
@@ -169,57 +242,38 @@ export function WorkshopBrand({ workshop }: { workshop?: Workshop }) {
   )
 }
 
-/** Ícono de búsqueda: abre la Consulta (refacciones por placas o vehículo). */
-export function SearchButton({ active, className }: { active: boolean; className?: string }) {
-  return (
-    <Link
-      to={SEARCH_ITEM.to}
-      aria-label={SEARCH_ITEM.label}
-      title={SEARCH_ITEM.label}
-      className={cn(
-        'rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground',
-        active && 'bg-brand-soft text-brand',
-        className,
-      )}
-    >
-      <Search className="size-4" aria-hidden />
-    </Link>
-  )
-}
-
 function Section({
+  listId,
   section,
   pathname,
   open,
   onToggle,
+  onNavigate,
 }: {
+  listId: string
   section: NavSection
   pathname: string
   open: boolean
   onToggle: (open: boolean) => void
+  onNavigate?: () => void
 }) {
-  const listId = `nav-section-${section.id}`
-  const hasActive = section.items.some((i) => isActive(i.to, pathname))
   return (
-    <div className="mt-3">
+    <div className="mt-2">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => onToggle(!open)}
-        className={cn(
-          'flex w-full items-center rounded-md px-2 py-1 text-xs font-medium tracking-wide text-muted-foreground uppercase hover:bg-muted hover:text-foreground',
-          hasActive && !open && 'text-foreground',
-        )}
+        className={cn('flex min-h-8 w-full items-center rounded-md px-2 font-medium hover:bg-muted touch:min-h-11 touch:text-base', FOCUS)}
       >
         {section.label}
-        <ChevronDown className={cn('ml-auto size-4 transition-transform', !open && '-rotate-90')} aria-hidden />
+        <ChevronDown className={cn('ml-auto size-4 text-muted-foreground transition-transform motion-reduce:transition-none', !open && '-rotate-90')} aria-hidden />
       </button>
       {open ? (
         <ul id={listId} className="mt-0.5 grid gap-0.5">
           {section.items.map((item) => (
             <li key={item.to}>
-              <NavLink item={item} active={isActive(item.to, pathname)} />
+              <NavLink item={item} active={isActive(item.to, pathname)} onClick={onNavigate} />
             </li>
           ))}
         </ul>
@@ -228,14 +282,16 @@ function Section({
   )
 }
 
-function NavLink({ item, active, count = 0 }: { item: NavItem; active: boolean; count?: number }) {
+function NavLink({ item, active, count = 0, onClick }: { item: NavItem; active: boolean; count?: number; onClick?: () => void }) {
   const Icon = item.icon
   return (
     <Link
       to={item.to}
+      onClick={onClick}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'flex items-center gap-2.5 rounded-md px-2 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground',
+        'flex min-h-8 items-center gap-2.5 rounded-md px-2 text-muted-foreground hover:bg-muted hover:text-foreground touch:min-h-11 touch:text-base',
+        FOCUS,
         active && 'bg-brand-soft font-medium text-brand hover:bg-brand-soft hover:text-brand',
       )}
     >

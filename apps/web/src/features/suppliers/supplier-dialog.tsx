@@ -4,8 +4,10 @@ import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { Field } from '@/components/field'
+import { ErrorSummary } from '@/components/form-actions'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useCloseGuard } from '@/components/unsaved-changes'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { showServerErrors } from '@/features/orders/server-errors'
@@ -50,13 +52,13 @@ export function SupplierDialog({
   onSaved?: (s: Supplier) => void
 }) {
   const save = useSaveSupplier()
-  const form = useForm<SupplierFormValues, unknown, SupplierInput>({ resolver: zodResolver(supplierInputSchema), defaultValues: empty() })
+  const form = useForm<SupplierFormValues, unknown, SupplierInput>({ resolver: zodResolver(supplierInputSchema), shouldFocusError: false, defaultValues: empty() })
   const {
     register,
     handleSubmit,
     reset,
     setError,
-    formState: { errors, isSubmitting },
+    formState: { errors, isDirty, isSubmitting },
   } = form
 
   useEffect(() => {
@@ -74,8 +76,10 @@ export function SupplierDialog({
     }
   })
 
+  const { requestClose, leaveDialog } = useCloseGuard(isDirty, onClose)
+
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && requestClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{supplier ? 'Editar proveedor' : 'Nuevo proveedor'}</DialogTitle>
@@ -124,18 +128,22 @@ export function SupplierDialog({
           </div>
           {supplier && !supplier.isCounter ? (
             <label className="flex items-center gap-2 text-sm sm:col-span-2">
-              <input type="checkbox" {...register('active')} /> Activo (los inactivos no se eligen en entradas nuevas)
+              <input type="checkbox" {...register('active')} /> En uso (los dados de baja no se eligen en entradas nuevas)
             </label>
           ) : null}
+          <div className="sm:col-span-2">
+            <ErrorSummary control={form.control} />
+          </div>
         </form>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={requestClose}>
             Cancelar
           </Button>
           <Button type="submit" form="supplier-form" disabled={isSubmitting}>
             {isSubmitting ? 'Guardando…' : 'Guardar'}
           </Button>
         </DialogFooter>
+        {leaveDialog}
       </DialogContent>
     </Dialog>
   )

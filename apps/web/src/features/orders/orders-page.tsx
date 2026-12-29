@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Plus, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { EmptyState } from '@/components/empty-state'
 import { Pager } from '@/components/pager'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,6 +12,7 @@ import { ordersQueryOptions } from './api'
 import { OrdersTable } from './orders-table'
 
 const ALL = 'all'
+const isTouch = () => window.matchMedia?.('(width < 40rem), (pointer: coarse)').matches ?? false
 
 export function OrdersPage({
   filters,
@@ -33,30 +35,31 @@ export function OrdersPage({
   const filtered = !!(filters.q || filters.status)
 
   return (
-    <div className="grid gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Órdenes de servicio</h1>
-          <p className="text-muted-foreground">Busca por folio, placas, número de serie, vehículo o cliente.</p>
+    // En celular, "Recibir vehículo" queda fijo abajo: se le deja su espacio.
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 max-sm:pb-24">
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold tracking-tight">Órdenes</h1>
+        <div className="max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:border-t max-sm:bg-background max-sm:px-4 max-sm:pt-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <Button className="max-sm:w-full" asChild>
+            <Link to="/orders/new">
+              <Plus aria-hidden /> Recibir vehículo
+            </Link>
+          </Button>
         </div>
-        <Button asChild>
-          <Link to="/orders/new">
-            <Plus aria-hidden /> Nuevo
-          </Link>
-        </Button>
       </div>
 
       <div className="flex flex-wrap gap-3">
-        <div className="relative w-full max-w-md">
+        <div className="relative w-full sm:max-w-md">
           <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
             type="search"
             aria-label="Buscar órdenes"
-            placeholder="Buscar…"
+            placeholder="Folio, placas, vehículo o cliente"
             className="pl-9"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            autoFocus
+            // En celular no: se abriría el teclado encima de la lista.
+            autoFocus={!isTouch()}
           />
         </div>
         <Select
@@ -65,7 +68,7 @@ export function OrdersPage({
             onSearch({ ...filters, status: v === ALL ? undefined : (v as SearchOrdersInput['status']), page: undefined })
           }
         >
-          <SelectTrigger className="w-44" aria-label="Filtrar por estado">
+          <SelectTrigger className="w-44 max-sm:w-full" aria-label="Filtrar por estado">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -83,7 +86,20 @@ export function OrdersPage({
         items={data?.items}
         status={status}
         dimmed={isPlaceholderData}
-        emptyMessage={filtered ? 'Ninguna orden coincide con la búsqueda.' : 'Todavía no hay órdenes.'}
+        emptyMessage={
+          filtered ? (
+            <EmptyState
+              title="Ninguna orden coincide con la búsqueda."
+              action={
+                <Button variant="outline" onClick={() => onSearch({ perPage: filters.perPage })}>
+                  Quitar búsqueda
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState title="Todavía no hay órdenes.">Aquí aparecen los vehículos que recibas.</EmptyState>
+          )
+        }
       />
 
       {data ? (

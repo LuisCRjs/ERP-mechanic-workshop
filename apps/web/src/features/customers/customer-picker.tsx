@@ -12,10 +12,15 @@ export function CustomerPicker({
   id,
   onPick,
   invalid,
+  'aria-invalid': ariaInvalid,
+  'aria-describedby': describedBy,
 }: {
   id: string
   onPick: (c: PickedCustomer) => void
   invalid?: boolean
+  /** Los pone `Field` cuando hay error. */
+  'aria-invalid'?: boolean
+  'aria-describedby'?: string
 }) {
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
@@ -35,7 +40,8 @@ export function CustomerPicker({
           autoComplete="off"
           placeholder="Nombre o teléfono…"
           className="pl-9"
-          aria-invalid={invalid}
+          aria-invalid={invalid || ariaInvalid}
+          aria-describedby={describedBy}
           value={text}
           onChange={(e) => setText(e.target.value)}
         />

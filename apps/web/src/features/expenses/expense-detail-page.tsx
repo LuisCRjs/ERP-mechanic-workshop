@@ -3,10 +3,11 @@ import { Link } from '@tanstack/react-router'
 import { ArrowLeft, Ban, Pencil } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { DataList } from '@/components/data-list'
+import { Totals } from '@/components/summary'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentUser } from '@/features/auth/session'
 import { formatDay } from '@/features/inventory/receipts-page'
@@ -36,20 +37,20 @@ export function ExpenseDetailPage({ expense }: { expense: Expense }) {
   }
 
   return (
-    <div className="grid gap-6">
-      <Link to="/expenses" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+    <div className="grid grid-cols-1 gap-4 sm:gap-6">
+      <Link to="/expenses" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline touch:min-h-11 justify-self-start">
         <ArrowLeft className="size-4" aria-hidden /> Gastos
       </Link>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="grid gap-1">
-          <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight">
+          <h1 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xl font-semibold tracking-tight">
             Gasto <span className="font-mono">{folio}</span>
             {expense.cancelled ? <Badge variant="destructive">Cancelado</Badge> : <Badge variant="outline">{EXPENSE_CATEGORY_LABELS[expense.category]}</Badge>}
           </h1>
           <p className="text-muted-foreground">
             {formatDay(expense.spentOn)}
             {' · '}
-            <Link to="/suppliers/$supplierId" params={{ supplierId: expense.supplier.id }} className="hover:underline">
+            <Link to="/suppliers/$supplierId" params={{ supplierId: expense.supplier.id }} className="inline-flex items-center hover:underline touch:min-h-11">
               {expense.supplier.name}
             </Link>
             {expense.supplierInvoice ? ` · factura ${expense.supplierInvoice}` : ''}
@@ -58,7 +59,7 @@ export function ExpenseDetailPage({ expense }: { expense: Expense }) {
           </p>
         </div>
         {expense.cancelled ? null : (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {hasPayments ? null : (
               <Button variant="outline" asChild>
                 <Link to="/expenses/$expenseId/edit" params={{ expenseId: expense.id }}>
@@ -75,44 +76,31 @@ export function ExpenseDetailPage({ expense }: { expense: Expense }) {
         )}
       </div>
 
-      <div className="rounded-lg border bg-background">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Concepto</TableHead>
-              <TableHead className="text-right">Importe sin IVA</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {expense.lines.map((l, i) => (
-              <TableRow key={i}>
-                <TableCell>{l.description}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatMoney(l.amount)}</TableCell>
-              </TableRow>
-            ))}
-            <TableRow>
-              <TableCell className="text-right font-medium">Subtotal</TableCell>
-              <TableCell className="text-right tabular-nums">{formatMoney(expense.subtotal)}</TableCell>
-            </TableRow>
-            <TableRow>
-              <TableCell className="text-right font-medium">IVA</TableCell>
-              <TableCell className="text-right tabular-nums">{formatMoney(expense.tax)}</TableCell>
-            </TableRow>
-            <TableRow>
-              <TableCell className="text-right font-medium">Total</TableCell>
-              <TableCell className="text-right font-semibold tabular-nums">{formatMoney(expense.total)}</TableCell>
-            </TableRow>
-            {expense.paymentTerms === 'credit' && !expense.cancelled ? (
-              <TableRow>
-                <TableCell className="text-right font-medium">Pagado · saldo</TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatMoney(expense.paid)} · <span className="font-semibold">{formatMoney(fromHundredths(balance))}</span>
-                </TableCell>
-              </TableRow>
-            ) : null}
-          </TableBody>
-        </Table>
-      </div>
+      <DataList
+        label="En qué se gastó"
+        rows={expense.lines}
+        rowKey={(l) => String(expense.lines.indexOf(l))}
+        empty={null}
+        columns={[
+          { header: 'En qué se gastó', slot: 'title', cell: (l) => l.description },
+          { header: 'Importe sin IVA', slot: 'amount', align: 'right', cell: (l) => formatMoney(l.amount) },
+        ]}
+        footer={
+          <Totals
+            rows={[
+              { label: 'Subtotal', value: formatMoney(expense.subtotal) },
+              { label: 'IVA', value: formatMoney(expense.tax) },
+              { label: 'Total', value: formatMoney(expense.total), strong: true },
+              ...(expense.paymentTerms === 'credit' && !expense.cancelled
+                ? [
+                    { label: 'Pagado', value: formatMoney(expense.paid) },
+                    { label: 'Debes', value: formatMoney(fromHundredths(balance)), strong: true },
+                  ]
+                : []),
+            ]}
+          />
+        }
+      />
 
       <ul className="grid gap-1 text-sm text-muted-foreground">
         <li>

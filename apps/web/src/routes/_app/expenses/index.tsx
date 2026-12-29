@@ -2,7 +2,8 @@ import { searchExpensesSchema } from '@erp/shared'
 import { createFileRoute } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { expensesQueryOptions } from '@/features/expenses/api'
-import { currentMonth, ExpensesPage } from '@/features/expenses/expenses-page'
+import { ExpensesPage } from '@/features/expenses/expenses-page'
+import { currentMonth } from '@/lib/dates'
 import { requirePermission } from '@/features/auth/route-guard'
 
 export const Route = createFileRoute('/_app/expenses/')({

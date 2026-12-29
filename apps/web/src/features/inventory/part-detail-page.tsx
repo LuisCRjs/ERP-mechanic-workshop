@@ -6,6 +6,7 @@ import {
   adjustmentInputSchema,
   formatCost,
   formatMoney,
+  formatPartQuantity,
   formatQuantity,
   formatReceiptNumber,
   PART_ORIGIN_LABELS,
@@ -25,18 +26,18 @@ import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { Field } from '@/components/field'
 import { NativeSelect } from '@/components/native-select'
+import { DataList, InRows, rowLinkClass, SubLine } from '@/components/data-list'
 import { Pager } from '@/components/pager'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useCurrentUser } from '@/features/auth/session'
 import { showServerErrors } from '@/features/orders/server-errors'
 import { ApplicationsSection } from './applications-section'
 import { EquivalentsSection } from './equivalents-section'
 import { PartSuppliersSection } from '@/features/suppliers/part-suppliers-section'
 import { movementsQueryOptions, useAdjustStock } from './api'
-import { MessageRow, StockCell } from './parts-page'
+import { StockText } from './stock-text'
 
 const dateTime = new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short' })
 
@@ -52,17 +53,17 @@ export function PartDetailPage({ part }: { part: Part }) {
     ['Tipo', part.origin ? PART_ORIGIN_LABELS[part.origin] : '—'],
     ['Unidad', PART_UNIT_LABELS[part.unit]],
     ['Ubicación', part.shelfLocation ?? '—'],
-    ['Existencia', <StockCell key="s" stock={part.stock} minStock={part.minStock} />],
-    ['Mínimo', part.minStock ? formatQuantity(part.minStock) : '—'],
+    ['Hay', <StockText key="s" part={part} />],
+    ['Mínimo', part.minStock ? formatPartQuantity(part.minStock, part.unit) : '—'],
     ['Código de barras', part.barcode ?? '—'],
     ...(showPrices ? ([['Último costo', part.lastCost ? formatCost(part.lastCost) : '—']] as [string, string][]) : []),
     ['Claves SAT', [part.satProductKey, part.satUnitKey].filter(Boolean).join(' · ') || '—'],
   ]
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-4 sm:gap-6">
       <div>
-        <Link to="/parts" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+        <Link to="/parts" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline touch:min-h-11 justify-self-start">
           <ArrowLeft className="size-4" aria-hidden /> Refacciones
         </Link>
       </div>
@@ -70,13 +71,13 @@ export function PartDetailPage({ part }: { part: Part }) {
         <div>
           <p className="font-mono text-sm text-muted-foreground">{part.code}</p>
           <h1 className="text-2xl font-semibold tracking-tight">
-            {part.name} {part.active ? null : <span className="text-base font-normal text-muted-foreground">(inactiva)</span>}
+            {part.name} {part.active ? null : <span className="text-base font-normal text-muted-foreground">(dada de baja)</span>}
           </h1>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {can(me.role, 'inventory.manage') ? (
             <Button variant="outline" onClick={() => setAdjusting(true)}>
-              <SlidersHorizontal aria-hidden /> Ajustar existencia
+              <SlidersHorizontal aria-hidden /> Corregir cuántas hay
             </Button>
           ) : null}
           {can(me.role, 'inventory.edit') ? (
@@ -89,11 +90,11 @@ export function PartDetailPage({ part }: { part: Part }) {
         </div>
       </div>
 
-      <dl className="grid gap-x-6 gap-y-3 rounded-lg border bg-background p-4 text-sm sm:grid-cols-3">
+      <dl className="grid gap-x-6 gap-y-3 rounded-xl border bg-card p-4 text-sm shadow-xs max-sm:grid-cols-2 sm:grid-cols-3 sm:px-5">
         {facts.map(([k, v]) => (
           <div key={k}>
             <dt className="text-muted-foreground">{k}</dt>
-            <dd className="font-medium">{v}</dd>
+            <dd className="font-medium wrap-anywhere">{v}</dd>
           </div>
         ))}
       </dl>
@@ -143,66 +144,75 @@ export function PartDetailPage({ part }: { part: Part }) {
 
 function Movements({ part, showPrices }: { part: Part; showPrices: boolean }) {
   const [page, setPage] = useState(1)
-  const { data, isPending } = useQuery(movementsQueryOptions(part.id, page))
-  const columns = showPrices ? 6 : 5
+  const { data, status } = useQuery(movementsQueryOptions(part.id, page))
   return (
-    <section className="grid gap-2">
+    <section className="grid grid-cols-1 gap-2">
       <h2 className="font-medium">Movimientos</h2>
-      <div className="rounded-lg border bg-background">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Fecha</TableHead>
-              <TableHead>Movimiento</TableHead>
-              <TableHead className="text-right">Cantidad</TableHead>
-              <TableHead className="text-right">Existencia</TableHead>
-              {showPrices ? <TableHead className="text-right">Costo</TableHead> : null}
-              <TableHead>Usuario</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isPending ? (
-              <MessageRow columns={columns}>Cargando…</MessageRow>
-            ) : !data?.items.length ? (
-              <MessageRow columns={columns}>Sin movimientos.</MessageRow>
-            ) : (
-              data.items.map((m) => (
-                <TableRow key={m.id}>
-                  <TableCell className="whitespace-nowrap">{dateTime.format(m.createdAt)}</TableCell>
-                  <TableCell>
-                    {STOCK_MOVEMENT_TYPE_LABELS[m.type]}
-                    {m.receipt ? (
-                      <>
-                        {' '}
-                        <Link to="/receipts/$receiptId" params={{ receiptId: m.receipt.id }} className="font-mono text-xs hover:underline">
-                          {formatReceiptNumber(m.receipt.number)}
-                        </Link>
-                      </>
-                    ) : null}
-                    {m.order ? (
-                      <>
-                        {' '}
-                        <Link to="/orders/$orderId" params={{ orderId: m.order.id }} className="font-mono text-xs hover:underline">
-                          {formatOrderNumber(m.order.number)}
-                        </Link>
-                      </>
-                    ) : null}
-                    {m.reason ? <div className="text-xs text-muted-foreground">{ADJUSTMENT_REASON_LABELS[m.reason]}</div> : null}
-                    {m.note ? <div className="text-xs text-muted-foreground">{m.note}</div> : null}
-                  </TableCell>
-                  <TableCell className={`text-right tabular-nums ${Number(m.quantity) < 0 ? 'text-destructive' : ''}`}>
-                    {Number(m.quantity) > 0 ? '+' : ''}
-                    {formatQuantity(m.quantity)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{formatQuantity(m.balance)}</TableCell>
-                  {showPrices ? <TableCell className="text-right tabular-nums">{formatCost(m.unitCost)}</TableCell> : null}
-                  <TableCell>{m.createdBy.name}</TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
+      <DataList
+        label="Movimientos"
+        rows={data?.items}
+        rowKey={(m) => m.id}
+        status={status}
+        errorMessage="No se pudieron cargar los movimientos."
+        empty="Todavía no hay movimientos."
+        columns={[
+          {
+            header: 'Movimiento',
+            slot: 'title',
+            cell: (m) => (
+              <>
+                {STOCK_MOVEMENT_TYPE_LABELS[m.type]}{' '}
+                {m.receipt ? (
+                  <Link to="/receipts/$receiptId" params={{ receiptId: m.receipt.id }} className={`${rowLinkClass} font-mono`}>
+                    {formatReceiptNumber(m.receipt.number)}
+                  </Link>
+                ) : m.order ? (
+                  <Link to="/orders/$orderId" params={{ orderId: m.order.id }} className={`${rowLinkClass} font-mono`}>
+                    {formatOrderNumber(m.order.number)}
+                  </Link>
+                ) : null}
+                {m.reason ? <SubLine>{ADJUSTMENT_REASON_LABELS[m.reason]}</SubLine> : null}
+                {m.note ? <SubLine>{m.note}</SubLine> : null}
+              </>
+            ),
+          },
+          { header: 'Fecha', slot: 'detail', className: '@2xl/list:whitespace-nowrap', cell: (m) => dateTime.format(m.createdAt) },
+          {
+            header: 'Cantidad',
+            slot: 'amount',
+            align: 'right',
+            cell: (m) => (
+              <>
+                {Number(m.quantity) > 0 ? '+' : ''}
+                {formatPartQuantity(m.quantity, part.unit)}
+              </>
+            ),
+          },
+          {
+            header: 'Quedaron',
+            slot: 'side',
+            align: 'right',
+            cell: (m) => (
+              <>
+                <InRows>Quedaron </InRows>
+                {formatQuantity(m.balance)}
+              </>
+            ),
+          },
+          showPrices && {
+            header: 'Costo',
+            slot: 'extra',
+            align: 'right',
+            cell: (m) => (
+              <>
+                <InRows>Costo </InRows>
+                {formatCost(m.unitCost)}
+              </>
+            ),
+          },
+          { header: 'Quién', slot: 'extra', cell: (m) => m.createdBy.name },
+        ]}
+      />
       {data ? <Pager total={data.total} page={data.page} perPage={data.perPage} noun={['movimiento', 'movimientos']} onPage={setPage} /> : null}
     </section>
   )
@@ -222,8 +232,8 @@ function AdjustDialog({ part, open, onClose }: { part: Part; open: boolean; onCl
   const onSubmit = form.handleSubmit(async (data) => {
     try {
       const updated = await adjust.mutateAsync(data)
-      toast.success(`Existencia: ${formatQuantity(updated.stock)}`)
-      if (Number(updated.stock) < 0) toast.warning('La existencia quedó negativa')
+      toast.success(`Ahora hay ${formatPartQuantity(updated.stock, updated.unit)}`)
+      if (Number(updated.stock) < 0) toast.warning('Quedó en menos de cero: revisa si falta una entrada')
       form.reset()
       onClose()
     } catch (err) {
@@ -235,9 +245,9 @@ function AdjustDialog({ part, open, onClose }: { part: Part; open: boolean; onCl
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Ajustar existencia</DialogTitle>
+          <DialogTitle>Corregir cuántas hay</DialogTitle>
           <DialogDescription>
-            {part.name} · existencia actual {formatQuantity(part.stock)} {PART_UNIT_LABELS[part.unit].toLowerCase()}
+            {part.name}: hay {formatPartQuantity(part.stock, part.unit)} según el sistema.
           </DialogDescription>
         </DialogHeader>
         <form id="adjust-form" onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">

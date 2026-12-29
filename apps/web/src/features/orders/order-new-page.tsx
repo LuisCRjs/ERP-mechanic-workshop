@@ -3,11 +3,14 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
 import { FormProvider, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
+import { FormActions } from '@/components/form-actions'
+import { FormCard, FormHeader, FormPart, formPageClass } from '@/components/form-page'
+import { useUnsavedChanges } from '@/components/unsaved-changes'
 import { useCreateOrder } from './api'
-import { FormActions, FormHeader, FormSection } from './form-layout'
 import { ReasonAndMileageFields, ReceptionDetailsSection } from './reception-fields'
 import { showServerErrors } from './server-errors'
 import { useVehicleHistory, VehicleHistoryNotes } from './vehicle-history'
+import { StepTitle } from './vehicle-facts'
 import { type PickedVehicle, VehicleSection } from './vehicle-section'
 
 const defaults = (vehicleId = ''): OrderFormValues => ({
@@ -37,12 +40,16 @@ export function OrderNewPage({
   const form = useForm<OrderFormValues, unknown, CreateOrderInput>({
     resolver: zodResolver(createOrderSchema),
     defaultValues: defaults(initialVehicle?.id),
+    shouldFocusError: false,
   })
+  const { isDirty, isSubmitting } = form.formState
+  const { allowLeaving, leaveDialog } = useUnsavedChanges(isDirty)
 
   const onSubmit = form.handleSubmit(async (data) => {
     try {
       const order = await create.mutateAsync(data)
       toast.success(`Orden ${formatOrderNumber(order.number)} creada`)
+      allowLeaving()
       onCreated(order)
     } catch (err) {
       showServerErrors(err, form.setError)
@@ -51,19 +58,21 @@ export function OrderNewPage({
 
   return (
     <FormProvider {...form}>
-      <form onSubmit={onSubmit} noValidate className="grid gap-6">
-        <FormHeader title="Recibir vehículo" description="Anota de quién es, qué vehículo trae y qué necesita." />
-        <FormSection step={1} title="Vehículo">
-          <div className="grid gap-4">
-            <VehicleSection selected={selected} onSelect={setSelected} />
-            {selected ? <VehicleHistoryNotes {...history} /> : null}
-          </div>
-        </FormSection>
-        <FormSection step={2} title="Motivo y kilometraje">
-          <ReasonAndMileageFields lastMileage={selected ? history.lastOrder?.mileage : null} />
-        </FormSection>
-        <ReceptionDetailsSection />
-        <FormActions submitting={form.formState.isSubmitting} submitLabel="Crear orden" onCancel={onCancel} />
+      <form onSubmit={onSubmit} noValidate className={formPageClass}>
+        <FormHeader back={{ to: '/orders', label: 'Órdenes' }} title="Recibir vehículo" />
+        <FormCard>
+          <VehicleSection selected={selected} onSelect={setSelected} lastMileage={history.lastOrder?.mileage}>
+            <VehicleHistoryNotes openOrders={history.openOrders} creating />
+          </VehicleSection>
+        </FormCard>
+        <FormCard>
+          <FormPart title={<StepTitle step={2}>Motivo y kilometraje</StepTitle>}>
+            <ReasonAndMileageFields lastMileage={selected ? history.lastOrder?.mileage : null} />
+          </FormPart>
+          <ReceptionDetailsSection />
+        </FormCard>
+        <FormActions control={form.control} submitting={isSubmitting} submitLabel="Crear orden" onCancel={onCancel} />
+        {leaveDialog}
       </form>
     </FormProvider>
   )

@@ -12,7 +12,7 @@ export type PendingKind = (typeof PENDING_KINDS)[number]
 export const PENDING_KIND_LABELS: Record<PendingKind, string> = {
   unassigned: 'Sin mecánico',
   to_quote: 'Por cotizar',
-  awaiting_approval: 'Esperando autorización del cliente',
+  awaiting_approval: 'Esperando al cliente',
   to_deliver: 'Listas para entregar',
 }
 

@@ -124,7 +124,7 @@ function Section<T extends { id: string; name: string }>({
   onEdit: (t: T | null) => void
 }) {
   return (
-    <section className="grid content-start gap-3 rounded-lg border bg-background p-4">
+    <section className="grid content-start gap-3 rounded-xl border bg-card p-4 shadow-xs">
       <div className="flex items-start justify-between gap-2">
         <div>
           <h2 className="font-medium">{title}</h2>
@@ -137,12 +137,12 @@ function Section<T extends { id: string; name: string }>({
         ) : null}
       </div>
       {items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Sin registros.</p>
+        <p className="text-sm text-muted-foreground">Todavía no hay nada aquí.</p>
       ) : (
         <ul className="divide-y text-sm">
           {items.map((t) => (
             <li key={t.id} className="flex items-center justify-between gap-2 py-1.5">
-              <span>
+              <span className="min-w-0 wrap-anywhere">
                 {t.name} {detail ? <span className="text-muted-foreground">{detail(t)}</span> : null}
               </span>
               {canEdit ? (
@@ -180,16 +180,16 @@ export function CatalogsPage() {
   const close = () => setEditing(null)
   const satFields: FieldDef[] = [
     { name: 'name', label: 'Nombre' },
-    { name: 'satProductKey', label: 'Clave SAT por defecto (opcional)' },
+    { name: 'satProductKey', label: 'Clave SAT que se propone (opcional)' },
   ]
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-4 sm:gap-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Catálogos</h1>
         <p className="text-muted-foreground">Marcas, categorías y listas de precios.</p>
       </div>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Section
           title="Listas de precios"
           description="Para dar distinto precio según el cliente."
@@ -199,8 +199,8 @@ export function CatalogsPage() {
           detail={(l) => (
             <>
               · margen {formatQuantity(l.defaultMarginPercent)}%{' '}
-              {l.isDefault ? <Badge variant="secondary">Por defecto</Badge> : null}
-              {l.active ? null : ' · inactiva'}
+              {l.isDefault ? <Badge variant="secondary">La de siempre</Badge> : null}
+              {l.active ? null : ' · dada de baja'}
             </>
           )}
           onEdit={(item) => setEditing({ kind: 'priceList', item })}
@@ -278,9 +278,9 @@ export function CatalogsPage() {
           schema={priceListInputSchema}
           fields={[
             { name: 'name', label: 'Nombre' },
-            { name: 'defaultMarginPercent', label: 'Margen por defecto %', type: 'number' },
+            { name: 'defaultMarginPercent', label: 'Margen que se propone %', type: 'number' },
             { name: 'position', label: 'Orden', type: 'number' },
-            { name: 'isDefault', label: 'Lista por defecto del taller', type: 'checkbox' },
+            { name: 'isDefault', label: 'La de siempre: se usa si el cliente no tiene otra', type: 'checkbox' },
             { name: 'active', label: 'Activa', type: 'checkbox' },
           ]}
           onSave={(data) => savePriceList.mutateAsync({ id: editing.item?.id, data: priceListInputSchema.parse(data) })}
