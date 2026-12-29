@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "experiment": "API_URL=http://localhost:3100 VITE_CACHE_DIR=node_modules/.vite-experiment vite --port 5273 --strictPort",
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",

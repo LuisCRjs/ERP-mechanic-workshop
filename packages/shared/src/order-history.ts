@@ -4,7 +4,7 @@ import { CANCEL_MOTIVES } from './invoices.ts'
 import { partStepSchema } from './order-parts.ts'
 import { customerPaymentKindSchema } from './payments.ts'
 import { discountTypeSchema, itemKindSchema, laborModeSchema } from './quotes.ts'
-import { paymentMethodSchema } from './suppliers.ts'
+import { customerPaymentMethodSchema } from './sales.ts'
 import { INSPECTION_RESULTS, PHOTO_STAGES, WORK_STOPS } from './work-tracking.ts'
 
 /*
@@ -43,7 +43,7 @@ export type DiscountSnapshot = z.infer<typeof discountSnapshotSchema>
 export const paymentSnapshotSchema = z.object({
   paymentId: z.uuid(),
   kind: customerPaymentKindSchema,
-  method: paymentMethodSchema,
+  method: customerPaymentMethodSchema,
   amount: z.string(),
 })
 export type PaymentSnapshot = z.infer<typeof paymentSnapshotSchema>
@@ -122,6 +122,9 @@ export const orderEventDataSchema = z.discriminatedUnion('action', [
   /** Cobros y devoluciones (los registra el módulo `payments`). */
   z.object({ action: z.literal('payment_created'), data: paymentSnapshotSchema }),
   z.object({ action: z.literal('payment_cancelled'), data: paymentSnapshotSchema.extend({ reason: z.string() }) }),
+  /** Contestó si quiere factura. */
+  z.object({ action: z.literal('invoice_choice'), data: z.object({ wants: z.boolean() }) }),
+  z.object({ action: z.literal('sale_note_created'), data: z.object({ number: z.number().int() }) }),
   /** Facturas (las registra el módulo `invoices`). */
   z.object({ action: z.literal('invoice_issued'), data: z.object({ number: z.number().int(), total: z.string() }) }),
   z.object({

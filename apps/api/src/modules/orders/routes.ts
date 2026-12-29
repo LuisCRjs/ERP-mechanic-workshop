@@ -22,6 +22,7 @@ import {
   orderNoteInputSchema,
   quoteSentSchema,
   searchOrdersSchema,
+  searchSalesSchema,
   takeOrderSchema,
   updateOrderSchema,
 } from '@erp/shared'
@@ -59,6 +60,8 @@ export function ordersRoutes(service: OrdersService) {
       c.json(await service.search(c.var.user, c.req.valid('query'))),
     )
     .get('/receivables', async (c) => c.json(await service.receivables(c.var.user)))
+    /** Ventas sin factura, por el comprobante que les toca. */
+    .get('/sales', validate('query', searchSalesSchema), async (c) => c.json(await service.sales(c.var.user, c.req.valid('query').month)))
     .get('/pending', async (c) => c.json(await service.pending(c.var.user)))
     // Piezas de las órdenes aprobadas: por pedir, en camino, por capturar y por devolver.
     .get('/parts', async (c) => c.json(await service.pendingParts(c.var.user)))

@@ -32,6 +32,8 @@ const VIEWS = {
   'cobros de la orden': paymentsKeys.order('o1'),
   cobros: paymentsKeys.collections({}),
   'por cobrar': paymentsKeys.receivables,
+  'ventas sin factura': paymentsKeys.sales('2026-12'),
+  cuentas: paymentsKeys.accounts,
   facturas: invoicesKeys.list({}),
   'facturas de la orden': invoicesKeys.order('o1'),
   refacciones: inventoryKeys.parts,

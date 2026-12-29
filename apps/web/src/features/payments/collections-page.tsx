@@ -3,7 +3,7 @@ import {
   CUSTOMER_PAYMENT_KIND_LABELS,
   formatMoney,
   formatOrderNumber,
-  PAYMENT_METHOD_LABELS,
+  CUSTOMER_PAYMENT_METHOD_LABELS,
   toHundredths,
 } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
@@ -85,7 +85,7 @@ const refundText = (refunded: string) => (toHundredths(refunded) > 0 ? `Devuelto
 
 /** Lo que debe haber en total y por forma de pago; las que no se usaron van en una sola frase. */
 function MethodTotals({ data }: { data: Collections }) {
-  const unused = data.byMethod.filter((m) => !moved(m)).map((m) => PAYMENT_METHOD_LABELS[m.method].toLowerCase())
+  const unused = data.byMethod.filter((m) => !moved(m)).map((m) => CUSTOMER_PAYMENT_METHOD_LABELS[m.method].toLowerCase())
   return (
     <Summary note={unused.length ? `Sin cobros con ${new Intl.ListFormat('es-MX', { type: 'disjunction' }).format(unused)}.` : null}>
       <SummaryItem
@@ -94,7 +94,7 @@ function MethodTotals({ data }: { data: Collections }) {
         detail={toHundredths(data.total.refunded) > 0 ? `Cobrado ${formatMoney(data.total.collected)}, devuelto ${formatMoney(data.total.refunded)}` : null}
       />
       {data.byMethod.filter(moved).map((m) => (
-        <SummaryItem key={m.method} label={PAYMENT_METHOD_LABELS[m.method]} value={formatMoney(m.net)} detail={refundText(m.refunded)} />
+        <SummaryItem key={m.method} label={CUSTOMER_PAYMENT_METHOD_LABELS[m.method]} value={formatMoney(m.net)} detail={refundText(m.refunded)} />
       ))}
     </Summary>
   )
@@ -124,7 +124,7 @@ function PaymentsList({ data }: { data: Collections }) {
           slot: 'side',
           cell: (p) => (
             <>
-              {PAYMENT_METHOD_LABELS[p.method]}
+              {CUSTOMER_PAYMENT_METHOD_LABELS[p.method]}
               {p.kind === 'refund' ? <SubLine>{CUSTOMER_PAYMENT_KIND_LABELS.refund}</SubLine> : null}
             </>
           ),

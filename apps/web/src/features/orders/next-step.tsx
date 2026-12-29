@@ -107,7 +107,7 @@ export function NextStep({
       )
     }
     return (
-      <Step>
+      <Step hint={order.saleGroup === 'to_invoice' ? 'Falta hacer su factura' : null}>
         <Button className="max-sm:h-11" onClick={() => onChange(change)}>
           Entregar <ArrowRight aria-hidden />
         </Button>

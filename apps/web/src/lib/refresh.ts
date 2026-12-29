@@ -22,6 +22,7 @@ const partsInOrders = [
 /** Todo lo de las órdenes menos su detalle, que se guarda con la respuesta. */
 const aroundOrder = [
   ['orders', 'filters'],
+  ['orders', 'sales'],
   ['orders', 'pending'],
   ['orders', 'floor'],
   ['orders', 'drafts'],
@@ -45,6 +46,7 @@ const AFFECTED = {
   orderParts: [orders, payments],
   /** Un cobro; lo cobrado de la orden se guarda con la respuesta. */
   customerPayment: [orders, ['payments', 'collections'], ['payments', 'receivables']],
+  bankAccount: [['payments', 'accounts']],
   /** Al facturar también se guardan los datos fiscales del cliente y las claves del SAT de las piezas. */
   invoice: [invoices, orders, customers, inventory],
   inventory: [inventory, ...partsInOrders],

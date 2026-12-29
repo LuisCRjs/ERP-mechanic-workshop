@@ -34,7 +34,7 @@ function makeOrder(status: OrderStatus, extra: Partial<OrderDetail> = {}): Order
     vehicle: { id: uid(2), make: 'Nissan', model: 'Versa', year: 2019, plates: 'ABC123', vin: null, unitNumber: null },
     mileage: 85300, fuelLevel: null, reason: null, belongings: [], otherBelongings: null, damageNotes: null,
     receivedBy: { id: uid(3), name: 'Recepción' }, diagnosis: null, mechanic: null, takenBy: null, quoteSentAt: null,
-    statusChangedAt: now, notes: [], total: '1160.00', balance: '1160.00', deliveredAt: null, invoice: null, createdAt: now, updatedAt: now,
+    statusChangedAt: now, notes: [], total: '1160.00', balance: '1160.00', deliveredAt: null, invoice: null, wantsInvoice: null, saleGroup: null, createdAt: now, updatedAt: now,
     quote: { items: [], discount: { type: 'none' }, totals: computeTotals([], { type: 'none' }) },
     ...extra,
   }
@@ -118,25 +118,42 @@ describe('OrderHeader', () => {
   })
 
   const paidSummary = (paid: string, balance: string) => ({
-    data: { summary: { total: '1160.00', billed: '1160.00', paid, refunded: '0.00', balance }, payments: [] },
+    data: { summary: { total: '1160.00', billed: '1160.00', paid, refunded: '0.00', balance }, payments: [], wantsInvoice: false, suggestedInvoice: null, noteNumber: null },
   })
 
   it('cobrar y entregar: ya pagada, pide confirmar la entrega', async () => {
     http.post.mockResolvedValue(paidSummary('1160.00', '0.00'))
     const { update } = setup(makeOrder('finished'))
     fireEvent.click(step().getByRole('button', { name: 'Cobrar y entregar' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Registrar cobro' }))
+    fireEvent.click(await screen.findByRole('radio', { name: 'No' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar cobro' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     update(makeOrder('finished', { balance: '0.00' }))
     expect(await screen.findByText('La orden pasará de Terminada a Entregada.')).toBeTruthy()
     expect(http.post).toHaveBeenCalledTimes(1)
   })
 
+  it('si pidió factura, se hace entre el cobro y la entrega; dejarla para después no detiene la entrega', async () => {
+    http.get.mockImplementation(async (url: string) => ({ data: url.startsWith('/invoices/orders/') ? { ready: true, invoices: [] } : [] }))
+    http.post.mockResolvedValue(paidSummary('1160.00', '0.00'))
+    const { update } = setup(makeOrder('finished'))
+    fireEvent.click(step().getByRole('button', { name: 'Cobrar y entregar' }))
+    fireEvent.click(await screen.findByRole('radio', { name: 'Sí' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar cobro' }))
+    await waitFor(() => expect(http.post).toHaveBeenCalledTimes(1))
+    update(makeOrder('finished', { balance: '0.00', wantsInvoice: true, saleGroup: 'to_invoice' }))
+    expect(await screen.findByRole('heading', { name: 'Facturar OS-000007' })).toBeTruthy()
+    expect(screen.queryByText('La orden pasará de Terminada a Entregada.')).toBeNull()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(await screen.findByText('La orden pasará de Terminada a Entregada.')).toBeTruthy()
+  })
+
   it('cobrar y entregar: si queda debiendo, no sigue con la entrega', async () => {
     http.post.mockResolvedValue(paidSummary('160.00', '1000.00'))
     const { update } = setup(makeOrder('finished'))
     fireEvent.click(step().getByRole('button', { name: 'Cobrar y entregar' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Registrar cobro' }))
+    fireEvent.click(await screen.findByRole('radio', { name: 'No' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar cobro' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     update(makeOrder('finished', { balance: '1000.00' }))
     // Pagada después por otro lado: tampoco se abre sola.

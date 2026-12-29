@@ -42,7 +42,7 @@ function makeOrder(
     receivedBy: { id: '00000000-0000-4000-8000-0000000000c3', name: 'Recepción' }, diagnosis: null, mechanic: null, takenBy: null, quoteSentAt: null, statusChangedAt: new Date(), notes: [],
     total: '0.00',
     balance: '0.00',
-    deliveredAt: null, invoice: null,
+    deliveredAt: null, invoice: null, wantsInvoice: null, saleGroup: null,
     createdAt: now,
     updatedAt: now,
     quote: { items, discount, totals: computeTotals(items, discount) },

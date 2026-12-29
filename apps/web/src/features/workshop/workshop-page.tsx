@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useUnsavedChanges } from '@/components/unsaved-changes'
+import { AccountsCard } from '@/features/payments/accounts-card'
 import { readApiError } from '@/lib/api'
 import { logoUrl, useRemoveLogo, useSaveWorkshop, useUploadLogo } from './api'
 import { AppearanceCard } from './appearance-card'
@@ -41,7 +42,7 @@ const toFormValues = (w: Workshop): WorkshopSettingsFormValues => ({
 })
 
 
-/** Lo que solo configura el Administrador, en tres pestañas; cada una guarda lo suyo. */
+/** Lo que solo configura el Administrador, en pestañas; cada una guarda lo suyo. */
 export function WorkshopPage({ workshop, tab, onTab }: { workshop: Workshop; tab: WorkshopTab; onTab: (tab: WorkshopTab) => void }) {
   return (
     <div className="grid min-w-0 gap-6">
@@ -49,11 +50,15 @@ export function WorkshopPage({ workshop, tab, onTab }: { workshop: Workshop; tab
       <Tabs value={tab} onValueChange={(t) => onTab(t as WorkshopTab)} activationMode="manual" className="min-w-0">
         <TabsList aria-label="Secciones de Taller">
           <TabsTrigger value="details">Datos</TabsTrigger>
+          <TabsTrigger value="accounts">Cuentas</TabsTrigger>
           <TabsTrigger value="appearance">Apariencia</TabsTrigger>
           <TabsTrigger value="import">Importar</TabsTrigger>
         </TabsList>
         <TabsContent value="details" className="min-w-0 max-sm:pb-24">
           <DetailsForm workshop={workshop} />
+        </TabsContent>
+        <TabsContent value="accounts" className="min-w-0">
+          <AccountsCard />
         </TabsContent>
         <TabsContent value="appearance" className="min-w-0 max-sm:pb-24">
           <AppearanceCard workshop={workshop} logo={<LogoSection workshop={workshop} />} />

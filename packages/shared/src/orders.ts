@@ -3,6 +3,7 @@ import { customerInputSchema } from './customers.ts'
 import { partUnitSchema } from './inventory.ts'
 import { optionalText } from './fields.ts'
 import { orderInvoiceSchema } from './invoices.ts'
+import { saleGroupSchema } from './sales.ts'
 import { quoteSchema } from './quotes.ts'
 import { vehicleInputSchema } from './vehicles.ts'
 
@@ -257,6 +258,10 @@ export const orderSchema = z.object({
   deliveredAt: z.coerce.date().nullable(),
   /** Factura vigente o en proceso; null si no tiene (o se canceló). */
   invoice: orderInvoiceSchema.nullable(),
+  /** Si el cliente quiere factura; null = no se le ha preguntado. */
+  wantsInvoice: z.boolean().nullable(),
+  /** Qué comprobante le toca (`saleGroup`); null mientras no sea una venta. */
+  saleGroup: saleGroupSchema.nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 })
@@ -312,3 +317,10 @@ export const orderStockLineSchema = z.object({
   stock: z.string(),
 })
 export type OrderStockLine = z.infer<typeof orderStockLineSchema>
+
+/** Una venta en las listas de Facturas, con el día en que se terminó de pagar. */
+export const saleSchema = orderSchema.extend({ paidOn: z.string().nullable() })
+export type Sale = z.infer<typeof saleSchema>
+/** Ventas sin factura. `toInvoice` son todas las que faltan; las otras, las pagadas en el mes. */
+export const salesSchema = z.object({ toInvoice: saleSchema.array(), public: saleSchema.array(), note: saleSchema.array() })
+export type Sales = z.infer<typeof salesSchema>

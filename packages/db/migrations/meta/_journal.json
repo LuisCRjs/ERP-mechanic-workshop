@@ -183,6 +183,13 @@
       "when": 1797606841778,
       "tag": "0025_invoices",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797606842778,
+      "tag": "0026_sale_groups",
+      "breakpoints": true
     }
   ]
 }

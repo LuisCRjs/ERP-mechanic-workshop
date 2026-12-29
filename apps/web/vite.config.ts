@@ -5,6 +5,8 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
+  // Vite no deja correr dos servidores con la misma caché: el experimento usa la suya.
+  cacheDir: process.env.VITE_CACHE_DIR,
   plugins: [
     // Debe ir antes de react(): genera src/routeTree.gen.ts a partir de src/routes.
     tanstackRouter({ target: 'react', autoCodeSplitting: true }),

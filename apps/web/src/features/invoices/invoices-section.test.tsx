@@ -31,7 +31,7 @@ const makeOrder = (extra: Partial<OrderDetail> = {}): OrderDetail => ({
   vehicleId: uid(2), vehicle: { id: uid(2), make: 'Nissan', model: 'Versa', year: 2019, plates: null, vin: null, unitNumber: null },
   mileage: 1, fuelLevel: null, reason: null, belongings: [], otherBelongings: null, damageNotes: null,
   receivedBy: { id: uid(3), name: 'Caja' }, diagnosis: null, mechanic: null, takenBy: null, quoteSentAt: null,
-  statusChangedAt: now, notes: [], total: '1160.00', balance: '0.00', deliveredAt: null, invoice: null, createdAt: now, updatedAt: now,
+  statusChangedAt: now, notes: [], total: '1160.00', balance: '0.00', deliveredAt: null, invoice: null, wantsInvoice: null, saleGroup: null, createdAt: now, updatedAt: now,
   quote: { items: [], discount: { type: 'none' }, totals: computeTotals([], { type: 'none' }) },
   ...extra,
 })
@@ -46,8 +46,8 @@ function setup(order: OrderDetail, { invoices = [] as Invoice[], ready = true, m
     if (url.startsWith('/customers/')) return { data: customer }
     if (url === '/workshop') return { data: workshop }
     if (url.startsWith('/payments/orders/')) {
-      const payment = { id: uid(4), orderId: uid(9), orderNumber: 7, customer: { id: uid(1), name: 'Ana López' }, kind: 'payment', method, amount: '1160.00', paidOn: '2026-12-29', reference: null, notes: null, cancelled: false, cancelReason: null, cancelledAt: null, createdBy: { id: uid(3), name: 'Caja' }, createdAt: now }
-      return { data: { summary: { total: '1160.00', billed: '1160.00', paid: '1160.00', refunded: '0.00', balance: '0.00' }, payments: [payment] } }
+      const payment = { id: uid(4), orderId: uid(9), orderNumber: 7, customer: { id: uid(1), name: 'Ana López' }, kind: 'payment', method, account: null, amount: '1160.00', paidOn: '2026-12-29', reference: null, notes: null, cancelled: false, cancelReason: null, cancelledAt: null, createdBy: { id: uid(3), name: 'Caja' }, createdAt: now }
+      return { data: { summary: { total: '1160.00', billed: '1160.00', paid: '1160.00', refunded: '0.00', balance: '0.00' }, payments: [payment], wantsInvoice: null, suggestedInvoice: null, noteNumber: null } }
     }
     throw new Error(`GET inesperado: ${url}`)
   })

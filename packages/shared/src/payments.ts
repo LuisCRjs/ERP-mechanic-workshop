@@ -2,7 +2,13 @@ import { z } from 'zod'
 import { optionalText } from './fields.ts'
 import { decimalSchema, fromHundredths, toHundredths } from './money.ts'
 import { type OrderStatus, STOCK_ISSUED_STATUSES } from './orders.ts'
-import { type PaymentMethod, paymentMethodSchema, PAYMENT_METHODS } from './suppliers.ts'
+import {
+  bankAccountSchema,
+  collectMethodSchema,
+  CUSTOMER_PAYMENT_METHODS,
+  type CustomerPaymentMethod,
+  customerPaymentMethodSchema,
+} from './sales.ts'
 
 /*
  * Cobros a clientes (módulo `payments`). Todo cobro es de una orden: un anticipo
@@ -55,7 +61,11 @@ export function orderBalance(
 export const customerPaymentInputSchema = z.object({
   kind: customerPaymentKindSchema,
   paidOn: z.iso.date('Fecha inválida'),
-  method: paymentMethodSchema,
+  method: collectMethodSchema,
+  /** A qué cuenta cayó una transferencia o un cheque. */
+  accountId: z.uuid('Elige la cuenta').nullish().transform((v) => v ?? null),
+  /** Si el cliente quiere factura; se guarda en la orden. Vacío = lo que ya se había dicho. */
+  wantsInvoice: z.boolean().nullish().transform((v) => v ?? null),
   amount: decimalSchema({ required: 'Escribe el importe', invalid: 'Importe inválido', max: 10_000_000, allowZero: false }),
   /** Folio de transferencia, últimos dígitos de la tarjeta… */
   reference: optionalText(60),
@@ -75,7 +85,9 @@ export const customerPaymentSchema = z.object({
   customer: z.object({ id: z.uuid(), name: z.string() }),
   kind: customerPaymentKindSchema,
   paidOn: z.string(),
-  method: paymentMethodSchema,
+  method: customerPaymentMethodSchema,
+  /** Cuenta a la que cayó; null si no aplica o no se sabe. */
+  account: bankAccountSchema.pick({ id: true, name: true }).nullable(),
   amount: z.string(),
   reference: z.string().nullable(),
   notes: z.string().nullable(),
@@ -91,6 +103,12 @@ export type CustomerPayment = z.infer<typeof customerPaymentSchema>
 export const orderPaymentsSchema = z.object({
   summary: orderBalanceSchema,
   payments: customerPaymentSchema.array(),
+  /** Si quiere factura; null = no se le ha preguntado. */
+  wantsInvoice: z.boolean().nullable(),
+  /** Lo que ese cliente contestó la última vez, para proponerlo. */
+  suggestedInvoice: z.boolean().nullable(),
+  /** Folio de su nota de venta; null si no se ha hecho. */
+  noteNumber: z.number().int().nullable(),
 })
 export type OrderPayments = z.infer<typeof orderPaymentsSchema>
 
@@ -106,7 +124,7 @@ export const searchCollectionsSchema = z
 export type SearchCollectionsInput = z.output<typeof searchCollectionsSchema>
 
 export const methodTotalsSchema = z.object({
-  method: paymentMethodSchema,
+  method: customerPaymentMethodSchema,
   collected: z.string(),
   refunded: z.string(),
   /** Cobrado − devuelto: lo que debe haber en caja o en el banco. */
@@ -124,10 +142,13 @@ export const collectionsSchema = z.object({
 })
 export type Collections = z.infer<typeof collectionsSchema>
 
-/** Totales por forma de pago (todas, aunque vayan en cero) y el gran total, sin los cancelados. */
+/**
+ * Totales por forma de pago (aunque vayan en cero, menos la "Tarjeta" de antes) y
+ * el gran total, sin los cancelados.
+ */
 export function summarizeCollections(payments: Pick<CustomerPayment, 'kind' | 'method' | 'amount' | 'cancelled'>[]) {
-  const sums = new Map<PaymentMethod, { collected: number; refunded: number }>(
-    PAYMENT_METHODS.map((m) => [m, { collected: 0, refunded: 0 }]),
+  const sums = new Map<CustomerPaymentMethod, { collected: number; refunded: number }>(
+    CUSTOMER_PAYMENT_METHODS.map((m) => [m, { collected: 0, refunded: 0 }]),
   )
   for (const p of payments) {
     if (p.cancelled) continue
@@ -135,6 +156,8 @@ export function summarizeCollections(payments: Pick<CustomerPayment, 'kind' | 'm
     if (p.kind === 'payment') s.collected += toHundredths(p.amount)
     else s.refunded += toHundredths(p.amount)
   }
+  const legacy = sums.get('card')!
+  if (!legacy.collected && !legacy.refunded) sums.delete('card')
   const line = (s: { collected: number; refunded: number }) => ({
     collected: fromHundredths(s.collected),
     refunded: fromHundredths(s.refunded),

@@ -28,9 +28,9 @@ describe('summarizeCollections', () => {
       { kind: 'payment', method: 'cash', amount: '100.50', cancelled: false },
       { kind: 'payment', method: 'cash', amount: '50.00', cancelled: true },
       { kind: 'refund', method: 'cash', amount: '20.25', cancelled: false },
-      { kind: 'payment', method: 'card', amount: '300.00', cancelled: false },
+      { kind: 'payment', method: 'credit_card', amount: '300.00', cancelled: false },
     ])
-    expect(byMethod.map((m) => m.method)).toEqual(['transfer', 'cash', 'check', 'card'])
+    expect(byMethod.map((m) => m.method)).toEqual(['cash', 'credit_card', 'debit_card', 'transfer', 'check'])
     expect(byMethod.find((m) => m.method === 'cash')).toEqual({ method: 'cash', collected: '100.50', refunded: '20.25', net: '80.25' })
     expect(total).toEqual({ collected: '400.50', refunded: '20.25', net: '380.25' })
   })

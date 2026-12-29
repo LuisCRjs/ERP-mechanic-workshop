@@ -6,6 +6,7 @@ import {
   CANCEL_MOTIVE_LABELS,
   formatInvoiceNumber,
   formatMoney,
+  formatSaleNoteNumber,
   formatQuantity,
   INSPECTION_LABELS,
   INSPECTION_RESULT_LABELS,
@@ -15,7 +16,7 @@ import {
   ITEM_KIND_LABELS,
   type ItemSnapshot,
   LABOR_MODE_LABELS,
-  PAYMENT_METHOD_LABELS,
+  CUSTOMER_PAYMENT_METHOD_LABELS,
   type PaymentSnapshot,
   type LaborMode,
   ORDER_STATUS_LABELS,
@@ -82,7 +83,7 @@ const discountText = (d: DiscountSnapshot) =>
       : formatMoney(d.value)
 
 const paymentText = (p: PaymentSnapshot) =>
-  `${CUSTOMER_PAYMENT_KIND_LABELS[p.kind].toLowerCase()} de ${formatMoney(p.amount)} (${PAYMENT_METHOD_LABELS[p.method].toLowerCase()})`
+  `${CUSTOMER_PAYMENT_KIND_LABELS[p.kind].toLowerCase()} de ${formatMoney(p.amount)} (${CUSTOMER_PAYMENT_METHOD_LABELS[p.method].toLowerCase()})`
 
 const PART_STEP_TEXT: Record<Extract<OrderEvent, { action: 'part_tracking' }>['data']['step'], string> = {
   ordered: 'pidió la pieza',
@@ -161,6 +162,10 @@ function summary(event: OrderEvent, rest: OrderEvent[] = []): string {
       return `registró ${event.data.kind === 'refund' ? 'una' : 'un'} ${paymentText(event.data)}`
     case 'payment_cancelled':
       return `canceló ${event.data.kind === 'refund' ? 'la' : 'el'} ${paymentText(event.data)}`
+    case 'invoice_choice':
+      return event.data.wants ? 'anotó que el cliente quiere factura' : 'anotó que el cliente no quiere factura'
+    case 'sale_note_created':
+      return `hizo la nota de venta ${formatSaleNoteNumber(event.data.number)}`
     case 'invoice_issued':
       return `hizo la factura ${formatInvoiceNumber(event.data.number)} por ${formatMoney(event.data.total)}`
     case 'invoice_cancelled':

@@ -76,7 +76,7 @@ describe('Por cobrar', () => {
 describe('Cobros', () => {
   const zero = { collected: '0.00', refunded: '0.00', net: '0.00' }
   const payment = {
-    id: uid(3), orderId: uid(4), orderNumber: 7, customer: { id: uid(5), name: 'Ana' }, kind: 'payment', paidOn: '2026-12-28', method: 'cash',
+    id: uid(3), orderId: uid(4), orderNumber: 7, customer: { id: uid(5), name: 'Ana' }, kind: 'payment', paidOn: '2026-12-28', method: 'cash', account: null,
     amount: '500.00', reference: null, notes: null, createdBy: { id: uid(6), name: 'Laura' }, createdAt: '2026-12-28T18:00:00Z',
     cancelled: false, cancelReason: null, cancelledAt: null,
   }

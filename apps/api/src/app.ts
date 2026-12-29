@@ -219,6 +219,7 @@ export function createApp({ db, auth, version, logRequests, ai = null, photos = 
     ...paymentsUnit(db, users),
     users,
     customers,
+    orderDocument: (actor, orderId) => orders.document(actor, orderId),
     inTransaction: (fn) => db.transaction((tx) => fn(paymentsUnit(tx, users))),
   })
   const invoices = createInvoicesService({

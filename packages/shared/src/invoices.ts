@@ -3,7 +3,7 @@ import { formatMoney, fromHundredths, toHundredths } from './money.ts'
 import { GENERIC_RFC } from './customer-import.ts'
 import { cfdiUseSchema, fiscalNameSchema, isCompanyRfc, postalCodeSchema, taxRegimeSchema, usesFor, regimesFor } from './tax.ts'
 import { itemAmounts, type OrderDiscountInput, type OrderItemInput } from './quotes.ts'
-import type { PaymentMethod } from './suppliers.ts'
+import { type CustomerPaymentMethod, SAT_FORM_OF_METHOD } from './sales.ts'
 
 /*
  * Facturas a clientes (CFDI 4.0 de ingreso, módulo `invoices`). Cada una sale de
@@ -66,21 +66,18 @@ export const PAYMENT_FORM_LABELS: Record<PaymentForm, string> = {
   '99': 'Por definir',
 }
 
-/** Una tarjeta puede ser de crédito o débito: hay que elegir. */
-const FORM_OF_METHOD: Record<PaymentMethod, PaymentForm | null> = { cash: '01', check: '02', transfer: '03', card: null }
-
-/** Cómo pagó: la forma con la que se cobró más. Null si no hay cobros o si fue con tarjeta. */
+/** Cómo pagó: la forma con la que se cobró más. Null si no hay cobros o si no se sabe qué tarjeta fue. */
 export function suggestedPaymentForm(
-  payments: { kind: 'payment' | 'refund'; method: PaymentMethod; amount: string; cancelled: boolean }[],
+  payments: { kind: 'payment' | 'refund'; method: CustomerPaymentMethod; amount: string; cancelled: boolean }[],
 ): PaymentForm | null {
-  const sums = new Map<PaymentMethod, number>()
+  const sums = new Map<CustomerPaymentMethod, number>()
   for (const p of payments) {
     if (p.cancelled) continue
     const sign = p.kind === 'refund' ? -1 : 1
     sums.set(p.method, (sums.get(p.method) ?? 0) + sign * toHundredths(p.amount))
   }
   const [top] = [...sums].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
-  return top ? FORM_OF_METHOD[top[0]] : null
+  return top ? SAT_FORM_OF_METHOD[top[0]] : null
 }
 
 // ── A quién se le factura ────────────────────────────────────────────────────

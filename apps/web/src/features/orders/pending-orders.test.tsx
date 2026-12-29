@@ -25,7 +25,7 @@ function makeOrder(status: OrderStatus, extra: Partial<OrderDetail> = {}): Order
     vehicleId: uid(3), vehicle: { id: uid(3), make: 'Toyota', model: 'Hilux', year: 2018, plates: 'DTB4522', vin: null, unitNumber: null },
     mileage: 1000, fuelLevel: null, reason: 'Ruido', belongings: [], otherBelongings: null, damageNotes: null,
     receivedBy: { id: uid(1), name: 'Sofía' }, diagnosis: null, mechanic: { id: uid(4), name: 'Raúl' }, takenBy: null, quoteSentAt: null,
-    statusChangedAt: now, notes: [], total: '1000.00', balance: '1000.00', deliveredAt: null, invoice: null, createdAt: now, updatedAt: now,
+    statusChangedAt: now, notes: [], total: '1000.00', balance: '1000.00', deliveredAt: null, invoice: null, wantsInvoice: null, saleGroup: null, createdAt: now, updatedAt: now,
     quote: { items: [], discount: { type: 'none' }, totals: computeTotals([], { type: 'none' }) },
     ...extra,
   }
@@ -46,7 +46,7 @@ function setup(listed: OrderDetail, actual = listed) {
 const pay = (server: { order: OrderDetail }, balance: string) =>
   http.post.mockImplementation(async () => {
     server.order = { ...server.order, balance }
-    return { data: { summary: { total: '1000.00', billed: '1000.00', paid: '0.00', refunded: '0.00', balance }, payments: [] } }
+    return { data: { summary: { total: '1000.00', billed: '1000.00', paid: '0.00', refunded: '0.00', balance }, payments: [], wantsInvoice: false, suggestedInvoice: null, noteNumber: null } }
   })
 
 describe('PendingOrders', () => {
@@ -62,7 +62,8 @@ describe('PendingOrders', () => {
     const server = setup(makeOrder('finished'))
     pay(server, '0.00')
     fireEvent.click(await screen.findByRole('button', { name: 'Cobrar y entregar OS-000006' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Registrar cobro' }))
+    fireEvent.click(await screen.findByRole('radio', { name: 'No' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar cobro' }))
     expect(await screen.findByText('La orden pasará de Terminada a Entregada.')).toBeTruthy()
   })
 
@@ -70,7 +71,8 @@ describe('PendingOrders', () => {
     const server = setup(makeOrder('finished'))
     pay(server, '600.00')
     fireEvent.click(await screen.findByRole('button', { name: 'Cobrar y entregar OS-000006' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Registrar cobro' }))
+    fireEvent.click(await screen.findByRole('radio', { name: 'No' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar cobro' }))
     await waitFor(() => expect(http.post).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.queryByText('La orden pasará de Terminada a Entregada.')).toBeNull()

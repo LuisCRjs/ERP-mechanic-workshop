@@ -39,6 +39,10 @@ import {
   type WorkOrder,
   type WorkOrderDetail,
   can,
+  monthRange,
+  saleGroup,
+  type SaleGroup,
+  type Sales,
 } from '@erp/shared'
 import { BusinessError, notFound } from '../../lib/errors.ts'
 import type { SessionUser } from '../../middleware/auth.ts'
@@ -275,6 +279,8 @@ export function createOrdersService({
         balance: orderBalance(r, sums.get(r.id)!).balance,
         deliveredAt: r.deliveredAt,
         invoice: invoiceOf.get(r.id) ?? null,
+        wantsInvoice: r.wantsInvoice,
+        saleGroup: saleGroup({ ...r, invoice: invoiceOf.get(r.id) ?? null }, sums.get(r.id)!),
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
       }
@@ -461,6 +467,21 @@ export function createOrdersService({
       const ids = candidates.filter((o) => toHundredths(orderBalance(o, sums.get(o.id)!).balance) > 0).map((o) => o.id)
       const rows = await repo.getMany(actor.workshopId, ids)
       return (await toOrders(actor, rows)).sort((a, b) => a.deliveredAt!.getTime() - b.deliveredAt!.getTime())
+    },
+
+    /**
+     * Ventas que no tienen factura: todas las que falta facturar, y las pagadas
+     * en el mes que van a público en general o quedan con nota de venta.
+     */
+    async sales(actor: SessionUser, month: string): Promise<Sales> {
+      const { from, to } = monthRange(month)
+      const [paid, wanting] = await Promise.all([payments.lastPaidBetween(actor, from, to), repo.wantingInvoice(actor.workshopId)])
+      const live = await invoices.active(actor, wanting)
+      const ids = [...new Set([...paid, ...wanting.filter((id) => !live.has(id))])]
+      const [rows, sums] = await Promise.all([repo.getMany(actor.workshopId, ids), payments.sums(actor, ids)])
+      const sales = (await toOrders(actor, rows)).map((o) => ({ ...o, paidOn: sums.get(o.id)!.lastPaidOn })).sort((a, b) => b.number - a.number)
+      const group = (g: SaleGroup) => sales.filter((o) => o.saleGroup === g)
+      return { toInvoice: group('to_invoice'), public: group('public'), note: group('note') }
     },
 
     /** Folios de las órdenes (para los movimientos de inventario). */
@@ -721,11 +742,13 @@ export type OrdersService = ReturnType<typeof createOrdersService>
  */
 export function createOrderBilling(repo: OrdersRepo): OrderBilling {
   const toBillable = (r: ServiceOrderRow | null): BillableOrder | null =>
-    r && { id: r.id, number: r.number, status: r.status, total: r.total, customerId: r.customerId }
+    r && { id: r.id, number: r.number, status: r.status, total: r.total, customerId: r.customerId, wantsInvoice: r.wantsInvoice }
   return {
     lock: async (actor, id) => toBillable(await repo.get(actor.workshopId, id, { lock: true })),
     get: async (actor, id) => toBillable(await repo.get(actor.workshopId, id)),
     numbers: (actor, ids) => repo.numbers(actor.workshopId, [...new Set(ids)]),
+    setWantsInvoice: (actor, id, wants) => repo.setWantsInvoice(actor.workshopId, id, wants),
+    lastWantsInvoice: (actor, customerId, exceptId) => repo.lastWantsInvoice(actor.workshopId, customerId, exceptId),
   }
 }
 

@@ -8,6 +8,7 @@ import {
   type Invoice,
   invoiceBlocker,
   type OrderDetail,
+  type SaleGroup,
 } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Ban, Download, FileText, ReceiptText, RefreshCw } from 'lucide-react'
@@ -17,11 +18,21 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useCurrentUser } from '@/features/auth/session'
+import { orderPaymentsQueryOptions, useSetWantsInvoice } from '@/features/payments/api'
+import { InvoiceChoice } from '@/features/payments/invoice-choice'
 import { formatDateTime } from '@/features/orders/format'
 import { readApiError } from '@/lib/api'
 import { invoicePdfUrl, invoiceXmlUrl, orderInvoicesQueryOptions, useCancelInvoice, useRefreshInvoice } from './api'
 import { InvoiceDialog } from './invoice-dialog'
 import { InvoiceStatusText } from './invoice-status'
+
+/** Qué va a pasar con la venta, según lo que contestó y cómo pagó. */
+const GROUP_TEXT: Partial<Record<SaleGroup, string>> = {
+  to_invoice: 'Falta hacer su factura.',
+  public: 'Va en la factura a público en general.',
+  note: 'Queda con nota de venta.',
+  unpaid: 'Se decide cuando termine de pagar.',
+}
 
 /** La factura de la orden: hacerla, descargarla y cancelarla. */
 export function InvoicesSection({ order }: { order: OrderDetail }) {
@@ -30,6 +41,8 @@ export function InvoicesSection({ order }: { order: OrderDetail }) {
   const [issuing, setIssuing] = useState(false)
   const [cancelling, setCancelling] = useState<Invoice | null>(null)
   const blocker = invoiceBlocker(order)
+  const payments = useQuery(orderPaymentsQueryOptions(order.id))
+  const setWants = useSetWantsInvoice(order.id)
 
   return (
     <Card>
@@ -42,6 +55,17 @@ export function InvoicesSection({ order }: { order: OrderDetail }) {
         ) : null}
       </CardHeader>
       <CardContent className="grid gap-4">
+        {!order.invoice && order.status !== 'cancelled' && payments.data ? (
+          <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+            <InvoiceChoice
+              id="order-wants-invoice"
+              value={setWants.isPending ? setWants.variables : payments.data.wantsInvoice}
+              disabled={setWants.isPending}
+              onChange={(wants) => setWants.mutate(wants, { onError: (err) => toast.error(readApiError(err).message) })}
+            />
+            {order.saleGroup && GROUP_TEXT[order.saleGroup] ? <p className="text-sm text-muted-foreground sm:pb-2.5">{GROUP_TEXT[order.saleGroup]}</p> : null}
+          </div>
+        ) : null}
         {isPending ? (
           <p className="text-sm text-muted-foreground">Cargando…</p>
         ) : isError ? (
@@ -52,8 +76,6 @@ export function InvoicesSection({ order }: { order: OrderDetail }) {
               <p className="text-sm text-muted-foreground">Todavía no se puede facturar desde aquí: falta conectar Facturapi.</p>
             ) : blocker && !order.invoice ? (
               <p className="text-sm text-muted-foreground">{blocker}.</p>
-            ) : data.invoices.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Todavía no se factura.</p>
             ) : null}
             {data.invoices.length ? (
               <ul className="grid gap-3" aria-label="Facturas de la orden">

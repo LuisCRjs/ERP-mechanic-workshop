@@ -72,7 +72,7 @@ function itemRows({ quote }: OrderDetail, units: Map<string, string>) {
   })
 }
 
-function vehicleRows(sheet: PdfSheet, { order, vehicle }: OrderDocument) {
+export function drawVehicle(sheet: PdfSheet, { order, vehicle }: OrderDocument) {
   sheet.fields([
     { label: '# Económ.', value: vehicle.unitNumber, share: 20 },
     { label: 'Marca', value: vehicle.make, share: 23 },
@@ -88,14 +88,13 @@ function vehicleRows(sheet: PdfSheet, { order, vehicle }: OrderDocument) {
   ])
 }
 
-function head(sheet: PdfSheet, d: OrderDocument, title: string, details: Labeled[] = []) {
+export function drawHead(
+  sheet: PdfSheet,
+  d: OrderDocument,
+  { title, folio = formatOrderNumber(d.order.number), date = pdfDateTime(d.order.createdAt), details = [] }: { title: string; folio?: string; date?: string; details?: Labeled[] },
+) {
   const { order, workshop, customer } = d
-  sheet.header({
-    logo: d.logo,
-    title,
-    folio: formatOrderNumber(order.number),
-    details: [{ label: 'Fecha', value: pdfDateTime(order.createdAt) }, { label: 'Registró', value: order.receivedBy.name }, ...details],
-  })
+  sheet.header({ logo: d.logo, title, folio, details: [{ label: 'Fecha', value: date }, { label: 'Registró', value: order.receivedBy.name }, ...details] })
   sheet.parties(issuerParty(workshop), {
     name: customer.name,
     lines: [
@@ -107,7 +106,7 @@ function head(sheet: PdfSheet, d: OrderDocument, title: string, details: Labeled
   })
 }
 
-function itemsAndTotals(sheet: PdfSheet, { order, units }: OrderDocument, notes: Labeled[], empty: string) {
+export function drawItemsAndTotals(sheet: PdfSheet, { order, units }: OrderDocument, notes: Labeled[], empty: string) {
   const { items, totals } = order.quote
   sheet.table(COLUMNS, itemRows(order, units), empty)
   if (items.length === 0) return
@@ -129,9 +128,9 @@ export function renderQuotePdf(d: OrderDocument & { now?: Date }): Promise<Buffe
   const { order, workshop, now = new Date() } = d
   const sheet = new PdfSheet({ title: `Cotización ${formatOrderNumber(order.number)}`, workshop })
   const validUntil = new Date(now.getTime() + workshop.quoteValidityDays * 86_400_000)
-  head(sheet, d, 'Cotización de la orden de Servicio', [{ label: 'Válida hasta', value: day.format(validUntil) }])
-  vehicleRows(sheet, d)
-  itemsAndTotals(sheet, d, order.reason ? [{ label: 'Comentarios', value: order.reason }] : [], 'Todavía no se agrega nada.')
+  drawHead(sheet, d, { title: 'Cotización de la orden de Servicio', details: [{ label: 'Válida hasta', value: day.format(validUntil) }] })
+  drawVehicle(sheet, d)
+  drawItemsAndTotals(sheet, d, order.reason ? [{ label: 'Comentarios', value: order.reason }] : [], 'Todavía no se agrega nada.')
   if (workshop.quoteTerms) {
     const height = sheet.font(false, 8).heightOfString(workshop.quoteTerms, { width: sheet.width })
     sheet.ensure(Math.min(height, 200) + 12)
@@ -193,10 +192,10 @@ function signatures(sheet: PdfSheet, { order }: OrderDocument) {
 /** Orden de servicio: la hoja que firma el cliente al dejar el vehículo. */
 export function renderOrderPdf(d: OrderDocument): Promise<Buffer> {
   const sheet = new PdfSheet({ title: `Orden de servicio ${formatOrderNumber(d.order.number)}`, workshop: d.workshop })
-  head(sheet, d, 'Orden de Servicio')
+  drawHead(sheet, d, { title: 'Orden de Servicio' })
   reception(sheet, d)
-  vehicleRows(sheet, d)
-  itemsAndTotals(sheet, d, [{ label: 'Comentarios' }, { label: 'Entregó' }], 'Todavía no se cotiza.')
+  drawVehicle(sheet, d)
+  drawItemsAndTotals(sheet, d, [{ label: 'Comentarios' }, { label: 'Entregó' }], 'Todavía no se cotiza.')
   signatures(sheet, d)
   return sheet.end()
 }

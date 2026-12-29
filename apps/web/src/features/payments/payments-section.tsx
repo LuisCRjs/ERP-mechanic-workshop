@@ -1,16 +1,19 @@
 import {
+  canHaveSaleNote,
   CUSTOMER_PAYMENT_KIND_LABELS,
+  CUSTOMER_PAYMENT_METHOD_LABELS,
   type CustomerPayment,
   type CustomerPaymentKind,
   formatMoney,
+  formatSaleNoteNumber,
   fromHundredths,
+  needsPaymentComplement,
   type OrderDetail,
-  PAYMENT_METHOD_LABELS,
   toHundredths,
   can,
 } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
-import { Ban, HandCoins, Undo2 } from 'lucide-react'
+import { Ban, FileText, HandCoins, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { DataList, SubLine } from '@/components/data-list'
@@ -19,15 +22,17 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentUser } from '@/features/auth/session'
+import { orderInvoicesQueryOptions } from '@/features/invoices/api'
 import { formatDay } from '@/features/inventory/receipts-page'
 import { readApiError } from '@/lib/api'
-import { orderPaymentsQueryOptions, useCancelCustomerPayment } from './api'
+import { orderPaymentsQueryOptions, saleNotePdfUrl, useCancelCustomerPayment, useCreateSaleNote } from './api'
 import { CollectDialog } from './collect-dialog'
 
 /** Cobros de la orden: total, cobrado, lo que debe, la lista y los botones para cobrar o devolver. */
 export function PaymentsSection({ order }: { order: OrderDetail }) {
   const me = useCurrentUser()
   const { data, isPending, isError } = useQuery(orderPaymentsQueryOptions(order.id))
+  const invoices = useQuery({ ...orderInvoicesQueryOptions(order.id), enabled: !!order.invoice }).data?.invoices ?? []
   const [collecting, setCollecting] = useState<CustomerPaymentKind | null>(null)
   const [cancelling, setCancelling] = useState<CustomerPayment | null>(null)
   const canCancel = can(me.role, 'payments.cancel')
@@ -39,7 +44,8 @@ export function PaymentsSection({ order }: { order: OrderDetail }) {
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
         <CardTitle>Cobros</CardTitle>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {data ? <SaleNoteButton order={order} number={data.noteNumber} /> : null}
           {balance < 0 ? (
             <Button variant="outline" onClick={() => setCollecting('refund')}>
               <Undo2 aria-hidden /> Registrar devolución
@@ -88,9 +94,11 @@ export function PaymentsSection({ order }: { order: OrderDetail }) {
                     slot: 'title',
                     cell: (p) => (
                       <>
-                        {CUSTOMER_PAYMENT_KIND_LABELS[p.kind]} · {PAYMENT_METHOD_LABELS[p.method]}
+                        {CUSTOMER_PAYMENT_KIND_LABELS[p.kind]} · {CUSTOMER_PAYMENT_METHOD_LABELS[p.method]}
+                        {p.account ? <SubLine>{p.account.name}</SubLine> : null}
                         {p.reference ? <SubLine>{p.reference}</SubLine> : null}
                         {p.notes ? <SubLine className="whitespace-pre-line">{p.notes}</SubLine> : null}
+                        {needsPaymentComplement(p, invoices) ? <SubLine className="text-warning">Falta el complemento de pago</SubLine> : null}
                         {p.cancelled ? <SubLine className="text-destructive">Cancelado: {p.cancelReason}</SubLine> : null}
                       </>
                     ),
@@ -133,6 +141,30 @@ export function PaymentsSection({ order }: { order: OrderDetail }) {
         <CancelPaymentDialog orderId={order.id} payment={cancelling} onClose={() => setCancelling(null)} />
       </CardContent>
     </Card>
+  )
+}
+
+/** La nota de venta: se hace una vez y después solo se abre. */
+function SaleNoteButton({ order, number }: { order: OrderDetail; number: number | null }) {
+  const create = useCreateSaleNote(order.id)
+  if (number !== null) {
+    return (
+      <Button variant="outline" asChild>
+        <a href={saleNotePdfUrl(order.id)} target="_blank" rel="noreferrer">
+          <FileText aria-hidden /> Ver nota {formatSaleNoteNumber(number)}
+        </a>
+      </Button>
+    )
+  }
+  if (!canHaveSaleNote(order) || order.wantsInvoice || order.invoice) return null
+  return (
+    <Button
+      variant="outline"
+      disabled={create.isPending}
+      onClick={() => create.mutate(undefined, { onError: (err) => toast.error(readApiError(err).message) })}
+    >
+      <FileText aria-hidden /> Hacer nota de venta
+    </Button>
   )
 }
 
