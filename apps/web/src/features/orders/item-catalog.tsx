@@ -4,7 +4,6 @@ import { CheckCircle2, Plus, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useFormContext, type UseFormReturn } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { customerQueryOptions } from '@/features/customers/api'
 import { fetchPart, partsForVehicleQueryOptions } from '@/features/inventory/api'
@@ -12,7 +11,7 @@ import { vehicleQueryOptions } from '@/features/vehicles/api'
 import { YearSelect } from '@/features/vehicles/model-picker'
 import { vehiclePartsQueryOptions } from './api'
 import { type CatalogItem, itemFromPart, itemFromService, partPrice } from './catalog-item'
-import { PartForm } from '@/features/inventory/part-form'
+import { PartDialog } from '@/features/inventory/part-dialog'
 import { PartPicker } from '@/features/inventory/part-picker'
 import { servicePriceLabel } from '@/features/services/services-page'
 import { servicesQueryOptions } from '@/features/services/api'
@@ -188,15 +187,12 @@ export function CatalogPart({
       )}
       {errors.partId ? <p className="text-sm text-destructive">{errors.partId.message}</p> : null}
 
-      <Dialog open={creating !== null} onOpenChange={(o) => !o && setCreating(null)}>
-        <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>Nueva refacción</DialogTitle>
-            <DialogDescription>Llena lo básico; lo demás puede esperar.</DialogDescription>
-          </DialogHeader>
-          {creating !== null ? <PartForm compact defaultName={creating} onSaved={created} onCancel={() => setCreating(null)} /> : null}
-        </DialogContent>
-      </Dialog>
+      <PartDialog
+        defaults={creating === null ? null : { name: creating }}
+        description="Llena lo básico; lo demás puede esperar."
+        onSaved={created}
+        onClose={() => setCreating(null)}
+      />
     </div>
   )
 }

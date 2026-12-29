@@ -31,22 +31,23 @@ export function CustomerDetailPage({ customer }: { customer: Customer }) {
   const editVehicles = can(me.role, 'vehicles.edit')
 
   const details: [string, React.ReactNode][] = [
-    ['Teléfono', customer.phone ? <a href={`tel:${customer.phone}`} className="tabular-nums hover:underline">{formatPhone(customer.phone)}</a> : null],
+    ['Teléfono', customer.phone ? <a href={`tel:${customer.phone}`} className="inline-flex items-center tabular-nums hover:underline touch:min-h-11">{formatPhone(customer.phone)}</a> : null],
     ['Correo', customer.email],
     ['RFC', customer.rfc && <span className="font-mono">{customer.rfc}</span>],
     ['Dirección', customer.address],
     ['Notas', customer.notes],
   ]
+  const filled = details.filter(([, value]) => value)
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <div>
-        <Link to="/customers" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+        <Link to="/customers" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline touch:min-h-11">
           <ArrowLeft className="size-4" aria-hidden /> Clientes
         </Link>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">{customer.name}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">{customer.name}</h1>
         {can(me.role, 'customers.edit') ? (
           <Button variant="outline" onClick={() => setDialog({ kind: 'customer' })}>
             <Pencil aria-hidden /> Editar cliente
@@ -54,18 +55,20 @@ export function CustomerDetailPage({ customer }: { customer: Customer }) {
         ) : null}
       </div>
 
-      <Card>
-        <CardContent>
-          <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-[auto_1fr]">
-            {details.map(([label, value]) => (
-              <div key={label} className="contents">
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd className="whitespace-pre-line">{value || <span className="text-muted-foreground">—</span>}</dd>
-              </div>
-            ))}
-          </dl>
-        </CardContent>
-      </Card>
+      {filled.length ? (
+        <Card>
+          <CardContent>
+            <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-[auto_1fr]">
+              {filled.map(([label, value]) => (
+                <div key={label} className="contents">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="whitespace-pre-line wrap-anywhere">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h2 className="text-lg font-semibold">Vehículos</h2>
@@ -78,7 +81,7 @@ export function CustomerDetailPage({ customer }: { customer: Customer }) {
       <VehiclesTable
         items={vehicles.data?.items}
         status={vehicles.status}
-        emptyMessage="Este cliente todavía no tiene vehículos."
+        empty="Este cliente todavía no tiene vehículos."
         onEdit={editVehicles ? (vehicle) => setDialog({ kind: 'vehicle', vehicle }) : undefined}
         onReceive={showOrders ? (vehicle) => navigate({ to: '/orders/new', search: { vehicleId: vehicle.id } }) : undefined}
       />

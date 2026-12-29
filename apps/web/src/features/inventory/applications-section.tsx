@@ -29,7 +29,7 @@ export function ApplicationsSection({ part, canEdit }: { part: Part; canEdit: bo
               <button
                 type="button"
                 aria-label={`Quitar ${applicationLabel(a)}`}
-                className="rounded-full p-1 hover:bg-muted"
+                className="grid place-items-center rounded-full p-1 hover:bg-muted touch:size-11"
                 onClick={() => remove.mutate({ partId: part.id, id: a.id }, { onError: (e) => toast.error(readApiError(e).message) })}
               >
                 <X className="size-3.5" aria-hidden />

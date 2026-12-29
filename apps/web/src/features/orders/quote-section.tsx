@@ -21,8 +21,8 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { readApiError } from '@/lib/api'
+import { cn } from '@/lib/utils'
 import { orderStockQueryOptions, useDeleteOrderItem, useSetOrderDiscount } from './api'
 import { PackageDialog } from './package-dialog'
 import { ItemForm } from './item-form'
@@ -49,81 +49,83 @@ export function QuoteSection({ order, editable }: { order: OrderDetail; editable
 
   return (
     <Card>
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 max-sm:px-4">
         <CardTitle>Cotización</CardTitle>
-        <div className="flex flex-wrap gap-2">
+        <div role="group" aria-label="Agregar a la cotización" className="flex flex-wrap gap-2 max-sm:w-full">
           {editable ? (
             <>
-              <Button variant="outline" size="sm" onClick={() => setEditing({ mode: 'new', kind: 'part' })}>
-                <Plus aria-hidden /> Refacción
+              <span className="w-full text-sm text-muted-foreground sm:hidden">Agregar a la cotización</span>
+              <Button variant="outline" size="sm" className="max-sm:grow" onClick={() => setEditing({ mode: 'new', kind: 'part' })}>
+                <Plus className="max-sm:hidden" aria-hidden /> Refacción
               </Button>
-              <Button variant="outline" size="sm" onClick={() => setEditing({ mode: 'new', kind: 'labor' })}>
-                <Plus aria-hidden /> Mano de obra
+              <Button variant="outline" size="sm" className="max-sm:grow" onClick={() => setEditing({ mode: 'new', kind: 'labor' })}>
+                <Plus className="max-sm:hidden" aria-hidden /> Mano de obra
               </Button>
-              <Button variant="outline" size="sm" onClick={() => setChoosing(true)}>
-                <Plus aria-hidden /> Paquete
+              <Button variant="outline" size="sm" className="max-sm:grow" onClick={() => setChoosing(true)}>
+                <Plus className="max-sm:hidden" aria-hidden /> Paquete
               </Button>
               {choosing ? <PackageDialog orderId={order.id} onClose={() => setChoosing(false)} /> : null}
             </>
           ) : null}
         </div>
       </CardHeader>
-      <CardContent className="grid gap-6">
+      <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-6 max-sm:gap-4 max-sm:px-4">
         {issued ? (
           <p className="flex items-center gap-2 rounded-md bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
             <Lock className="size-4 shrink-0" aria-hidden />
             El trabajo ya se terminó y la cotización no se puede cambiar. Si necesitas corregirla, regresa la orden a En proceso.
           </p>
         ) : null}
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Descripción</TableHead>
-              <TableHead className="text-right">Cant.</TableHead>
-              <TableHead className="text-right">P. unitario</TableHead>
-              <TableHead className="text-right">Desc.</TableHead>
-              <TableHead className="text-right">Importe</TableHead>
-              <TableHead className="w-20">
-                <span className="sr-only">Acciones</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.length === 0 && editing?.mode !== 'new' ? (
-              <TableRow>
-                <TableCell colSpan={COLUMNS} className="h-20 text-center text-muted-foreground">
-                  Todavía no hay nada en la cotización.
-                  {editable ? ' Agrega refacciones o mano de obra.' : null}
-                </TableCell>
-              </TableRow>
-            ) : null}
-            {items.map((item) => (
-              <Fragment key={item.id}>
-                {editing?.mode === 'edit' && editing.itemId === item.id ? (
+        {items.length === 0 && editing?.mode !== 'new' ? (
+          <p className="border-t pt-4 text-sm text-muted-foreground">
+            Todavía no hay nada en la cotización.{editable ? ' Agrega refacciones o mano de obra.' : null}
+          </p>
+        ) : (
+          // Tabla cuando cabe (576 px) y, si no, un renglón por cosa con su importe a la vista. Es un solo HTML.
+          <div className="@container/quote">
+            <table role="table" aria-label="Cotización" className="w-full text-sm @max-xl/quote:block">
+              <thead role="rowgroup" className="@max-xl/quote:sr-only">
+                <tr role="row" className="border-b">
+                  <Head className="text-left">Descripción</Head>
+                  <Head>Cant.</Head>
+                  <Head>P. unitario</Head>
+                  <Head>Desc.</Head>
+                  <Head>Importe</Head>
+                  <Head className="w-24">
+                    <span className="sr-only">Acciones</span>
+                  </Head>
+                </tr>
+              </thead>
+              <tbody role="rowgroup" className="divide-y @max-xl/quote:block @max-xl/quote:border-y">
+                {items.map((item) => (
+                  <Fragment key={item.id}>
+                    {editing?.mode === 'edit' && editing.itemId === item.id ? (
+                      <FormRow>
+                        <ItemForm orderId={order.id} customerId={order.customerId} vehicleId={order.vehicleId} item={item} onDone={() => setEditing(null)} />
+                      </FormRow>
+                    ) : (
+                      <ItemRow
+                        orderId={order.id}
+                        item={item}
+                        issued={issuedQty.get(item.id) ?? null}
+                        track={trackOf.get(item.id)}
+                        editable={editable && editing === null}
+                        onEdit={() => setEditing({ mode: 'edit', itemId: item.id })}
+                      />
+                    )}
+                  </Fragment>
+                ))}
+                {editing?.mode === 'new' ? (
                   <FormRow>
-                    <ItemForm orderId={order.id} customerId={order.customerId} vehicleId={order.vehicleId} item={item} onDone={() => setEditing(null)} />
+                    <ItemForm key={editing.kind} orderId={order.id} customerId={order.customerId} vehicleId={order.vehicleId} kind={editing.kind} onDone={() => setEditing(null)} />
                   </FormRow>
-                ) : (
-                  <ItemRow
-                    orderId={order.id}
-                    item={item}
-                    issued={issuedQty.get(item.id) ?? null}
-                    track={trackOf.get(item.id)}
-                    editable={editable && editing === null}
-                    onEdit={() => setEditing({ mode: 'edit', itemId: item.id })}
-                  />
-                )}
-              </Fragment>
-            ))}
-            {editing?.mode === 'new' ? (
-              <FormRow>
-                <ItemForm key={editing.kind} orderId={order.id} customerId={order.customerId} vehicleId={order.vehicleId} kind={editing.kind} onDone={() => setEditing(null)} />
-              </FormRow>
-            ) : null}
-          </TableBody>
-        </Table>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        )}
 
-        <div className="flex flex-wrap items-start justify-between gap-6">
+        <div className="flex flex-wrap items-start justify-between gap-6 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)] max-sm:gap-3">
           <DiscountEditor order={order} editable={editable} />
           <Totals order={order} />
         </div>
@@ -132,13 +134,21 @@ export function QuoteSection({ order, editable }: { order: OrderDetail; editable
   )
 }
 
+function Head({ className, ...props }: React.ComponentProps<'th'>) {
+  return <th role="columnheader" scope="col" className={cn('h-10 px-2 text-right font-medium whitespace-nowrap', className)} {...props} />
+}
+
+function Cell({ className, ...props }: React.ComponentProps<'td'>) {
+  return <td role="cell" className={cn('@xl/quote:p-2 @xl/quote:text-right @xl/quote:whitespace-nowrap', className)} {...props} />
+}
+
 function FormRow({ children }: { children: React.ReactNode }) {
   return (
-    <TableRow className="hover:bg-transparent">
-      <TableCell colSpan={COLUMNS} className="py-3 whitespace-normal">
+    <tr role="row" className="@max-xl/quote:block">
+      <td role="cell" colSpan={COLUMNS} className="py-3 @max-xl/quote:block">
         {children}
-      </TableCell>
-    </TableRow>
+      </td>
+    </tr>
   )
 }
 
@@ -167,66 +177,100 @@ function ItemRow({
   async function onDelete() {
     try {
       await remove.mutateAsync(item.id)
-      toast.success('Partida eliminada')
+      toast.success('Se quitó de la cotización')
     } catch (err) {
       toast.error(readApiError(err).message)
       setConfirming(false)
     }
   }
 
-  return (
-    <TableRow>
-      <TableCell className="whitespace-normal">
-        <div className="flex items-start gap-2">
-          <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-label={item.kind === 'part' ? 'Refacción' : 'Mano de obra'} />
-          <span>
-            {item.description}
-            {track ? <PartSituationText part={track} className="ml-2" /> : null}
-            {issued ? (
-              <span className="ml-2 inline-flex items-center gap-1 text-xs text-success">
-                <PackageCheck className="size-3.5" aria-hidden /> Salió del almacén
-                {formatQuantity(issued) !== formatQuantity(item.quantity) ? ` (${formatQuantity(issued)})` : ''}
-              </span>
-            ) : null}
+  const discount = toHundredths(item.discountPercent) ? `${formatQuantity(item.discountPercent)}%` : null
+  const situation =
+    track || issued ? (
+      <>
+        {track ? <PartSituationText part={track} /> : null}
+        {issued ? (
+          <span className="inline-flex items-center gap-1 text-xs text-success">
+            <PackageCheck className="size-3.5" aria-hidden /> Salió del almacén
+            {formatQuantity(issued) !== formatQuantity(item.quantity) ? ` (${formatQuantity(issued)})` : ''}
           </span>
+        ) : null}
+      </>
+    ) : null
+
+  return (
+    <tr
+      role="row"
+      className="transition-colors @xl/quote:hover:bg-muted/50 @max-xl/quote:grid @max-xl/quote:grid-cols-[auto_auto_minmax(0,1fr)_auto] @max-xl/quote:items-baseline @max-xl/quote:py-3"
+    >
+      {/* En renglones, la descripción y la situación de la pieza se acomodan por separado. */}
+      <td role="cell" className="@max-xl/quote:contents @xl/quote:p-2">
+        <div className="flex items-start gap-2 @max-xl/quote:col-span-3 @max-xl/quote:gap-3 @max-xl/quote:text-base @max-xl/quote:font-medium">
+          <Icon
+            className="mt-0.5 size-4 shrink-0 text-muted-foreground @max-xl/quote:mt-1"
+            role="img"
+            aria-label={item.kind === 'part' ? 'Refacción' : 'Mano de obra'}
+          />
+          <span className="min-w-0 wrap-anywhere">{item.description}</span>
         </div>
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
+        {situation ? (
+          <div className="ml-6 flex flex-wrap gap-x-2 @max-xl/quote:col-span-3 @max-xl/quote:col-start-1 @max-xl/quote:row-start-3 @max-xl/quote:ml-7">
+            {situation}
+          </div>
+        ) : null}
+      </td>
+      <Cell className="tabular-nums @max-xl/quote:row-start-2 @max-xl/quote:ml-7 @max-xl/quote:text-muted-foreground">
         {formatQuantity(item.quantity)}
         {hourly ? ' h' : ''}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
+        <span className="@xl/quote:hidden" aria-hidden>
+          &nbsp;×&nbsp;
+        </span>
+      </Cell>
+      <Cell className="tabular-nums @max-xl/quote:row-start-2 @max-xl/quote:text-muted-foreground">
         {formatMoney(item.unitPrice)}
         {hourly ? <span className="text-muted-foreground">/h</span> : null}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {toHundredths(item.discountPercent) ? `${formatQuantity(item.discountPercent)}%` : ''}
-      </TableCell>
-      <TableCell className="text-right font-medium tabular-nums">{formatMoney(item.netAmount)}</TableCell>
-      <TableCell className="text-right whitespace-nowrap">
-        {editable ? (
-          confirming ? (
-            <span className="flex justify-end gap-1">
-              <Button variant="destructive" size="sm" disabled={remove.isPending} onClick={onDelete}>
-                Borrar
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>
-                No
-              </Button>
-            </span>
-          ) : (
-            <>
-              <Button variant="ghost" size="icon" aria-label={`Editar ${item.description}`} onClick={onEdit}>
-                <Pencil aria-hidden />
-              </Button>
-              <Button variant="ghost" size="icon" aria-label={`Borrar ${item.description}`} onClick={() => setConfirming(true)}>
-                <Trash2 aria-hidden />
-              </Button>
-            </>
-          )
+      </Cell>
+      <Cell className="tabular-nums @max-xl/quote:row-start-2 @max-xl/quote:pl-3 @max-xl/quote:empty:hidden">
+        {discount ? (
+          <>
+            {discount}
+            <span className="@xl/quote:hidden"> de descuento</span>
+          </>
         ) : null}
-      </TableCell>
-    </TableRow>
+      </Cell>
+      <Cell className="font-medium tabular-nums @max-xl/quote:col-start-4 @max-xl/quote:row-start-1 @max-xl/quote:pl-3 @max-xl/quote:text-right @max-xl/quote:text-base @max-xl/quote:font-semibold">
+        {formatMoney(item.netAmount)}
+      </Cell>
+      <Cell
+        className={cn(
+          '@max-xl/quote:empty:hidden',
+          confirming
+            ? '@max-xl/quote:col-span-full @max-xl/quote:row-start-4 @max-xl/quote:mt-2'
+            : '@max-xl/quote:col-start-4 @max-xl/quote:row-span-2 @max-xl/quote:row-start-2 @max-xl/quote:-mr-3 @max-xl/quote:self-end @max-xl/quote:justify-self-end',
+        )}
+      >
+        {!editable ? null : confirming ? (
+          <span className="flex items-center justify-end gap-2">
+            <span className="mr-auto text-sm @max-xl/quote:ml-7">¿La quitas?</span>
+            <Button variant="outline" size="sm" onClick={() => setConfirming(false)}>
+              No
+            </Button>
+            <Button variant="destructive" size="sm" disabled={remove.isPending} onClick={onDelete}>
+              Sí, quitar
+            </Button>
+          </span>
+        ) : (
+          <span className="inline-flex text-muted-foreground">
+            <Button variant="ghost" size="icon" aria-label={`Editar ${item.description}`} onClick={onEdit}>
+              <Pencil aria-hidden />
+            </Button>
+            <Button variant="ghost" size="icon" aria-label={`Quitar ${item.description}`} onClick={() => setConfirming(true)}>
+              <Trash2 aria-hidden />
+            </Button>
+          </span>
+        )}
+      </Cell>
+    </tr>
   )
 }
 
@@ -234,19 +278,19 @@ function Totals({ order }: { order: OrderDetail }) {
   const t = order.quote.totals
   const rows: [string, string][] = [
     ['Subtotal', formatMoney(t.subtotal)],
-    ...(toHundredths(t.itemDiscounts) ? [['Descuento en partidas', `-${formatMoney(t.itemDiscounts)}`] as [string, string]] : []),
-    ...(toHundredths(t.orderDiscount) ? [['Descuento global', `-${formatMoney(t.orderDiscount)}`] as [string, string]] : []),
+    ...(toHundredths(t.itemDiscounts) ? [['Descuento por renglón', `-${formatMoney(t.itemDiscounts)}`] as [string, string]] : []),
+    ...(toHundredths(t.orderDiscount) ? [['Descuento general', `-${formatMoney(t.orderDiscount)}`] as [string, string]] : []),
     [`IVA ${IVA_RATE_PERCENT}%`, formatMoney(t.tax)],
   ]
   return (
-    <dl className="ml-auto grid min-w-64 grid-cols-[1fr_auto] gap-x-8 gap-y-1.5 text-sm" aria-label="Totales">
+    <dl className="grid min-w-64 sm:ml-auto grid-cols-[1fr_auto] gap-x-8 gap-y-1.5 text-sm" aria-label="Totales">
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
           <dt className="text-muted-foreground">{label}</dt>
           <dd className="text-right tabular-nums">{value}</dd>
         </div>
       ))}
-      <div className="col-span-2 mt-1 grid grid-cols-subgrid border-t pt-2 text-base font-semibold">
+      <div className="col-span-2 mt-1 grid grid-cols-subgrid border-t pt-2 text-base font-semibold max-sm:pt-3 max-sm:text-lg">
         <dt>Total</dt>
         <dd className="text-right tabular-nums">{formatMoney(t.total)}</dd>
       </div>
@@ -256,7 +300,7 @@ function Totals({ order }: { order: OrderDetail }) {
 
 const DISCOUNT_LABELS = { none: 'Sin descuento', percent: 'Porcentaje', amount: 'Monto' } as const
 
-/** Descuento global: se aplica al subtotal ya con los descuentos por partida, antes del IVA. */
+/** Descuento general: se aplica al subtotal ya con los descuentos por partida, antes del IVA. */
 function DiscountEditor({ order, editable }: { order: OrderDetail; editable: boolean }) {
   const [open, setOpen] = useState(false)
   const current = order.quote.discount
@@ -280,18 +324,18 @@ function DiscountEditor({ order, editable }: { order: OrderDetail; editable: boo
 
   const summary =
     current.type === 'percent'
-      ? `Descuento global: ${formatQuantity(current.value)}%`
+      ? `Descuento general: ${formatQuantity(current.value)}%`
       : current.type === 'amount'
-        ? `Descuento global: ${formatMoney(current.value)}`
-        : 'Sin descuento global'
+        ? `Descuento general: ${formatMoney(current.value)}`
+        : 'Sin descuento general'
 
   if (!open) {
     return (
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      <div className="flex items-center gap-2 text-sm text-muted-foreground max-sm:justify-between">
         {summary}
         {editable ? (
-          <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setOpen(true)}>
-            {current.type === 'none' ? 'Agregar' : 'Cambiar'}
+          <Button variant="link" size="sm" className="px-0" onClick={() => setOpen(true)}>
+            {current.type === 'none' ? 'Agregar descuento' : 'Cambiar descuento'}
           </Button>
         ) : null}
       </div>
@@ -299,7 +343,7 @@ function DiscountEditor({ order, editable }: { order: OrderDetail; editable: boo
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate aria-label="Descuento global" className="grid gap-2">
+    <form onSubmit={onSubmit} noValidate aria-label="Descuento general" className="grid gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex rounded-md border p-0.5" role="radiogroup" aria-label="Tipo de descuento">
           {(['none', ...DISCOUNT_TYPES] as const).map((t) => (
@@ -309,7 +353,7 @@ function DiscountEditor({ order, editable }: { order: OrderDetail; editable: boo
               role="radio"
               aria-checked={type === t}
               onClick={() => form.setValue('type', t)}
-              className="rounded-sm px-3 py-1 text-sm hover:bg-muted aria-checked:bg-primary aria-checked:text-primary-foreground"
+              className="rounded-sm px-3 py-1 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 aria-checked:bg-primary aria-checked:text-primary-foreground"
             >
               {DISCOUNT_LABELS[t]}
             </button>

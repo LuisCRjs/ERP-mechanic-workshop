@@ -47,7 +47,7 @@ export function parseExpenseNumber(text: string): number | null {
 }
 
 export const expenseLineInputSchema = z.object({
-  description: z.string().trim().min(1, 'Escribe el concepto').max(300, 'Máximo 300 caracteres'),
+  description: z.string().trim().min(1, 'Escribe qué es').max(300, 'Máximo 300 caracteres'),
   /** Importe sin IVA. */
   amount: moneySchema('Escribe el importe'),
 })
@@ -71,7 +71,7 @@ export const expenseInputSchema = z
     tax: moneySchema('Escribe el IVA (0 si no lleva)'),
     cfdiUuid: cfdiUuidSchema.nullable().optional(),
     notes: optionalText(500),
-    lines: expenseLineInputSchema.array().min(1, 'Agrega al menos un concepto').max(100, 'Máximo 100 conceptos'),
+    lines: expenseLineInputSchema.array().min(1, 'Agrega al menos un renglón').max(100, 'Máximo 100 renglones'),
   })
   .superRefine((v, ctx) => {
     if (v.paymentTerms === 'credit' && !v.dueOn) {

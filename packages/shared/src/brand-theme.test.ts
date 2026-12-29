@@ -33,6 +33,9 @@ describe('brandPalette', () => {
     // El texto de marca también se lee sobre su propio fondo suave.
     expect(contrastRatio(light['--brand'], light['--brand-soft'])).toBeGreaterThanOrEqual(4.5)
     expect(contrastRatio(dark['--brand'], dark['--brand-soft'])).toBeGreaterThanOrEqual(4.5)
+    // El contorno del teclado se distingue de cualquier fondo: normal, gris y suave.
+    for (const bg of ['#ffffff', '#f5f5f5', light['--brand-soft']]) expect(contrastRatio(light['--ring'], bg)).toBeGreaterThanOrEqual(3)
+    for (const bg of ['#0a0a0a', '#171717', '#262626', dark['--brand-soft']]) expect(contrastRatio(dark['--ring'], bg)).toBeGreaterThanOrEqual(3)
   })
 
   it('aclara en modo oscuro un color casi negro', () => {

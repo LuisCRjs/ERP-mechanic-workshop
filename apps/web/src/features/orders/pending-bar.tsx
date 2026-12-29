@@ -8,7 +8,7 @@ export function PendingBar({ order }: { order: OrderDetail }) {
   const pending = pendingKind(order)
   return (
     <Card className="py-5">
-      <CardContent className="flex flex-wrap items-start justify-between gap-4">
+      <CardContent className="max-sm:px-4 flex flex-wrap items-start justify-between gap-4">
         <dl className="grid min-w-0 flex-1 basis-72 gap-3">
           <Row label="Motivo">{order.reason ?? <span className="text-muted-foreground">Sin motivo anotado.</span>}</Row>
           {order.diagnosis ? (

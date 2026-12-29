@@ -16,13 +16,13 @@ export const expectedText = (r: PartRequest) => `${r.description} × ${formatQua
 export function ExpectedParts({ rows, onAdd }: { rows: PartRequest[]; onAdd: (r: PartRequest) => void }) {
   if (rows.length === 0) return null
   return (
-    <section className="grid gap-2 rounded-lg border p-4 text-sm" aria-label="Piezas que se esperan de este proveedor">
-      <h2 className="font-medium">Piezas que se esperan de este proveedor</h2>
+    <section className="grid min-w-0 gap-2 rounded-xl border bg-card p-4 text-sm shadow-sm sm:px-6" aria-label="Piezas que se esperan de este proveedor">
+      <h2 className="text-base font-semibold">Piezas que se esperan de este proveedor</h2>
       <ul className="grid gap-2">
         {rows.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center justify-between gap-2">
             <span>{expectedText(r)}</span>
-            <Button type="button" variant="outline" size="sm" onClick={() => onAdd(r)}>
+            <Button type="button" variant="outline" onClick={() => onAdd(r)}>
               Agregar a la entrada
             </Button>
           </li>

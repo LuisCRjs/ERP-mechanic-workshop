@@ -1,6 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useCurrentUser } from '@/features/auth/session'
-import { HealthCard } from '@/features/health/health-card'
 import { PendingParts } from '@/features/orders/pending-parts'
 import { DraftOrders } from '@/features/orders/item-drafts'
 import { FloorOrders } from '@/features/orders/work-tracking'
@@ -13,15 +12,12 @@ export const Route = createFileRoute('/_app/')({
 function Inicio() {
   const user = useCurrentUser()
   return (
-    <div className="grid gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Hola, {user.name}</h1>
-      </div>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+      <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">Hola, {user.name}</h1>
       <PendingOrders />
       <DraftOrders />
       <FloorOrders />
       <PendingParts />
-      <HealthCard />
     </div>
   )
 }

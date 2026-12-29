@@ -2,6 +2,8 @@ import { formatMoney, formatPayableNumber, fromHundredths, hundredthsOf, type Pa
 import type { UseFormRegisterReturn } from 'react-hook-form'
 import { Input } from '@/components/ui/input'
 import { formatDay } from '@/features/inventory/receipts-page'
+import { dueText } from '@/lib/dates'
+import { cn } from '@/lib/utils'
 
 /*
  * Reparto de un importe (un pago o una nota de crédito) entre las facturas que
@@ -42,9 +44,9 @@ export function AllocationsTable({
         <thead className="text-left text-muted-foreground">
           <tr>
             <th className="py-1 font-normal">Factura</th>
-            <th className="py-1 font-normal">Vence</th>
-            <th className="py-1 text-right font-normal">Saldo</th>
-            <th className="w-36 py-1 text-right font-normal">Abono</th>
+            <th className="hidden py-1 font-normal sm:table-cell">Vence</th>
+            <th className="py-1 text-right font-normal">Debes</th>
+            <th className="w-28 py-1 sm:w-36 text-right font-normal">Abono</th>
           </tr>
         </thead>
         <tbody>
@@ -55,8 +57,12 @@ export function AllocationsTable({
                 <td className="py-1.5">
                   <span className="font-mono">{formatPayableNumber(p.kind, p.documentNumber)}</span>
                   {p.supplierInvoice ? <span className="text-muted-foreground"> · {p.supplierInvoice}</span> : null}
+                  <span className={cn('block sm:hidden', p.overdue ? 'text-destructive' : 'text-muted-foreground')}>{dueText(p.dueOn)}</span>
                 </td>
-                <td className={p.overdue ? 'text-destructive' : undefined}>{formatDay(p.dueOn)}</td>
+                <td className={cn('hidden sm:table-cell', p.overdue && 'text-destructive')}>
+                  {formatDay(p.dueOn)}
+                  {p.overdue ? <span className="block text-xs">{dueText(p.dueOn)}</span> : null}
+                </td>
                 <td className="text-right tabular-nums">{formatMoney(p.balance)}</td>
                 <td className="py-1.5 pl-2">
                   <Input

@@ -13,13 +13,17 @@ import { type FieldPath, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { Field } from '@/components/field'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
+import { useUnsavedChanges } from '@/components/unsaved-changes'
 import { readApiError } from '@/lib/api'
 import { logoUrl, useRemoveLogo, useSaveWorkshop, useUploadLogo } from './api'
 import { AppearanceCard } from './appearance-card'
 import { ImportSection } from './import-section'
+import { SaveBar, SettingsSection } from './settings-section'
+import { type WorkshopTab } from './workshop-tabs'
 
 const toFormValues = (w: Workshop): WorkshopSettingsFormValues => ({
   name: w.name,
@@ -31,8 +35,34 @@ const toFormValues = (w: Workshop): WorkshopSettingsFormValues => ({
   quoteTerms: w.quoteTerms ?? '',
 })
 
-/** Datos del taller: salen en la cotización y dan los valores por defecto (tarifa por hora). Solo admin. */
-export function WorkshopPage({ workshop }: { workshop: Workshop }) {
+
+/** Lo que solo configura el Administrador, en tres pestañas; cada una guarda lo suyo. */
+export function WorkshopPage({ workshop, tab, onTab }: { workshop: Workshop; tab: WorkshopTab; onTab: (tab: WorkshopTab) => void }) {
+  return (
+    <div className="grid min-w-0 gap-6">
+      <h1 className="text-2xl font-semibold tracking-tight">Taller</h1>
+      <Tabs value={tab} onValueChange={(t) => onTab(t as WorkshopTab)} activationMode="manual" className="min-w-0">
+        <TabsList aria-label="Secciones de Taller">
+          <TabsTrigger value="details">Datos</TabsTrigger>
+          <TabsTrigger value="appearance">Apariencia</TabsTrigger>
+          <TabsTrigger value="import">Importar</TabsTrigger>
+        </TabsList>
+        <TabsContent value="details" className="min-w-0 max-sm:pb-24">
+          <DetailsForm workshop={workshop} />
+        </TabsContent>
+        <TabsContent value="appearance" className="min-w-0 max-sm:pb-24">
+          <AppearanceCard workshop={workshop} logo={<LogoSection workshop={workshop} />} />
+        </TabsContent>
+        <TabsContent value="import" className="min-w-0">
+          <ImportSection />
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}
+
+/** Datos del taller: salen en la cotización y dan los valores de costumbre (tarifa por hora). */
+function DetailsForm({ workshop }: { workshop: Workshop }) {
   const save = useSaveWorkshop()
   const {
     register,
@@ -44,6 +74,8 @@ export function WorkshopPage({ workshop }: { workshop: Workshop }) {
     resolver: zodResolver(workshopSettingsSchema),
     values: toFormValues(workshop),
   })
+
+  const { leaveDialog } = useUnsavedChanges(isDirty, { includeSearch: true })
 
   const onSubmit = handleSubmit(async (data) => {
     try {
@@ -66,22 +98,11 @@ export function WorkshopPage({ workshop }: { workshop: Workshop }) {
   })
 
   return (
-    <div className="grid gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Taller</h1>
-        <p className="text-muted-foreground">Los datos que salen en tus cotizaciones.</p>
-      </div>
-
-      <LogoCard workshop={workshop} />
-      <AppearanceCard workshop={workshop} />
-      <ImportSection />
-
-      <form onSubmit={onSubmit} noValidate className="grid gap-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Datos del taller</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
+    <form onSubmit={onSubmit} noValidate>
+      {leaveDialog}
+      <Card className="gap-0 py-0">
+        <SettingsSection title="Datos del taller" description="Salen en tus cotizaciones.">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <Field id="name" label="Nombre" error={errors.name?.message}>
                 <Input autoComplete="off" {...input('name')} />
@@ -98,40 +119,31 @@ export function WorkshopPage({ workshop }: { workshop: Workshop }) {
             <Field id="rfc" label="RFC (opcional)" error={errors.rfc?.message}>
               <Input autoComplete="off" className="uppercase" {...input('rfc')} />
             </Field>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Cotizaciones</CardTitle>
-            <CardDescription>Escribe los precios sin IVA.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
-            <Field id="laborRate" label="Tarifa de mano de obra por hora (sin IVA)" error={errors.laborRate?.message}>
+          </div>
+        </SettingsSection>
+        <SettingsSection title="Cotizaciones" description="Escribe los precios sin IVA.">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="laborRate" label="Mano de obra por hora" error={errors.laborRate?.message}>
               <Input inputMode="decimal" autoComplete="off" {...input('laborRate')} />
             </Field>
-            <Field id="quoteValidityDays" label="Vigencia de la cotización (días)" error={errors.quoteValidityDays?.message}>
+            <Field id="quoteValidityDays" label="Días que vale la cotización" error={errors.quoteValidityDays?.message}>
               <Input inputMode="numeric" autoComplete="off" {...input('quoteValidityDays')} />
             </Field>
             <div className="sm:col-span-2">
-              <Field id="quoteTerms" label="Condiciones al pie de la cotización (opcional)" error={errors.quoteTerms?.message}>
+              <Field id="quoteTerms" label="Condiciones al pie (opcional)" error={errors.quoteTerms?.message}>
                 <Textarea rows={4} placeholder="Precios sujetos a cambio sin previo aviso…" {...input('quoteTerms')} />
               </Field>
             </div>
-          </CardContent>
-        </Card>
-
-        <div className="flex justify-end">
-          <Button type="submit" disabled={isSubmitting || !isDirty}>
-            {isSubmitting ? 'Guardando…' : 'Guardar cambios'}
-          </Button>
-        </div>
-      </form>
-    </div>
+          </div>
+        </SettingsSection>
+        <SaveBar label="Guardar datos" dirty={isDirty} saving={isSubmitting} onDiscard={() => reset()} />
+      </Card>
+    </form>
   )
 }
 
-function LogoCard({ workshop }: { workshop: Workshop }) {
+/** El logo se guarda al subirlo, no con el botón de la pestaña. */
+function LogoSection({ workshop }: { workshop: Workshop }) {
   const upload = useUploadLogo()
   const remove = useRemoveLogo()
   const fileInput = useRef<HTMLInputElement>(null)
@@ -158,15 +170,11 @@ function LogoCard({ workshop }: { workshop: Workshop }) {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Logo</CardTitle>
-        <CardDescription>Imagen PNG o JPG de máximo 1 MB.</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-wrap items-center gap-6">
-        <div className="flex h-24 w-48 items-center justify-center rounded-md border bg-muted/40">
+    <SettingsSection title="Logo" description="PNG o JPG de máximo 1 MB. Se guarda al subirlo.">
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="flex h-24 w-48 items-center justify-center rounded-md bg-muted">
           {workshop.logoUpdatedAt ? (
-            <img src={logoUrl(workshop.logoUpdatedAt)} alt="Logo del taller" className="max-h-20 max-w-44 object-contain" />
+            <img src={logoUrl(workshop.logoUpdatedAt)} alt="Logo del taller" className="max-h-20 max-w-44 rounded bg-white object-contain p-1" />
           ) : (
             <span className="text-sm text-muted-foreground">Sin logo</span>
           )}
@@ -192,7 +200,7 @@ function LogoCard({ workshop }: { workshop: Workshop }) {
             </Button>
           ) : null}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </SettingsSection>
   )
 }

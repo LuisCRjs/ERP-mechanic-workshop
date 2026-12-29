@@ -3,6 +3,10 @@ const integer = new Intl.NumberFormat('es-MX')
 
 /** "15 dic 2026, 10:41" */
 export const formatDateTime = (d: Date) => dateTime.format(d)
+const shortDateTime = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+/** "15 dic, 10:41 a.m."; de otro año, con el año. */
+export const formatShortDateTime = (d: Date, now = new Date()) =>
+  d.getFullYear() === now.getFullYear() ? shortDateTime.format(d) : dateTime.format(d)
 /** "85,300 km" */
 export const formatMileage = (km: number) => `${integer.format(km)} km`
 

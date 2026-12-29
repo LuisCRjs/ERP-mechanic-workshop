@@ -2,6 +2,12 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* Donde se usa con el dedo (celular o tableta), lo que se toca mide al menos 44 px: `touch:h-11`. */
+@custom-variant touch {
+  @media (width < 40rem), (pointer: coarse) {
+    @slot;
+  }
+}
 
 :root {
   --radius: 0.625rem;
@@ -16,19 +22,19 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.54 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.54 0.215 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --ring: oklch(0.6 0 0);
   /* Color de marca del taller (lo sobreescribe src/lib/theme.ts); sin color, gris. */
   --brand: var(--foreground);
   --brand-soft: var(--muted);
   /* Estados: no dependen del color de marca. */
-  --success: oklch(0.52 0.14 150);
-  --warning: oklch(0.55 0.13 65);
+  --success: oklch(0.5 0.135 150);
+  --warning: oklch(0.53 0.115 65);
 }
 
 .dark {
@@ -49,7 +55,7 @@
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --ring: oklch(0.65 0 0);
   --brand: var(--foreground);
   --brand-soft: var(--muted);
   --success: oklch(0.76 0.15 150);
@@ -88,10 +94,16 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground antialiased;
+  }
+  input:is([type="checkbox"], [type="radio"]) {
+    @apply touch:size-5;
+  }
+  label:has(> input:is([type="checkbox"], [type="radio"]):not(.sr-only)) {
+    @apply touch:min-h-11;
   }
 }
 

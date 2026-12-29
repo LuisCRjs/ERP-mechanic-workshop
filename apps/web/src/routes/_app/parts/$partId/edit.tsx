@@ -18,10 +18,5 @@ function EditPart() {
   const navigate = Route.useNavigate()
   const { data } = useSuspenseQuery(partQueryOptions(partId))
   const toDetail = () => navigate({ to: '/parts/$partId', params: { partId } })
-  return (
-    <div className="grid max-w-4xl gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Editar {data.code}</h1>
-      <PartForm part={data} onSaved={toDetail} onCancel={toDetail} />
-    </div>
-  )
+  return <PartForm part={data} onSaved={toDetail} onCancel={toDetail} />
 }

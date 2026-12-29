@@ -11,11 +11,16 @@ export function SupplierPicker({
   id,
   onPick,
   invalid,
+  'aria-invalid': ariaInvalid,
+  'aria-describedby': describedBy,
   autoFocus,
 }: {
   id: string
   onPick: (s: Supplier) => void
   invalid?: boolean
+  /** Los pone `Field` cuando hay error. */
+  'aria-invalid'?: boolean
+  'aria-describedby'?: string
   autoFocus?: boolean
 }) {
   const [text, setText] = useState('')
@@ -39,7 +44,8 @@ export function SupplierPicker({
           autoComplete="off"
           placeholder="Nombre, razón social o RFC…"
           className="pl-9"
-          aria-invalid={invalid}
+          aria-invalid={invalid || ariaInvalid}
+          aria-describedby={describedBy}
           autoFocus={autoFocus}
           value={text}
           onChange={(e) => setText(e.target.value)}

@@ -113,11 +113,11 @@ function summary(event: OrderEvent, rest: OrderEvent[] = []): string {
         event.data.requested ? `, pedida como «${event.data.requested}»` : ''
       }`
     case 'item_updated':
-      return `modificó la partida «${event.data.item.description}»`
+      return `cambió «${event.data.item.description}» en la cotización`
     case 'item_removed':
-      return `quitó la partida: ${itemText(event.data.item)}`
+      return `quitó de la cotización: ${itemText(event.data.item)}`
     case 'discount_changed':
-      return `cambió el descuento global de ${discountText(event.data.from)} a ${discountText(event.data.to)}`
+      return `cambió el descuento general de ${discountText(event.data.from)} a ${discountText(event.data.to)}`
     case 'mechanic_assigned':
       return event.data.to ? `asignó la orden a ${event.data.to}` : `quitó a ${event.data.from} de la orden`
     case 'diagnosis_updated':
@@ -230,7 +230,7 @@ function Details({ event }: { event: OrderEvent }) {
             </p>
           ) : null}
           {creditBalance ? (
-            <p className="text-muted-foreground">Entregada a crédito con saldo pendiente de {formatMoney(creditBalance)}</p>
+            <p className="text-muted-foreground">Entregada a crédito: quedó a deber {formatMoney(creditBalance)}</p>
           ) : null}
           {stock ? lines('Salieron del almacén', stock.out) : null}
           {stock ? lines('Regresaron al almacén', stock.returned) : null}

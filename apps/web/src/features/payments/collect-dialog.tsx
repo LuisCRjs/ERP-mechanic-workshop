@@ -108,7 +108,7 @@ export function CollectDialog({
       const left = toHundredths(after.balance)
       toast.success(
         `${CUSTOMER_PAYMENT_KIND_LABELS[data.kind]} de ${formatMoney(data.amount)} registrado${refund ? 'a' : ''}` +
-          (left > 0 ? `. Saldo pendiente: ${formatMoney(after.balance)}` : left === 0 ? '. La orden quedó pagada' : ''),
+          (left > 0 ? `. Falta cobrar ${formatMoney(after.balance)}` : left === 0 ? '. La orden quedó pagada' : ''),
       )
       onCollected?.(after.balance)
       onClose()
@@ -128,8 +128,8 @@ export function CollectDialog({
             {refund
               ? `A favor del cliente: ${formatMoney(fromHundredths(-balance))}. Registra el dinero que se le regresa.`
               : balance > 0
-                ? `Saldo pendiente: ${formatMoney(summary.balance)}.`
-                : 'La cotización todavía no tiene saldo: lo que se cobre queda como anticipo.'}
+                ? `Falta cobrar ${formatMoney(summary.balance)}.`
+                : 'Lo que cobres queda como anticipo.'}
           </DialogDescription>
         </DialogHeader>
         <form id="collect-form" onSubmit={onSubmit} noValidate className="grid gap-4">
@@ -158,7 +158,7 @@ export function CollectDialog({
 
           {remaining ? (
             <p className="text-sm text-muted-foreground">
-              Cobro parcial: quedará un saldo pendiente de <span className="font-medium text-foreground">{formatMoney(remaining)}</span>.
+              Van a quedar a deber <span className="font-medium text-foreground">{formatMoney(remaining)}</span>.
             </p>
           ) : null}
 

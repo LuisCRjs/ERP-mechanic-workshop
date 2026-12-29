@@ -3,6 +3,7 @@ import {
   Building2,
   Banknote,
   Car,
+  CarFront,
   ClipboardList,
   HandCoins,
   House,
@@ -21,10 +22,16 @@ import {
 } from 'lucide-react'
 
 export type NavItem = { to: string; label: string; icon: LucideIcon; permission?: Permission }
-export type NavSection = { id: string; label: string; items: NavItem[] }
+/** `defaultOpen`: abierta mientras el usuario no la cierre. */
+export type NavSection = { id: string; label: string; items: NavItem[]; defaultOpen?: boolean }
 
-/** Fuera de las secciones, arriba de todo. */
-export const HOME_ITEM: NavItem = { to: '/', label: 'Inicio', icon: House }
+/** Lo de todos los días en el mostrador: siempre a la vista, arriba de las secciones. */
+export const DAILY_ITEMS: NavItem[] = [
+  { to: '/', label: 'Inicio', icon: House },
+  { to: '/orders', label: 'Órdenes', icon: ClipboardList, permission: 'orders.use' },
+  { to: '/customers', label: 'Clientes', icon: Users },
+  { to: '/vehicles', label: 'Vehículos', icon: Car },
+]
 
 /** Lo único que ve el mecánico, en el menú y por dirección. */
 export const MECHANIC_ITEMS: NavItem[] = [
@@ -32,26 +39,15 @@ export const MECHANIC_ITEMS: NavItem[] = [
   { to: '/parts', label: 'Refacciones', icon: Package },
 ]
 
-/** La búsqueda (ícono arriba del menú) abre la Consulta por placas o vehículo. */
-export const SEARCH_ITEM = { to: '/lookup', label: 'Consulta: buscar refacciones por placas o vehículo' } as const
-
 /**
  * Secciones del menú lateral, en orden. Cada opción pide el mismo permiso que su
  * pantalla; una sección sin opciones para el rol no se muestra.
  */
 export const NAV_SECTIONS: NavSection[] = [
   {
-    id: 'service',
-    label: 'Servicio',
-    items: [
-      { to: '/orders', label: 'Órdenes', icon: ClipboardList, permission: 'orders.use' },
-      { to: '/customers', label: 'Clientes', icon: Users },
-      { to: '/vehicles', label: 'Vehículos', icon: Car },
-    ],
-  },
-  {
     id: 'cash',
     label: 'Caja',
+    defaultOpen: true,
     items: [
       { to: '/collections', label: 'Cobros', icon: HandCoins, permission: 'payments.collect' },
       { to: '/receivables', label: 'Por cobrar', icon: ReceiptText, permission: 'payments.collect' },
@@ -62,6 +58,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: 'Inventario',
     items: [
       { to: '/parts', label: 'Refacciones', icon: Package },
+      { to: '/lookup', label: 'Refacciones por vehículo', icon: CarFront },
       { to: '/receipts', label: 'Entradas', icon: PackagePlus, permission: 'inventory.edit' },
       { to: '/services', label: 'Servicios', icon: Wrench },
       { to: '/packages', label: 'Paquetes', icon: ListChecks },
@@ -97,7 +94,7 @@ export function sectionsFor(role: Role): NavSection[] {
 }
 
 /** Opciones sueltas arriba del menú; la primera es el inicio del rol y lleva el contador. */
-export const topItemsFor = (role: Role) => (role === 'mechanic' ? MECHANIC_ITEMS : [HOME_ITEM])
+export const topItemsFor = (role: Role) => (role === 'mechanic' ? MECHANIC_ITEMS : DAILY_ITEMS.filter((i) => allowed(i, role)))
 
 /** La opción está activa en su ruta y en las de abajo (`/orders/123`), salvo Inicio, que es exacta. */
 export const isActive = (to: string, pathname: string) =>
@@ -106,3 +103,6 @@ export const isActive = (to: string, pathname: string) =>
 /** El mecánico solo entra a lo suyo; los demás roles los revisa cada pantalla. */
 export const canVisit = (role: Role, pathname: string) =>
   role !== 'mechanic' || MECHANIC_ITEMS.some((i) => isActive(i.to, pathname))
+
+/** El buscador general junta órdenes, vehículos, clientes y refacciones: es del mostrador. */
+export const canSearch = (role: Role) => can(role, 'orders.use')

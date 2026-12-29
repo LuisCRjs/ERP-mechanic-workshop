@@ -95,7 +95,7 @@ function fillReception() {
 
 /** Abre la sección contraída y elige el nivel de gasolina. */
 function pickFuel(label: string) {
-  fireEvent.click(screen.getByText('Gasolina, inventario y daños'))
+  fireEvent.click(screen.getByText('Gasolina, objetos y golpes'))
   fireEvent.click(screen.getByLabelText(label))
 }
 
@@ -113,7 +113,7 @@ describe('OrderNewPage', () => {
   it('los detalles empiezan contraídos y su resumen refleja lo capturado', async () => {
     mockApi()
     renderPage()
-    const details = (await screen.findByText('Gasolina, inventario y daños')).closest('details')!
+    const details = (await screen.findByText('Gasolina, objetos y golpes')).closest('details')!
     expect(details.open).toBe(false)
     expect(screen.getByText('Sin datos')).toBeTruthy()
     pickFuel('3/4')
@@ -130,7 +130,7 @@ describe('OrderNewPage', () => {
     await search('abc')
     fireEvent.click(await screen.findByRole('button', { name: /Nissan Versa 2019/ }))
 
-    expect(await screen.findByText(/Último kilometraje registrado/)).toBeTruthy()
+    expect((await screen.findByText('Última visita')).nextElementSibling?.textContent).toBe('100,000 km')
     expect(screen.getByText(/ya tiene una orden abierta/)).toBeTruthy()
     expect(screen.getByRole('link', { name: 'OS-000007' })).toBeTruthy()
 
@@ -172,11 +172,11 @@ describe('OrderNewPage', () => {
       }),
     )
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: /no está registrado: dar de alta/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Dar de alta un vehículo/ }))
     typeInto('Marca', 'Mazda')
     typeInto('Modelo', '3')
     typeInto('Placas (opcional)', 'xyz-987')
-    fireEvent.click(screen.getByRole('button', { name: /nuevo cliente/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Dar de alta un cliente/ }))
     typeInto('Nombre o razón social', 'Carla Nueva')
     typeInto('Teléfono', '55 9988 7766')
     typeInto('Dirección (opcional)', 'Calle 1')
@@ -207,7 +207,7 @@ describe('OrderNewPage', () => {
   it('el vehículo nuevo exige dueño', async () => {
     mockApi()
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: /no está registrado: dar de alta/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Dar de alta un vehículo/ }))
     typeInto('Marca', 'Mazda')
     typeInto('Modelo', '3')
     fillReception()

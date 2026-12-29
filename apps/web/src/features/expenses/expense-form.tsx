@@ -10,10 +10,8 @@ import {
   expenseInputSchema,
   expenseTax,
   formatExpenseNumber,
-  formatMoney,
   fromHundredths,
   hundredthsOf,
-  PAYMENT_TERMS_LABELS,
   toHundredths,
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -21,16 +19,19 @@ import { AlertTriangle, Plus, Sparkles, X } from 'lucide-react'
 import { useState } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
-import { Field } from '@/components/field'
+import { errorProps, Field, FieldError } from '@/components/field'
+import { FormActions } from '@/components/form-actions'
+import { FormCard, FormHeader, FormPart, formPageClass } from '@/components/form-page'
 import { NativeSelect } from '@/components/native-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { useUnsavedChanges } from '@/components/unsaved-changes'
 import { matchCfdi, proposeParts } from '@/features/inventory/api'
 import type { CfdiInvoice } from '@/features/inventory/cfdi'
 import { CfdiButton } from '@/features/inventory/cfdi-import'
 import { showServerErrors } from '@/features/orders/server-errors'
-import { InvoiceSource, PdfNotice, readFromText, SupplierField, useSupplierDocument, invoiceTax, useIncomingInvoice } from '@/features/suppliers/supplier-document'
+import { DocumentTotals, InvoiceSource, PaymentTermsField, PdfNotice, readFromText, SupplierField, useSupplierDocument, invoiceTax, useIncomingInvoice } from '@/features/suppliers/supplier-document'
 import { today } from '@/lib/dates'
 import { expenseByCfdi, useSaveExpense } from './api'
 
@@ -83,26 +84,28 @@ export function ExpenseForm({
           notes: '',
           lines: [{ description: '', amount: '' }],
         },
+    shouldFocusError: false,
   })
   const {
     register,
     control,
     watch,
     setValue,
-    formState: { errors, isSubmitting },
+    formState: { errors, isDirty, isSubmitting },
   } = form
+  const { allowLeaving, leaveDialog } = useUnsavedChanges(isDirty)
   const { fields, append, remove, replace } = useFieldArray({ control, name: 'lines' })
   const doc = useSupplierDocument(
     {
       setSupplierId: (id) => {
-        setValue('supplierId', id)
+        setValue('supplierId', id, { shouldDirty: true })
         form.clearErrors('supplierId')
       },
       terms: {
         date: () => form.getValues('spentOn'),
         set: (terms, dueOn) => {
-          setValue('paymentTerms', terms)
-          setValue('dueOn', dueOn)
+          setValue('paymentTerms', terms, { shouldDirty: true })
+          setValue('dueOn', dueOn, { shouldDirty: true })
         },
       },
     },
@@ -167,6 +170,7 @@ export function ExpenseForm({
     try {
       const saved = await save.mutateAsync({ id: expense?.id, data })
       toast.success(expense ? 'Gasto actualizado' : `Gasto ${formatExpenseNumber(saved.number)} registrado`)
+      allowLeaving()
       onSaved(saved)
     } catch (err) {
       showServerErrors(err, form.setError)
@@ -174,10 +178,15 @@ export function ExpenseForm({
   })
 
   return (
-    <form onSubmit={onSubmit} noValidate aria-label="Gasto" className="grid gap-6">
-      {!expense ? (
-        <InvoiceSource button={<CfdiButton onLoaded={(invoice, match) => void applyInvoice(invoice, { match })} />} cfdiUuid={cfdiUuid} hint="o captura el gasto a mano." />
-      ) : null}
+    <form onSubmit={onSubmit} noValidate aria-label="Gasto" className={formPageClass}>
+      <FormHeader
+        back={{ to: '/expenses', label: 'Gastos' }}
+        title={expense ? <>Editar gasto <span className="font-mono">{formatExpenseNumber(expense.number)}</span></> : 'Nuevo gasto'}
+      >
+        {expense ? null : (
+          <InvoiceSource button={<CfdiButton onLoaded={(invoice, match) => void applyInvoice(invoice, { match })} />} cfdiUuid={cfdiUuid} />
+        )}
+      </FormHeader>
 
       <PdfNotice doc={doc}>
         La IA leyó esta factura del PDF. Revisa qué incluye, los importes y el IVA antes de guardar.
@@ -198,129 +207,110 @@ export function ExpenseForm({
         </div>
       ) : null}
 
-      <section className="grid gap-4 sm:grid-cols-6">
-        <div className="sm:col-span-3">
-          <SupplierField id="expense-supplier" doc={doc} error={errors.supplierId?.message} />
-        </div>
-        <div className="sm:col-span-2">
-          <Field id="expense-category" label="Categoría" error={errors.category?.message}>
-            <NativeSelect id="expense-category" {...register('category')}>
-              {EXPENSE_CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {EXPENSE_CATEGORY_LABELS[c]}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-        </div>
-        <div className="sm:col-span-1">
-          <Field id="expense-spentOn" label="Fecha" error={errors.spentOn?.message}>
-            <Input id="expense-spentOn" type="date" {...register('spentOn')} />
-          </Field>
-        </div>
-      </section>
-
-      <section className="grid gap-4 sm:grid-cols-6">
-        <fieldset className="grid gap-2 sm:col-span-2">
-          <legend className="mb-2 text-sm font-medium">Pago</legend>
-          <div className="flex gap-4 text-sm">
-            {(['cash', 'credit'] as const).map((t) => (
-              <label key={t} className="flex items-center gap-2">
-                <input type="radio" name="paymentTerms" checked={terms === t} onChange={() => doc.setTerms(t)} />
-                {PAYMENT_TERMS_LABELS[t]}
-              </label>
-            ))}
-          </div>
-          {terms === 'credit' ? <p className="text-xs text-muted-foreground">Lo verás en Por pagar hasta que lo pagues.</p> : null}
-        </fieldset>
-        {terms === 'credit' ? (
-          <div className="sm:col-span-2">
-            <Field id="expense-dueOn" label="Vence" error={errors.dueOn?.message}>
-              <Input id="expense-dueOn" type="date" {...register('dueOn')} />
-            </Field>
-          </div>
-        ) : null}
-        <div className="sm:col-span-2">
-          <Field id="expense-supplierInvoice" label="Factura (opcional)" error={errors.supplierInvoice?.message}>
-            <Input id="expense-supplierInvoice" autoComplete="off" {...register('supplierInvoice')} />
-          </Field>
-        </div>
-      </section>
-
-      <section className="grid gap-3" aria-label="Conceptos">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-medium">Conceptos</h2>
-          <Button type="button" variant="outline" size="sm" onClick={() => append({ description: '', amount: '' })}>
-            <Plus aria-hidden /> Agregar concepto
-          </Button>
-        </div>
-        {fields.map((f, i) => (
-          <div key={f.id} className="grid grid-cols-[1fr_10rem_auto] items-start gap-2">
-            <div>
-              <Input
-                aria-label={`Concepto ${i + 1}`}
-                placeholder="Gasolina, comida, torneado de discos…"
-                aria-invalid={!!errors.lines?.[i]?.description}
-                {...register(`lines.${i}.description`)}
-              />
-              {errors.lines?.[i]?.description ? <p className="mt-1 text-xs text-destructive">{errors.lines[i]?.description?.message}</p> : null}
+      <FormCard>
+        <FormPart title="Factura">
+          <div className="grid grid-cols-2 items-start gap-4 sm:grid-cols-6">
+            <div className="col-span-2 min-w-0 sm:col-span-3">
+              <SupplierField id="expense-supplier" doc={doc} error={errors.supplierId?.message} />
             </div>
-            <div>
-              <Input
-                aria-label={`Importe sin IVA ${i + 1}`}
-                inputMode="decimal"
-                placeholder="$0.00"
-                className="text-right"
-                aria-invalid={!!errors.lines?.[i]?.amount}
-                {...register(`lines.${i}.amount`)}
-              />
-              {errors.lines?.[i]?.amount ? <p className="mt-1 text-xs text-destructive">{errors.lines[i]?.amount?.message}</p> : null}
+            <div className="col-span-2 sm:col-span-3">
+              <Field id="expense-category" label="Categoría" error={errors.category?.message}>
+                <NativeSelect id="expense-category" {...register('category')}>
+                  {EXPENSE_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {EXPENSE_CATEGORY_LABELS[c]}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
             </div>
-            <Button type="button" variant="ghost" size="icon" aria-label={`Quitar concepto ${i + 1}`} disabled={fields.length === 1} onClick={() => remove(i)}>
-              <X aria-hidden />
+            <div className="sm:col-span-3">
+              <Field id="expense-supplierInvoice" label="Número (opcional)" error={errors.supplierInvoice?.message}>
+                <Input id="expense-supplierInvoice" autoComplete="off" {...register('supplierInvoice')} />
+              </Field>
+            </div>
+            <div className="sm:col-span-3">
+              <Field id="expense-spentOn" label="Fecha" error={errors.spentOn?.message}>
+                <Input id="expense-spentOn" type="date" {...register('spentOn')} />
+              </Field>
+            </div>
+            <div className="col-span-2 sm:col-span-3">
+              <PaymentTermsField doc={doc} terms={terms}>
+                {terms === 'credit' ? <p className="text-sm text-muted-foreground">Lo verás en Por pagar hasta que lo pagues.</p> : null}
+              </PaymentTermsField>
+            </div>
+            {terms === 'credit' ? (
+              <div className="max-sm:col-span-2 sm:col-span-3">
+                <Field id="expense-dueOn" label="Vence" error={errors.dueOn?.message}>
+                  <Input id="expense-dueOn" type="date" {...register('dueOn')} />
+                </Field>
+              </div>
+            ) : null}
+          </div>
+        </FormPart>
+
+        <FormPart
+          title="Qué se compró"
+          action={
+            <Button type="button" variant="outline" onClick={() => append({ description: '', amount: '' })}>
+              <Plus aria-hidden /> Agregar renglón
             </Button>
-          </div>
-        ))}
-        {errors.lines?.message || errors.lines?.root?.message ? (
-          <p className="text-sm text-destructive">{errors.lines.message ?? errors.lines.root?.message}</p>
-        ) : null}
+          }
+        >
+          <ul className="grid gap-3">
+            {fields.map((f, i) => {
+              const err = errors.lines?.[i]
+              const id = `expense-line-${i}`
+              return (
+                <li key={f.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_auto]">
+                  <div className="grid gap-1.5 max-sm:col-span-2">
+                    <Input
+                      aria-label={`Descripción ${i + 1}`}
+                      placeholder="Gasolina, comida, torneado de discos…"
+                      {...errorProps(`${id}-description`, err?.description)}
+                      {...register(`lines.${i}.description`)}
+                    />
+                    <FieldError id={`${id}-description`}>{err?.description?.message}</FieldError>
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Input
+                      aria-label={`Importe sin IVA ${i + 1}`}
+                      inputMode="decimal"
+                      placeholder="$0.00 sin IVA"
+                      className="text-right"
+                      {...errorProps(`${id}-amount`, err?.amount)}
+                      {...register(`lines.${i}.amount`)}
+                    />
+                    <FieldError id={`${id}-amount`}>{err?.amount?.message}</FieldError>
+                  </div>
+                  <Button type="button" variant="ghost" size="icon" aria-label={`Quitar renglón ${i + 1}`} disabled={fields.length === 1} onClick={() => remove(i)}>
+                    <X aria-hidden />
+                  </Button>
+                </li>
+              )
+            })}
+          </ul>
+          <FieldError id="expense-lines">{errors.lines?.message ?? errors.lines?.root?.message}</FieldError>
+          <DocumentTotals
+            id="expense-tax"
+            subtotal={subtotal}
+            total={total}
+            totalLabel="Total"
+            taxField={register('tax')}
+            taxError={errors.tax?.message}
+            onStandardTax={() => setValue('tax', expenseTax(fromHundredths(subtotal)), { shouldDirty: true, shouldValidate: !!errors.tax })}
+          />
+        </FormPart>
 
-        <div className="ml-auto grid w-full max-w-sm gap-2 text-sm">
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Subtotal</span>
-            <span className="tabular-nums">{formatMoney(fromHundredths(subtotal))}</span>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <label htmlFor="expense-tax" className="text-muted-foreground">
-              IVA
-            </label>
-            <span className="flex items-center gap-1">
-              <Button type="button" variant="ghost" size="sm" onClick={() => setValue('tax', expenseTax(fromHundredths(subtotal)))}>
-                16%
-              </Button>
-              <Input id="expense-tax" inputMode="decimal" className="w-32 text-right" aria-invalid={!!errors.tax} {...register('tax')} />
-            </span>
-          </div>
-          {errors.tax ? <p className="text-right text-xs text-destructive">{errors.tax.message}</p> : null}
-          <div className="flex justify-between border-t pt-2 font-semibold">
-            <span>Total</span>
-            <span className="tabular-nums">{formatMoney(fromHundredths(total))}</span>
-          </div>
-        </div>
-      </section>
+        <FormPart>
+          <Field id="expense-notes" label="Notas (opcional)" error={errors.notes?.message}>
+            <Textarea id="expense-notes" rows={2} {...register('notes')} />
+          </Field>
+        </FormPart>
+      </FormCard>
 
-      <Field id="expense-notes" label="Notas (opcional)" error={errors.notes?.message}>
-        <Textarea id="expense-notes" rows={2} {...register('notes')} />
-      </Field>
-
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancelar
-        </Button>
-        <Button type="submit" disabled={isSubmitting}>
-          {expense ? 'Guardar cambios' : 'Registrar gasto'}
-        </Button>
-      </div>
+      <FormActions control={control} submitting={isSubmitting} submitLabel={expense ? 'Guardar cambios' : 'Registrar gasto'} onCancel={onCancel} />
+      {leaveDialog}
     </form>
   )
 }

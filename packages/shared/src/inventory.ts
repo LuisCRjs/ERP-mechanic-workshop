@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { optional, optionalText, queryBool } from './fields.ts'
-import { costSchema, marginSchema, moneySchema, stockQuantitySchema } from './money.ts'
+import { costSchema, formatQuantity, marginSchema, moneySchema, stockQuantitySchema } from './money.ts'
 import { paymentTermsSchema } from './suppliers.ts'
 import { vehicleYearSchema } from './vehicles.ts'
 
@@ -22,6 +22,20 @@ export const PART_UNIT_LABELS: Record<PartUnit, string> = {
   meter: 'Metro',
   kilogram: 'Kilo',
 }
+const PART_UNIT_PLURALS: Record<PartUnit, string> = {
+  piece: 'piezas',
+  pair: 'pares',
+  set: 'juegos',
+  kit: 'kits',
+  liter: 'litros',
+  meter: 'metros',
+  kilogram: 'kilos',
+}
+/** La unidad como se dice con esa cantidad: "pieza" solo con 1; "piezas" con 0, 1.5 o 10. */
+export const partUnitText = (quantity: string, unit: PartUnit) =>
+  Math.abs(Number(quantity)) === 1 ? PART_UNIT_LABELS[unit].toLowerCase() : PART_UNIT_PLURALS[unit]
+/** Cantidad con su unidad: "36 litros", "1 juego". */
+export const formatPartQuantity = (quantity: string, unit: PartUnit) => `${formatQuantity(quantity)} ${partUnitText(quantity, unit)}`
 /** ClaveUnidad del SAT que se propone al crear la refacción (CFDI, slice 11). */
 export const PART_UNIT_SAT_KEYS: Record<PartUnit, string> = {
   piece: 'H87',

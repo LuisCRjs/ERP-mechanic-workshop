@@ -20,11 +20,12 @@ import { ArrowLeft, Ban, HandCoins } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
+import { DataList, SubLine } from '@/components/data-list'
+import { Summary, SummaryItem, Totals } from '@/components/summary'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentUser } from '@/features/auth/session'
 import { formatDay } from '@/features/inventory/receipts-page'
@@ -32,11 +33,10 @@ import { showServerErrors } from '@/features/orders/server-errors'
 import { readApiError } from '@/lib/api'
 import { payablesQueryOptions, useApplyCreditNote, useCancelCreditNote } from './api'
 import { AllocationsTable, allocatedTotal, distribute } from './allocations'
-import { Stat } from './payables-page'
 
 const dateTime = new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short' })
 
-/** Nota de crédito: conceptos (devoluciones y descuentos), a qué se abonó y lo que queda a favor. */
+/** Nota de crédito: renglones (devoluciones y descuentos), a qué se abonó y lo que queda a favor. */
 export function CreditNoteDetailPage({ note }: { note: CreditNote }) {
   const me = useCurrentUser()
   const [applying, setApplying] = useState(false)
@@ -46,30 +46,30 @@ export function CreditNoteDetailPage({ note }: { note: CreditNote }) {
   const returnsParts = note.lines.some((l) => l.kind === 'return')
 
   return (
-    <div className="grid gap-6">
-      <Link to="/credit-notes" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+    <div className="grid grid-cols-1 gap-4 sm:gap-6">
+      <Link to="/credit-notes" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline touch:min-h-11 justify-self-start">
         <ArrowLeft className="size-4" aria-hidden /> Notas de crédito
       </Link>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="grid gap-1">
-          <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight">
+          <h1 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xl font-semibold tracking-tight">
             Nota de crédito <span className="font-mono">{folio}</span>
             {note.cancelled ? <Badge variant="destructive">Cancelada</Badge> : null}
           </h1>
           <p className="text-muted-foreground">
             {formatDay(note.issuedOn)}
             {' · '}
-            <Link to="/suppliers/$supplierId" params={{ supplierId: note.supplier.id }} className="hover:underline">
+            <Link to="/suppliers/$supplierId" params={{ supplierId: note.supplier.id }} className="inline-flex items-center hover:underline touch:min-h-11">
               {note.supplier.name}
             </Link>
             {note.supplierInvoice ? ` · folio ${note.supplierInvoice}` : ''}
           </p>
         </div>
         {note.cancelled ? null : (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {hasAvailable ? (
               <Button onClick={() => setApplying(true)}>
-                <HandCoins aria-hidden /> Aplicar saldo a favor
+                <HandCoins aria-hidden /> Usar lo que hay a favor
               </Button>
             ) : null}
             {can(me.role, 'suppliers.cancel') ? (
@@ -81,66 +81,54 @@ export function CreditNoteDetailPage({ note }: { note: CreditNote }) {
         )}
       </div>
 
-      <div className="flex flex-wrap gap-4">
-        <Stat label="Total" value={formatMoney(note.total)} />
-        <Stat label="Abonado a facturas" value={formatMoney(note.applied)} />
-        <Stat label="A favor" value={formatMoney(note.available)} />
-      </div>
+      <Summary>
+        <SummaryItem label="Total" value={formatMoney(note.total)} />
+        <SummaryItem label="Usado en facturas" value={formatMoney(note.applied)} />
+        <SummaryItem label="A favor" value={formatMoney(note.available)} />
+      </Summary>
 
-      <div className="rounded-lg border bg-background">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Concepto</TableHead>
-              <TableHead>Tipo</TableHead>
-              <TableHead className="text-right">Importe sin IVA</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {note.lines.map((l, i) => (
-              <TableRow key={i}>
-                <TableCell>
-                  {l.description}
-                  {l.kind === 'return' && l.part ? (
-                    <div className="text-xs text-muted-foreground">
-                      {formatQuantity(l.quantity ?? '0')} × {l.part.code} · {l.part.name}
-                      {l.receipt ? (
-                        <>
-                          {' '}
-                          de la entrada{' '}
-                          <Link to="/receipts/$receiptId" params={{ receiptId: l.receipt.id }} className="font-mono hover:underline">
-                            {formatReceiptNumber(l.receipt.number)}
-                          </Link>
-                        </>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </TableCell>
-                <TableCell>{CREDIT_NOTE_LINE_KIND_LABELS[l.kind]}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatMoney(l.amount)}</TableCell>
-              </TableRow>
-            ))}
-            <TableRow>
-              <TableCell colSpan={2} className="text-right font-medium">
-                Subtotal
-              </TableCell>
-              <TableCell className="text-right tabular-nums">{formatMoney(note.subtotal)}</TableCell>
-            </TableRow>
-            <TableRow>
-              <TableCell colSpan={2} className="text-right font-medium">
-                IVA
-              </TableCell>
-              <TableCell className="text-right tabular-nums">{formatMoney(note.tax)}</TableCell>
-            </TableRow>
-            <TableRow>
-              <TableCell colSpan={2} className="text-right font-medium">
-                Total
-              </TableCell>
-              <TableCell className="text-right font-semibold tabular-nums">{formatMoney(note.total)}</TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
-      </div>
+      <DataList
+        label="Qué incluye la nota"
+        rows={note.lines}
+        rowKey={(l) => String(note.lines.indexOf(l))}
+        empty={null}
+        columns={[
+          {
+            header: 'Qué incluye',
+            slot: 'title',
+            cell: (l) => (
+              <>
+                {l.description}
+                {l.kind === 'return' && l.part ? (
+                  <SubLine>
+                    {formatQuantity(l.quantity ?? '0')} × {l.part.code} · {l.part.name}
+                    {l.receipt ? (
+                      <>
+                        {' '}
+                        de la entrada{' '}
+                        <Link to="/receipts/$receiptId" params={{ receiptId: l.receipt.id }} className="font-mono underline underline-offset-4">
+                          {formatReceiptNumber(l.receipt.number)}
+                        </Link>
+                      </>
+                    ) : null}
+                  </SubLine>
+                ) : null}
+              </>
+            ),
+          },
+          { header: 'Tipo', slot: 'detail', cell: (l) => CREDIT_NOTE_LINE_KIND_LABELS[l.kind] },
+          { header: 'Importe sin IVA', slot: 'amount', align: 'right', cell: (l) => formatMoney(l.amount) },
+        ]}
+        footer={
+          <Totals
+            rows={[
+              { label: 'Subtotal', value: formatMoney(note.subtotal) },
+              { label: 'IVA', value: formatMoney(note.tax) },
+              { label: 'Total', value: formatMoney(note.total), strong: true },
+            ]}
+          />
+        }
+      />
 
       <section className="grid gap-2">
         <h2 className="font-medium">Abonos a facturas</h2>
@@ -194,7 +182,7 @@ export function CreditNoteDetailPage({ note }: { note: CreditNote }) {
   )
 }
 
-/** Abona lo que queda a favor a facturas del proveedor con saldo. */
+/** Abona lo que queda a favor a facturas del proveedor que se deben. */
 function ApplyDialog({ note, open, onClose }: { note: CreditNote; open: boolean; onClose: () => void }) {
   const apply = useApplyCreditNote()
   const { data: payables = [] } = useQuery({ ...payablesQueryOptions({ supplierId: note.supplier.id }), enabled: open })
@@ -230,13 +218,13 @@ function ApplyDialog({ note, open, onClose }: { note: CreditNote; open: boolean;
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Aplicar saldo a favor</DialogTitle>
+          <DialogTitle>Usar lo que hay a favor</DialogTitle>
           <DialogDescription>
             Quedan {formatMoney(note.available)} de la nota {formatCreditNoteNumber(note.number)}. Se sugiere cubrir primero las facturas más antiguas.
           </DialogDescription>
         </DialogHeader>
         {payables.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{note.supplier.name} no tiene facturas por pagar: el saldo sigue a favor.</p>
+          <p className="text-sm text-muted-foreground">No le debes ninguna factura a {note.supplier.name}: el dinero sigue a favor.</p>
         ) : (
           <form id="apply-note-form" onSubmit={onSubmit} noValidate className="grid gap-3">
             <AllocationsTable payables={payables} field={(i) => register(`allocations.${i}.amount`)} errors={errors.allocations} />

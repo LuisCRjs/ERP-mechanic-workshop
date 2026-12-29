@@ -9,16 +9,16 @@ import {
 } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Plus, Search } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Plus } from 'lucide-react'
+import { useCallback } from 'react'
+import { DataList, InRows, InTable, rowLinkClass, SubLine } from '@/components/data-list'
+import { EmptyState } from '@/components/empty-state'
 import { NativeSelect } from '@/components/native-select'
 import { Pager } from '@/components/pager'
+import { SearchBox } from '@/components/search-box'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { receiptsQueryOptions } from './api'
-import { MessageRow } from './parts-page'
 
 const date = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeZone: 'UTC' })
 /** "2026-12-15" → "15 dic 2026" (fecha sin hora: se lee en UTC para no correrse de día). */
@@ -30,44 +30,27 @@ export function ReceiptStatusBadge({ status }: { status: StockReceiptStatus }) {
 }
 
 export function ReceiptsPage({ filters, onSearch }: { filters: SearchReceiptsInput; onSearch: (f: SearchReceiptsInput) => void }) {
-  const { data, isPending, isError, isPlaceholderData } = useQuery(receiptsQueryOptions(filters))
-  const [text, setText] = useState(filters.q ?? '')
-  useEffect(() => setText(filters.q ?? ''), [filters.q])
-  useEffect(() => {
-    const q = text.trim()
-    if (q === (filters.q ?? '')) return
-    const t = setTimeout(() => onSearch({ ...filters, q: q || undefined, page: undefined }), 300)
-    return () => clearTimeout(t)
-  }, [text, filters, onSearch])
+  const { data, status, isPlaceholderData } = useQuery(receiptsQueryOptions(filters))
+  const onText = useCallback((q: string | undefined) => onSearch({ ...filters, q, page: undefined }), [filters, onSearch])
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-4 sm:gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Entradas</h1>
           <p className="text-muted-foreground">Las refacciones que compras y llegan al taller.</p>
         </div>
-        <Button asChild>
+        <Button className="max-sm:w-full" asChild>
           <Link to="/receipts/new">
             <Plus aria-hidden /> Nueva entrada
           </Link>
         </Button>
       </div>
-      <div className="flex flex-wrap gap-3">
-        <div className="relative w-full max-w-md">
-          <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input
-            type="search"
-            aria-label="Buscar entradas"
-            placeholder="Folio, proveedor o factura…"
-            className="pl-9"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-        </div>
+      <div className="flex flex-wrap gap-2 sm:gap-3">
+        <SearchBox label="Buscar entradas" placeholder="Folio, proveedor o factura…" value={filters.q} onSearch={onText} />
         <NativeSelect
           aria-label="Estado"
-          className="w-44"
+          className="sm:w-44"
           value={filters.status ?? ''}
           onChange={(e) => onSearch({ ...filters, status: (e.target.value || undefined) as StockReceiptStatus | undefined, page: undefined })}
         >
@@ -79,49 +62,66 @@ export function ReceiptsPage({ filters, onSearch }: { filters: SearchReceiptsInp
           ))}
         </NativeSelect>
       </div>
-      <div className="rounded-lg border bg-background">
-        <Table className={isPlaceholderData ? 'opacity-60 transition-opacity' : undefined}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Folio</TableHead>
-              <TableHead>Fecha</TableHead>
-              <TableHead>Proveedor</TableHead>
-              <TableHead>Factura</TableHead>
-              <TableHead>Estado</TableHead>
-              <TableHead className="text-right">Total con IVA</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isPending ? (
-              <MessageRow columns={6}>Cargando…</MessageRow>
-            ) : isError ? (
-              <MessageRow columns={6}>No se pudieron cargar las entradas.</MessageRow>
-            ) : data.items.length === 0 ? (
-              <MessageRow columns={6}>No hay entradas.</MessageRow>
-            ) : (
-              data.items.map((r: ReceiptSummary) => (
-                <TableRow key={r.id}>
-                  <TableCell>
-                    <Link to="/receipts/$receiptId" params={{ receiptId: r.id }} className="font-mono font-medium hover:underline">
-                      {formatReceiptNumber(r.number)}
-                    </Link>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">{formatDay(r.receivedOn)}</TableCell>
-                  <TableCell>
-                    {r.supplier.name}
-                    {r.paymentTerms === 'credit' ? <span className="ml-2 text-xs text-muted-foreground">crédito</span> : null}
-                  </TableCell>
-                  <TableCell>{r.supplierInvoice ?? '—'}</TableCell>
-                  <TableCell>
-                    <ReceiptStatusBadge status={r.status} />
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{formatMoney(r.purchaseTotal)}</TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
+      <DataList
+        label="Entradas"
+        rows={data?.items}
+        rowKey={(r) => r.id}
+        status={status}
+        errorMessage="No se pudieron cargar las entradas."
+        dimmed={isPlaceholderData}
+        empty={
+          filters.q || filters.status || filters.supplierId ? (
+            <EmptyState
+              title={filters.q ? `Nada coincide con “${filters.q}”` : 'No hay entradas con ese filtro'}
+              action={
+                <Button variant="outline" onClick={() => onSearch({})}>
+                  Quitar filtros
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState title="Todavía no hay entradas">Carga la factura de una compra y se llena sola.</EmptyState>
+          )
+        }
+        columns={[
+          {
+            header: 'Folio',
+            slot: 'title',
+            cell: (r: ReceiptSummary) => (
+              <Link to="/receipts/$receiptId" params={{ receiptId: r.id }} className={`${rowLinkClass} font-mono whitespace-nowrap`}>
+                {formatReceiptNumber(r.number)}
+              </Link>
+            ),
+          },
+          { header: 'Proveedor', slot: 'detail', className: 'font-medium text-foreground!', cell: (r) => r.supplier.name },
+          {
+            header: 'Factura',
+            slot: 'extra',
+            cell: (r) =>
+              r.supplierInvoice ? (
+                <>
+                  <InRows>Factura </InRows>
+                  {r.supplierInvoice}
+                </>
+              ) : (
+                <InTable className="text-muted-foreground">—</InTable>
+              ),
+          },
+          { header: 'Fecha', slot: 'extra', className: 'whitespace-nowrap', cell: (r) => formatDay(r.receivedOn) },
+          { header: 'Estado', slot: 'side', cell: (r) => <ReceiptStatusBadge status={r.status} /> },
+          {
+            header: 'Total con IVA',
+            slot: 'amount',
+            align: 'right',
+            cell: (r) => (
+              <>
+                {formatMoney(r.purchaseTotal)}
+                {r.paymentTerms === 'credit' ? <SubLine>A crédito</SubLine> : null}
+              </>
+            ),
+          },
+        ]}
+      />
       {data ? (
         <Pager
           total={data.total}

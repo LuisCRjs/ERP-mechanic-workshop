@@ -552,7 +552,7 @@ export function createOrdersService({
         if (before.status !== 'quote') throw new BusinessError(409, 'La orden ya no está en Cotización')
         if (!!before.quoteSentAt === sent) return before
         if (sent && (await unit.repo.listItems(actor.workshopId, id)).length === 0) {
-          throw new BusinessError(400, 'La cotización no tiene partidas: agrégalas antes de enviarla')
+          throw new BusinessError(400, 'La cotización está vacía: agrega algo antes de enviarla')
         }
         if (sent) await checkNoDrafts(unit, actor, id, 'Antes de enviarla')
         const after = (await unit.repo.setPending(actor.workshopId, id, {

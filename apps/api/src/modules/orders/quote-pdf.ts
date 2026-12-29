@@ -4,7 +4,6 @@ import {
   formatOrderNumber,
   formatPhone,
   formatQuantity,
-  fromHundredths,
   IVA_RATE_PERCENT,
   type OrderDetail,
   type OrderItem,
@@ -192,9 +191,14 @@ export function renderQuotePdf({
   const discounts = toHundredths(totals.itemDiscounts) + toHundredths(totals.orderDiscount)
   const rows: [string, string, boolean][] = [
     ['Subtotal', formatMoney(totals.subtotal), false],
+    ...(toHundredths(totals.itemDiscounts)
+      ? ([['Descuento por renglón', `-${formatMoney(totals.itemDiscounts)}`, false]] as [string, string, boolean][])
+      : []),
+    ...(toHundredths(totals.orderDiscount)
+      ? ([['Descuento general', `-${formatMoney(totals.orderDiscount)}`, false]] as [string, string, boolean][])
+      : []),
     ...(discounts
       ? ([
-          ['Descuento', `-${formatMoney(fromHundredths(discounts))}`, false],
           ['Subtotal con descuento', formatMoney(totals.taxableAmount), false],
         ] as [string, string, boolean][])
       : []),

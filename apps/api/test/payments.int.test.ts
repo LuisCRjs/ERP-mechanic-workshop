@@ -155,7 +155,7 @@ describe('cobros', () => {
     await json(await move(id, 'reception', 'finished'), 200, orderDetailSchema)
 
     const over = await error(await collect(id, { amount: '1000.01' }), 400)
-    expect(over.fields?.amount?.[0]).toContain('Excede el saldo')
+    expect(over.fields?.amount?.[0]).toContain('Es más de lo que se debe')
     const paid = await json(await collect(id, { amount: '1000', method: 'card', reference: '4242' }), 201, orderPaymentsSchema)
     expect(paid.summary).toMatchObject({ paid: '1160.00', balance: '0.00' })
     expect((await error(await collect(id, { amount: '1' }), 409)).error).toBe('La orden ya está pagada')
@@ -180,7 +180,7 @@ describe('entrega con saldo pendiente', () => {
     await json(await move(id, 'reception', 'finished'), 200, orderDetailSchema)
 
     const denied = await error(await move(id, 'finished', 'delivered'), 403)
-    expect(denied.error).toContain('saldo pendiente de $960.00')
+    expect(denied.error).toContain('Falta cobrar $960.00')
     const noReason = await error(await move(id, 'finished', 'delivered', null, adminCookie), 400)
     expect(noReason.fields?.reason).toBeTruthy()
 
@@ -235,7 +235,7 @@ describe('devoluciones y cancelación de cobros', () => {
     const id = await newOrder('1000')
     await json(await collect(id, { amount: '300' }), 201, orderPaymentsSchema)
     expect((await error(await collect(id, { kind: 'refund', amount: '1' }), 409)).error).toBe(
-      'No hay saldo a favor del cliente que devolver',
+      'No hay nada que devolverle al cliente',
     )
     await json(await move(id, 'reception', 'cancelled', 'No aceptó la cotización'), 200, orderDetailSchema)
     expect((await paymentsOf(id)).summary).toMatchObject({ billed: '0.00', balance: '-300.00' })

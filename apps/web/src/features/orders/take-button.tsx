@@ -1,4 +1,4 @@
-import { type Order, can } from '@erp/shared'
+import { can, formatOrderNumber, type Order } from '@erp/shared'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -7,7 +7,7 @@ import { readApiError } from '@/lib/api'
 import { ordersKeys, useTakeOrder } from './api'
 
 /** "Lo tomo yo": quién atiende el pendiente, para que dos personas no hagan lo mismo. */
-export function TakeButton({ order }: { order: Pick<Order, 'id' | 'takenBy'> }) {
+export function TakeButton({ order, variant = 'outline' }: { order: Pick<Order, 'id' | 'number' | 'takenBy'>; variant?: 'outline' | 'ghost' }) {
   const me = useCurrentUser()
   const qc = useQueryClient()
   const mutation = useTakeOrder(order.id)
@@ -25,7 +25,13 @@ export function TakeButton({ order }: { order: Pick<Order, 'id' | 'takenBy'> }) 
 
   if (!order.takenBy) {
     return (
-      <Button variant="outline" size="sm" disabled={mutation.isPending} onClick={() => void take(true)}>
+      <Button
+        variant={variant}
+        size="sm"
+        aria-label={`Lo tomo yo, ${formatOrderNumber(order.number)}`}
+        disabled={mutation.isPending}
+        onClick={() => void take(true)}
+      >
         Lo tomo yo
       </Button>
     )
@@ -34,7 +40,13 @@ export function TakeButton({ order }: { order: Pick<Order, 'id' | 'takenBy'> }) 
     <span className="flex items-center gap-2 text-sm">
       <span>{mine ? 'La atiendes tú' : `La atiende ${order.takenBy.name}`}</span>
       {mine || can(me.role, 'orders.releaseAny') ? (
-        <Button variant="ghost" size="sm" disabled={mutation.isPending} onClick={() => void take(false)}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={`Soltar ${formatOrderNumber(order.number)}`}
+          disabled={mutation.isPending}
+          onClick={() => void take(false)}
+        >
           Soltar
         </Button>
       ) : null}

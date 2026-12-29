@@ -136,6 +136,7 @@ const soft = (hex: string, l: number, maxC: number) => {
 export type BrandVars = {
   '--primary': string
   '--primary-foreground': string
+  /** Contorno de lo seleccionado con el teclado: el tono legible, no el color tal cual (un amarillo no se vería). */
   '--ring': string
   /** Texto e íconos del color de marca sobre el fondo normal. */
   '--brand': string
@@ -150,19 +151,21 @@ export function brandPalette(brandColor: string): { light: BrandVars; dark: Bran
   const lightSoft = soft(hex, 0.955, 0.035)
   const darkSoft = soft(hex, 0.28, 0.06)
   // El texto de marca se mide contra su fondo suave, que es el peor caso (también se lee sobre el normal).
+  const lightBrand = withContrast(hex, lightSoft, 4.5)
+  const darkBrand = withContrast(hex, darkSoft, 4.5)
   return {
     light: {
       '--primary': hex,
       '--primary-foreground': textOn(hex),
-      '--ring': hex,
-      '--brand': withContrast(hex, lightSoft, 4.5),
+      '--ring': lightBrand,
+      '--brand': lightBrand,
       '--brand-soft': lightSoft,
     },
     dark: {
       '--primary': darkPrimary,
       '--primary-foreground': textOn(darkPrimary),
-      '--ring': darkPrimary,
-      '--brand': withContrast(hex, darkSoft, 4.5),
+      '--ring': darkBrand,
+      '--brand': darkBrand,
       '--brand-soft': darkSoft,
     },
   }

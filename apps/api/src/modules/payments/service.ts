@@ -142,10 +142,10 @@ export function createPaymentsService({ repo, audit, orders, users, customers, i
           if (order.status === 'cancelled') throw new BusinessError(409, 'La orden está cancelada: no se le puede cobrar')
           if (!isAdvanceStatus(order.status)) {
             if (balance <= 0) throw new BusinessError(409, 'La orden ya está pagada')
-            if (amount > balance) throw fieldError('amount', `Excede el saldo de la orden (${formatMoney(fromHundredths(balance))})`)
+            if (amount > balance) throw fieldError('amount', `Es más de lo que se debe (${formatMoney(fromHundredths(balance))})`)
           }
         } else {
-          if (balance >= 0) throw new BusinessError(409, 'No hay saldo a favor del cliente que devolver')
+          if (balance >= 0) throw new BusinessError(409, 'No hay nada que devolverle al cliente')
           if (amount > -balance) {
             throw fieldError('amount', `Solo hay ${formatMoney(fromHundredths(-balance))} a favor del cliente`)
           }

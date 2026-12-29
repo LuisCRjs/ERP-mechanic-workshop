@@ -1,6 +1,5 @@
 import {
   type FloorOrder,
-  formatOrderNumber,
   formatWorked,
   INSPECTION_LABELS,
   INSPECTION_RESULT_LABELS,
@@ -17,8 +16,7 @@ import {
   can,
 } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
-import { Check } from 'lucide-react'
+import { Check, Wrench } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -30,6 +28,8 @@ import { useNow } from '@/lib/use-now'
 import { cn } from '@/lib/utils'
 import { floorQueryOptions, orderWorkQueryOptions, useDeleteOrderPhoto } from './api'
 import { formatDateTime } from './format'
+import { HomeList } from './home-list'
+import { OrderLink, VehicleDatum } from './order-row'
 
 /*
  * Lo que registra el mecánico (tiempo, tareas, revisión y fotos), como se ve en
@@ -186,7 +186,7 @@ export function OrderWorkPanel({ orderId, editable }: { orderId: string; editabl
   const good = data.inspection.filter((e) => e.result === 'good').length
   return (
     <Card>
-      <CardContent className="grid gap-8 md:grid-cols-2">
+      <CardContent className="grid gap-8 max-sm:px-4 md:grid-cols-2">
         <section className="grid content-start gap-3">
           <h2 className="font-semibold">Tiempo y tareas</h2>
           <p className="text-sm">
@@ -250,28 +250,22 @@ export function FloorOrders() {
   const { data } = useQuery(floorQueryOptions)
   if (!data?.length) return null
   return (
-    <section aria-label="En proceso" className="grid gap-3">
-      <h2 className="font-semibold">
-        En proceso <span className="font-normal text-muted-foreground">({data.length})</span>
-      </h2>
-      <ul className="grid divide-y rounded-lg border bg-background">
-        {data.map((o) => (
-          <FloorRow key={o.id} order={o} />
-        ))}
-      </ul>
-    </section>
+    <HomeList title="En proceso" icon={Wrench} tone="text-brand" count={data.length}>
+      {data.map((o) => (
+        <FloorRow key={o.id} order={o} />
+      ))}
+    </HomeList>
   )
 }
 
 function FloorRow({ order: o }: { order: FloorOrder }) {
   return (
-    <li className="grid gap-1 p-4 text-sm md:grid-cols-[2fr_1fr_2fr_auto] md:items-center md:gap-4">
-      <Link to="/orders/$orderId" params={{ orderId: o.id }} className="min-w-0 hover:underline">
-        <span className="text-base font-medium">{vehicleLabel(o.vehicle)}</span>{' '}
-        <span className="font-mono text-muted-foreground">
-          {formatOrderNumber(o.number)} {o.vehicle.plates}
-        </span>
-      </Link>
+    <li className="relative grid gap-1 p-4 text-sm transition-colors hover:bg-muted/40 md:grid-cols-[1.6fr_1fr_1.4fr_auto] md:items-center md:gap-4">
+      <div className="grid min-w-0 gap-0.5">
+        <OrderLink order={o} className="justify-self-start text-lg" />
+        <span className="text-base font-semibold wrap-anywhere">{vehicleLabel(o.vehicle)}</span>
+        {o.vehicle.plates ? <VehicleDatum label="Placas">{o.vehicle.plates}</VehicleDatum> : null}
+      </div>
       <span>{o.mechanic?.name ?? 'Sin mecánico'}</span>
       <TimerText timer={o.timer} />
       <span className="text-muted-foreground tabular-nums">
@@ -280,4 +274,3 @@ function FloorRow({ order: o }: { order: FloorOrder }) {
     </li>
   )
 }
-

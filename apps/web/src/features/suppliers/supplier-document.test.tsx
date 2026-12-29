@@ -1,11 +1,10 @@
 import type { CfdiMatch } from '@erp/shared'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ExpenseForm } from '@/features/expenses/expense-form'
 import type { CfdiInvoice } from '@/features/inventory/cfdi'
 import { ReceiptForm } from '@/features/inventory/receipt-form'
+import { renderWithRouter as show } from '@/test/render-with-router'
 import { CreditNoteForm } from './credit-note-form'
 import { invoiceTax, proposedDueOn } from './supplier-document'
 
@@ -44,8 +43,6 @@ afterEach(() => {
   for (const fn of Object.values(http)) fn.mockReset()
 })
 
-const show = (ui: ReactNode) =>
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>)
 const done = { onSaved: vi.fn(), onCancel: vi.fn() }
 
 describe('reglas de la factura', () => {
@@ -87,7 +84,7 @@ describe('captura de documentos de proveedor', () => {
       lines: [{ id: '00000000-0000-4000-8000-0000000000c1', part, quantity: '1.000', unitCost: '100.0000', amount: '100.00' }],
     } as unknown as Parameters<typeof ReceiptForm>[0]['receipt']
     show(<ReceiptForm receipt={receipt} {...done} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Cambiar' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Cambiar' }))
     fireEvent.click(screen.getByRole('button', { name: 'Guardar borrador' }))
     await waitFor(() => expect(screen.getByLabelText('Proveedor').getAttribute('aria-invalid')).toBe('true'))
     expect(http.put).not.toHaveBeenCalled()

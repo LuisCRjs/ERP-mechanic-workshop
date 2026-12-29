@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   createPartSchema,
+  formatPartQuantity,
   parseReceiptNumber,
   partNumberKey,
   partPriceInputSchema,
@@ -187,5 +188,15 @@ describe('vehiclePartHint', () => {
       'usada 3 veces (2008, 2010 y 2012)',
     )
     expect(vehiclePartHint({ fit: 'equivalent', note: null, usage: null })).toBe('equivalente')
+  })
+})
+
+describe('cantidad con su unidad', () => {
+  it('singular solo con 1; cero, decimales y más de uno van en plural', () => {
+    expect(formatPartQuantity('1.000', 'piece')).toBe('1 pieza')
+    expect(formatPartQuantity('-1', 'set')).toBe('-1 juego')
+    expect(formatPartQuantity('0.000', 'piece')).toBe('0 piezas')
+    expect(formatPartQuantity('1.500', 'liter')).toBe('1.5 litros')
+    expect(formatPartQuantity('10', 'pair')).toBe('10 pares')
   })
 })

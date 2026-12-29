@@ -9,11 +9,16 @@ import {
 } from "lucide-react"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 
-// Sin next-themes: la app todavía no tiene modo oscuro.
-const Toaster = ({ theme = "light", ...props }: ToasterProps) => {
+import { useThemeMode } from "@/lib/theme"
+
+const Toaster = (props: ToasterProps) => {
+  // Los modos se llaman igual que los de sonner: light, dark y system.
+  const mode = useThemeMode((s) => s.mode)
   return (
     <Sonner
-      theme={theme as ToasterProps["theme"]}
+      theme={mode}
+      // Los avisos salen arriba, para no tapar los botones de guardar; en celular, debajo de la barra del taller.
+      mobileOffset={{ top: "4rem" }}
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,

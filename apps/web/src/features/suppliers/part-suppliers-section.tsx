@@ -67,7 +67,7 @@ export function PartSuppliersSection({ part, showPrices }: { part: Part; showPri
       ) : (
         <div className="flex flex-wrap gap-3">
           {data.map((s) => (
-            <div key={s.supplier.id} className={`grid w-64 gap-1 rounded-lg border bg-background p-3 text-sm ${s.preferred ? 'border-amber-400' : ''}`}>
+            <div key={s.supplier.id} className={`grid w-full gap-1 sm:w-64 rounded-lg border bg-background p-3 text-sm ${s.preferred ? 'border-warning' : ''}`}>
               <div className="flex items-start justify-between gap-2">
                 <Link to="/suppliers/$supplierId" params={{ supplierId: s.supplier.id }} className="font-medium hover:underline">
                   {s.supplier.name}
@@ -102,7 +102,7 @@ export function PartSuppliersSection({ part, showPrices }: { part: Part; showPri
                       {s.lastReceivedOn ? ` · ${formatDay(s.lastReceivedOn)}` : ''}
                     </>
                   ) : (
-                    'Sin compras todavía'
+                    'Todavía no se le compra'
                   )}
                 </div>
               ) : null}
@@ -112,7 +112,7 @@ export function PartSuppliersSection({ part, showPrices }: { part: Part; showPri
                   key={s.supplierCode ?? ''}
                   defaultValue={s.supplierCode ?? ''}
                   aria-label={`Clave de ${s.supplier.name}`}
-                  className="h-7 font-mono text-xs"
+                  className="h-7 font-mono text-xs touch:text-base"
                   onBlur={(e) => {
                     const v = e.target.value.trim() || null
                     if (v !== s.supplierCode) void save(s, { supplierCode: v })

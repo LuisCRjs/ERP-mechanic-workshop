@@ -15,6 +15,8 @@ export function PartPicker({
   priceListId,
   vehicleId,
   invalid,
+  'aria-invalid': ariaInvalid,
+  'aria-describedby': describedBy,
   autoFocus,
   footer,
   defaultText = '',
@@ -26,6 +28,9 @@ export function PartPicker({
   /** Vehículo de la orden: las que le quedan salen primero con "✓ Le queda". */
   vehicleId?: string
   invalid?: boolean
+  /** Los pone `Field` cuando hay error. */
+  'aria-invalid'?: boolean
+  'aria-describedby'?: string
   autoFocus?: boolean
   /** Algo al final de los resultados (p. ej. "Nueva refacción"). */
   footer?: (q: string) => React.ReactNode
@@ -61,7 +66,8 @@ export function PartPicker({
           autoFocus={autoFocus}
           placeholder="Código, número de parte, nombre…"
           className="pl-9"
-          aria-invalid={invalid}
+          aria-invalid={invalid || ariaInvalid}
+          aria-describedby={describedBy}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {

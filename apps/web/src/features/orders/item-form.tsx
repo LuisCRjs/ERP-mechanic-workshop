@@ -93,9 +93,9 @@ export function ItemForm({
       if (f && f.partId === data.partId) {
         await addApplication
           .mutateAsync({ partId: f.partId, data: { modelId: f.modelId, yearFrom: f.yearFrom, yearTo: f.yearTo, note: null } })
-          .catch(() => toast.warning('La partida se guardó, pero no se pudo ligar la refacción con el vehículo'))
+          .catch(() => toast.warning('Se guardó, pero no se pudo anotar que la refacción le queda al vehículo'))
       }
-      toast.success(item ? 'Partida actualizada' : 'Partida agregada')
+      toast.success(item ? 'Cotización actualizada' : 'Agregado a la cotización')
       onDone()
     } catch (err) {
       showServerErrors(err, form.setError)
@@ -107,8 +107,8 @@ export function ItemForm({
       <form
         onSubmit={onSubmit}
         noValidate
-        aria-label={item ? 'Editar partida' : 'Nueva partida'}
-        className="grid gap-4 rounded-md border bg-muted/30 p-4"
+        aria-label={item ? 'Cambiar en la cotización' : 'Agregar a la cotización'}
+        className="grid gap-4 rounded-md border bg-muted/30 p-4 max-sm:p-3"
       >
         <ItemFields orderId={orderId} customerId={customerId} vehicleId={vehicleId} onFitChange={onFitChange} draft={draft} />
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -118,7 +118,7 @@ export function ItemForm({
               Cancelar
             </Button>
             <Button type="submit" disabled={form.formState.isSubmitting}>
-              {form.formState.isSubmitting ? 'Guardando…' : item ? 'Guardar partida' : 'Agregar partida'}
+              {form.formState.isSubmitting ? 'Guardando…' : item ? 'Guardar cambios' : 'Agregar a la cotización'}
             </Button>
           </div>
         </div>
@@ -170,7 +170,7 @@ function ItemFields({
   return (
     <div className="grid gap-4 sm:grid-cols-6">
       <div className="flex flex-wrap gap-3 sm:col-span-6">
-        <ChoiceGroup label="Tipo de partida" options={ITEM_KINDS} labels={ITEM_KIND_LABELS} value={kind} onChange={setKind} />
+        <ChoiceGroup label="Refacción o mano de obra" options={ITEM_KINDS} labels={ITEM_KIND_LABELS} value={kind} onChange={setKind} />
         {kind === 'labor' ? (
           <ChoiceGroup
             label="Cobro de mano de obra"
@@ -248,7 +248,7 @@ function ChoiceGroup<T extends string>({
           role="radio"
           aria-checked={value === o}
           onClick={() => onChange(o)}
-          className="rounded-sm px-3 py-1 text-sm hover:bg-muted aria-checked:bg-primary aria-checked:text-primary-foreground"
+          className="rounded-sm px-3 py-1 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 aria-checked:bg-primary aria-checked:text-primary-foreground"
         >
           {labels[o]}
         </button>

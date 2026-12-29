@@ -2,60 +2,36 @@ import {
   formatMoney,
   formatOrderNumber,
   formatPhone,
-  fromHundredths,
   isOrderEditable,
-  ORDER_FLOW,
   ORDER_STATUS_LABELS,
   type OrderDetail,
-  type StatusChange,
   statusChangeLabel,
   statusChanges,
-  toHundredths,
   vehicleLabel,
 } from '@erp/shared'
 import { Link } from '@tanstack/react-router'
 import { Ban, Ellipsis, FileText, HandCoins, Pencil, RotateCcw } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useCurrentUser } from '@/features/auth/session'
-import { CollectDialog } from '@/features/payments/collect-dialog'
 import { quotePdfUrl } from './api'
 import { formatDateTime, formatMileage } from './format'
 import { MechanicSelect } from './mechanic-select'
 import { NextStep } from './next-step'
+import { useOrderActions } from './order-actions'
+import { orderMoney } from './order-money'
 import { OrderStatusBadge } from './status-badge'
 import { StatusBar } from './status-bar'
-import { StatusDialog } from './status-dialog'
 
 /** Lo primero que se ve de la orden: en qué va, qué sigue, qué vehículo es, de quién y cuánto se debe. */
 export function OrderHeader({ order }: { order: OrderDetail }) {
   const { role } = useCurrentUser()
   const editable = isOrderEditable(order.status)
-  const [change, setChange] = useState<StatusChange | null>(null)
-  const [collecting, setCollecting] = useState(false)
-  // "Cobrar y entregar": al quedar pagada se abre la confirmación de entrega.
-  const [delivering, setDelivering] = useState<'collecting' | 'paid' | null>(null)
-
-  const changes = statusChanges(order, role)
-  const closing = changes.find((c) => c.kind === 'cancel' || c.kind === 'reopen')
-  const deliver = changes.find((c) => c.to === 'delivered' && c.kind === 'forward')
-  const paid = toHundredths(order.balance) <= 0
-
-  // El saldo de la orden se vuelve a consultar después del cobro: se espera a que llegue.
-  useEffect(() => {
-    if (delivering !== 'paid' || !paid) return
-    setDelivering(null)
-    if (deliver) setChange(deliver)
-  }, [delivering, paid, deliver])
-
-  function collectAndDeliver() {
-    setChange(null)
-    setDelivering('collecting')
-    setCollecting(true)
-  }
+  const { changeStatus, collect, collectAndDeliver, dialogs } = useOrderActions(order)
+  const closing = statusChanges(order, role).find((c) => c.kind === 'cancel' || c.kind === 'reopen')
 
   return (
     <Card className="gap-0 py-0">
@@ -63,7 +39,7 @@ export function OrderHeader({ order }: { order: OrderDetail }) {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="font-mono text-2xl font-semibold tracking-tight">{formatOrderNumber(order.number)}</h1>
-            <OrderStatusBadge status={order.status} />
+            <OrderStatusBadge status={order.status} quoteSentAt={order.quoteSentAt} />
           </div>
           <p className="text-sm text-muted-foreground">
             Recibido por {order.receivedBy.name} el {formatDateTime(order.createdAt)}
@@ -98,7 +74,7 @@ export function OrderHeader({ order }: { order: OrderDetail }) {
                 <DropdownMenuItem
                   className="max-sm:py-3"
                   variant={closing.kind === 'cancel' ? 'destructive' : 'default'}
-                  onSelect={() => setChange(closing)}
+                  onSelect={() => changeStatus(closing)}
                 >
                   {closing.kind === 'cancel' ? <Ban aria-hidden /> : <RotateCcw aria-hidden />} {statusChangeLabel(closing)}
                 </DropdownMenuItem>
@@ -109,8 +85,8 @@ export function OrderHeader({ order }: { order: OrderDetail }) {
       </div>
 
       <div className="grid gap-4 px-4 pt-3 pb-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-8">
-        <StatusBar order={order} onChange={setChange} />
-        <NextStep order={order} onChange={setChange} onCollectAndDeliver={collectAndDeliver} />
+        <StatusBar order={order} onChange={changeStatus} />
+        <NextStep order={order} onChange={changeStatus} onCollectAndDeliver={collectAndDeliver} />
       </div>
 
       {order.status === 'cancelled' ? (
@@ -133,31 +109,23 @@ export function OrderHeader({ order }: { order: OrderDetail }) {
           <Link
             to="/customers/$customerId"
             params={{ customerId: order.customer.id }}
-            className="font-semibold wrap-anywhere hover:underline"
+            className="font-semibold wrap-anywhere hover:underline touch:flex touch:min-h-11 touch:items-center"
           >
             {order.customer.name}
           </Link>
           {order.customer.phone ? (
-            <a href={`tel:${order.customer.phone}`} className="justify-self-start text-sm tabular-nums hover:underline">
+            <a href={`tel:${order.customer.phone}`} className="justify-self-start text-sm tabular-nums hover:underline touch:flex touch:min-h-11 touch:items-center">
               {formatPhone(order.customer.phone)}
             </a>
           ) : null}
-          <MechanicSelect order={order} editable={editable} />
+          <div className="mt-2">
+            <MechanicSelect order={order} editable={editable} />
+          </div>
         </HeaderSection>
-        <MoneySummary order={order} onCollect={() => setCollecting(true)} />
+        <MoneySummary order={order} onCollect={collect} />
       </div>
 
-      <StatusDialog order={order} change={change} onClose={() => setChange(null)} onCollect={collectAndDeliver} />
-      <CollectDialog
-        order={order}
-        summary={order}
-        kind={collecting ? 'payment' : null}
-        onCollected={(balance) => setDelivering((d) => (d && toHundredths(balance) <= 0 ? 'paid' : null))}
-        onClose={() => {
-          setCollecting(false)
-          setDelivering((d) => (d === 'collecting' ? null : d))
-        }}
-      />
+      {dialogs}
     </Card>
   )
 }
@@ -195,48 +163,20 @@ function VehicleSummary({ order }: { order: OrderDetail }) {
   )
 }
 
-/** El cliente ya autorizó: antes de eso el total es una cotización, no una deuda. */
-const isAuthorized = (order: OrderDetail) =>
-  ORDER_FLOW.indexOf(order.status as (typeof ORDER_FLOW)[number]) >= ORDER_FLOW.indexOf('approved')
-
 function MoneySummary({ order, onCollect }: { order: OrderDetail; onCollect: () => void }) {
-  const total = toHundredths(order.total)
-  const balance = toHundredths(order.balance)
+  const { kind, label, amount, tone, collected } = orderMoney(order)
   const cancelled = order.status === 'cancelled'
-  const collected = (cancelled ? 0 : total) - balance
-  const collectedText = collected > 0 ? `cobrado ${formatMoney(fromHundredths(collected))}` : null
+  const collectedText = collected ? `cobrado ${formatMoney(collected)}` : null
 
-  let title = 'Pagada'
-  let amount = order.total
-  let tone = 'text-success'
   let detail: string | null = null
-  if (balance < 0 && (cancelled || isAuthorized(order))) {
-    title = cancelled ? 'Falta devolver al cliente' : 'A favor del cliente'
-    amount = fromHundredths(-balance)
-    tone = 'text-destructive'
-    detail = cancelled ? 'Registra la devolución en Cobros.' : `Total ${formatMoney(order.total)}, ${collectedText}`
-  } else if (cancelled) {
-    title = 'Cotizado'
-    tone = 'text-muted-foreground'
-    detail = 'Cancelada, no se cobra.'
-  } else if (!isAuthorized(order)) {
-    title = total ? 'Cotizado, sin autorizar' : 'Sin cotizar'
-    tone = total ? '' : 'text-muted-foreground'
-    detail = collected > 0 ? `Anticipo de ${formatMoney(fromHundredths(collected))}` : null
-  } else if (balance > 0) {
-    title = 'Debe'
-    amount = order.balance
-    tone = 'text-destructive'
-    detail = [`Total ${formatMoney(order.total)}`, collectedText].filter(Boolean).join(', ')
-  } else if (!total) {
-    title = 'Total'
-    tone = ''
-  }
+  if (cancelled) detail = kind === 'credit' ? 'Registra la devolución en Cobros.' : 'Cancelada, no se cobra.'
+  else if (kind === 'owed' || kind === 'credit') detail = [`Total ${formatMoney(order.total)}`, collectedText].filter(Boolean).join(', ')
+  else if (collected && kind !== 'paid') detail = `Anticipo de ${formatMoney(collected)}`
 
   // Terminada, cobrar ya es el siguiente paso.
-  const canCollect = title === 'Debe' && order.status !== 'finished'
+  const canCollect = kind === 'owed' && order.status !== 'finished'
   return (
-    <HeaderSection title={title} className="max-sm:order-first sm:max-lg:col-span-2">
+    <HeaderSection title={kind === 'quoted' && !cancelled ? `${label}, sin autorizar` : label} className="max-sm:order-first sm:max-lg:col-span-2">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className={`text-xl font-semibold tabular-nums ${tone}`}>{formatMoney(amount)}</p>

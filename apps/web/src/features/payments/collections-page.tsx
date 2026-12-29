@@ -8,10 +8,13 @@ import {
 } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { DataList, InRows, rowLinkClass, SubLine } from '@/components/data-list'
+import { EmptyState } from '@/components/empty-state'
+import { Summary, SummaryItem } from '@/components/summary'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDay } from '@/features/inventory/receipts-page'
+import { cn } from '@/lib/utils'
 import { collectionsQueryOptions } from './api'
 import { today } from '@/lib/dates'
 
@@ -30,13 +33,13 @@ export function CollectionsPage({
   const to = filters.to ?? from
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-4 sm:gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Cobros</h1>
           <p className="text-muted-foreground">El dinero que recibiste y devolviste.</p>
         </div>
-        <div className="flex items-end gap-2">
+        <div className="grid grid-cols-2 gap-2 max-sm:w-full">
           <div className="grid gap-1">
             <Label htmlFor="collections-from">Desde</Label>
             <Input
@@ -62,102 +65,103 @@ export function CollectionsPage({
       {isPending ? (
         <p className="text-muted-foreground">Cargando…</p>
       ) : isError ? (
-        <p className="text-destructive">No se pudieron cargar los cobros.</p>
+        <p role="alert" className="text-destructive">No se pudieron cargar los cobros.</p>
+      ) : data.payments.length === 0 ? (
+        <EmptyState title={data.from === data.to ? 'No hubo cobros este día' : 'No hubo cobros en estas fechas'}>
+          Cambia la fecha para ver otros días.
+        </EmptyState>
       ) : (
-        <div className={`grid gap-6 ${isPlaceholderData ? 'opacity-60' : ''}`}>
+        <div className={cn('grid grid-cols-1 gap-4 sm:gap-6', isPlaceholderData && 'opacity-60')}>
           <MethodTotals data={data} />
-          <PaymentsTable data={data} />
+          <PaymentsList data={data} />
         </div>
       )}
     </div>
   )
 }
 
+const moved = (m: { collected: string; refunded: string }) => toHundredths(m.collected) > 0 || toHundredths(m.refunded) > 0
+const refundText = (refunded: string) => (toHundredths(refunded) > 0 ? `Devuelto ${formatMoney(refunded)}` : null)
+
+/** Lo que debe haber en total y por forma de pago; las que no se usaron van en una sola frase. */
 function MethodTotals({ data }: { data: Collections }) {
-  const anyRefund = toHundredths(data.total.refunded) > 0
+  const unused = data.byMethod.filter((m) => !moved(m)).map((m) => PAYMENT_METHOD_LABELS[m.method].toLowerCase())
   return (
-    <div className="rounded-lg border bg-background">
-      <Table aria-label="Totales por forma de pago">
-        <TableHeader>
-          <TableRow>
-            <TableHead>Forma de pago</TableHead>
-            <TableHead className="text-right">Cobrado</TableHead>
-            {anyRefund ? <TableHead className="text-right">Devuelto</TableHead> : null}
-            <TableHead className="text-right">Neto</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {data.byMethod.map((m) => (
-            <TableRow key={m.method} className={toHundredths(m.collected) || toHundredths(m.refunded) ? undefined : 'text-muted-foreground'}>
-              <TableCell>{PAYMENT_METHOD_LABELS[m.method]}</TableCell>
-              <TableCell className="text-right tabular-nums">{formatMoney(m.collected)}</TableCell>
-              {anyRefund ? <TableCell className="text-right tabular-nums">{formatMoney(m.refunded)}</TableCell> : null}
-              <TableCell className="text-right font-medium tabular-nums">{formatMoney(m.net)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-        <TableFooter>
-          <TableRow>
-            <TableCell>Total</TableCell>
-            <TableCell className="text-right tabular-nums">{formatMoney(data.total.collected)}</TableCell>
-            {anyRefund ? <TableCell className="text-right tabular-nums">{formatMoney(data.total.refunded)}</TableCell> : null}
-            <TableCell className="text-right text-base font-semibold tabular-nums">{formatMoney(data.total.net)}</TableCell>
-          </TableRow>
-        </TableFooter>
-      </Table>
-    </div>
+    <Summary note={unused.length ? `Sin cobros con ${new Intl.ListFormat('es-MX', { type: 'disjunction' }).format(unused)}.` : null}>
+      <SummaryItem
+        label="Quedó en total"
+        value={formatMoney(data.total.net)}
+        detail={toHundredths(data.total.refunded) > 0 ? `Cobrado ${formatMoney(data.total.collected)}, devuelto ${formatMoney(data.total.refunded)}` : null}
+      />
+      {data.byMethod.filter(moved).map((m) => (
+        <SummaryItem key={m.method} label={PAYMENT_METHOD_LABELS[m.method]} value={formatMoney(m.net)} detail={refundText(m.refunded)} />
+      ))}
+    </Summary>
   )
 }
 
-function PaymentsTable({ data }: { data: Collections }) {
-  const range = data.from !== data.to
+function PaymentsList({ data }: { data: Collections }) {
   return (
-    <div className="rounded-lg border bg-background">
-      <Table aria-label="Movimientos">
-        <TableHeader>
-          <TableRow>
-            {range ? <TableHead>Fecha</TableHead> : null}
-            <TableHead>Orden</TableHead>
-            <TableHead>Cliente</TableHead>
-            <TableHead>Movimiento</TableHead>
-            <TableHead>Registró</TableHead>
-            <TableHead className="text-right">Importe</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {data.payments.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={range ? 6 : 5} className="h-24 text-center text-muted-foreground">
-                Sin cobros en {range ? 'estas fechas' : 'este día'}.
-              </TableCell>
-            </TableRow>
-          ) : (
-            data.payments.map((p) => (
-              <TableRow key={p.id} className={p.cancelled ? 'text-muted-foreground' : undefined}>
-                {range ? <TableCell className="whitespace-nowrap">{formatDay(p.paidOn)}</TableCell> : null}
-                <TableCell className="font-mono">
-                  <Link to="/orders/$orderId" params={{ orderId: p.orderId }} className="hover:underline">
-                    {formatOrderNumber(p.orderNumber)}
-                  </Link>
-                </TableCell>
-                <TableCell>{p.customer.name}</TableCell>
-                <TableCell>
-                  {CUSTOMER_PAYMENT_KIND_LABELS[p.kind]} · {PAYMENT_METHOD_LABELS[p.method]}
-                  {p.reference ? <div className="text-xs text-muted-foreground">{p.reference}</div> : null}
-                  {p.cancelled ? <div className="text-xs text-destructive">Cancelado: {p.cancelReason}</div> : null}
-                </TableCell>
-                <TableCell>{p.createdBy.name}</TableCell>
-                <TableCell
-                  className={`text-right tabular-nums ${p.cancelled ? 'line-through' : 'font-medium'} ${p.kind === 'refund' && !p.cancelled ? 'text-destructive' : ''}`}
-                >
-                  {p.kind === 'refund' ? '−' : ''}
-                  {formatMoney(p.amount)}
-                </TableCell>
-              </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
-    </div>
+    <DataList
+      label="Cobros y devoluciones"
+      rows={data.payments}
+      rowKey={(p) => p.id}
+      empty={null}
+      rowClassName={(p) => (p.cancelled ? 'text-muted-foreground' : undefined)}
+      columns={[
+        {
+          header: 'Orden',
+          slot: 'title',
+          cell: (p) => (
+            <Link to="/orders/$orderId" params={{ orderId: p.orderId }} className={`${rowLinkClass} font-mono whitespace-nowrap`}>
+              {formatOrderNumber(p.orderNumber)}
+            </Link>
+          ),
+        },
+        { header: 'Cliente', slot: 'detail', className: 'font-medium text-foreground!', cell: (p) => p.customer.name },
+        {
+          header: 'Forma de pago',
+          slot: 'side',
+          cell: (p) => (
+            <>
+              {PAYMENT_METHOD_LABELS[p.method]}
+              {p.kind === 'refund' ? <SubLine>{CUSTOMER_PAYMENT_KIND_LABELS.refund}</SubLine> : null}
+            </>
+          ),
+        },
+        {
+          header: 'Fecha',
+          slot: 'extra',
+          cell: (p) => (
+            <>
+              <span className="whitespace-nowrap">{formatDay(p.paidOn)}</span>
+              {p.reference ? <SubLine>{p.reference}</SubLine> : null}
+              {p.cancelled ? <SubLine className="text-destructive">Cancelado: {p.cancelReason}</SubLine> : null}
+            </>
+          ),
+        },
+        {
+          header: 'Cobró',
+          slot: 'extra',
+          cell: (p) => (
+            <>
+              <InRows>{p.kind === 'refund' ? 'Devolvió ' : 'Cobró '}</InRows>
+              {p.createdBy.name}
+            </>
+          ),
+        },
+        {
+          header: 'Importe',
+          slot: 'amount',
+          align: 'right',
+          cell: (p) => (
+            <span className={p.cancelled ? 'text-muted-foreground line-through' : undefined}>
+              {p.kind === 'refund' ? '−' : ''}
+              {formatMoney(p.amount)}
+            </span>
+          ),
+        },
+      ]}
+    />
   )
 }

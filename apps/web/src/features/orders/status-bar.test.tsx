@@ -119,7 +119,7 @@ describe('StatusBar', () => {
   it('con saldo pendiente, recepción no puede entregar', async () => {
     renderBar(makeOrder('finished', { total: '1160.00', balance: '960.00' }))
     fireEvent.click(screen.getByRole('button', { name: /Pasar a Entregada/ }))
-    expect(await screen.findByText('Saldo pendiente de $960.00')).toBeTruthy()
+    expect(await screen.findByText('Falta cobrar $960.00')).toBeTruthy()
     expect(screen.getByText(/Solo el Administrador puede entregarla a crédito/)).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Entregar a crédito' }) as HTMLButtonElement).disabled).toBe(true)
   })
@@ -130,7 +130,7 @@ describe('StatusBar', () => {
     renderBar(makeOrder('finished', { total: '1160.00', balance: '960.00' }))
     fireEvent.click(screen.getByRole('button', { name: /Pasar a Entregada/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Entregar a crédito' }))
-    expect(await screen.findByText('Escribe el motivo para entregar con saldo pendiente')).toBeTruthy()
+    expect(await screen.findByText('Escribe el motivo para entregarla a crédito')).toBeTruthy()
     expect(http.post).not.toHaveBeenCalled()
 
     fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'Paga el viernes' } })

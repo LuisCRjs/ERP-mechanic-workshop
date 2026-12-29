@@ -8,6 +8,7 @@ import { useAddOrderNote, useSetOrderDiagnosis } from './api'
 import { ItemDrafts } from './item-drafts'
 import { OrderHeader } from './order-header'
 import { OrderHistory } from './order-history'
+import { ORDER_TABS, type OrderTab } from './order-tabs'
 import { PendingBar } from './pending-bar'
 import { PendingParts } from './pending-parts'
 import { QuoteSection } from './quote-section'
@@ -59,7 +60,7 @@ function OrderWork({ order }: { order: OrderDetail }) {
   return (
     <div className="grid gap-6">
     <Card>
-      <CardContent className="grid gap-8 md:grid-cols-2">
+      <CardContent className="grid gap-8 max-sm:px-4 md:grid-cols-2">
         <DiagnosisForm diagnosis={order.diagnosis} editable={editable} onSave={setDiagnosis.mutateAsync} />
         <NotesSection notes={order.notes} editable={editable} onAdd={addNote.mutateAsync} />
       </CardContent>
@@ -70,8 +71,6 @@ function OrderWork({ order }: { order: OrderDetail }) {
   )
 }
 
-export const ORDER_TABS = ['quote', 'work', 'payments', 'reception', 'history'] as const
-export type OrderTab = (typeof ORDER_TABS)[number]
 const TAB_LABELS: Record<OrderTab, string> = {
   quote: 'Cotización',
   work: 'Trabajo',
@@ -86,7 +85,7 @@ export function OrderDetailPage({ order, tab, onTab }: { order: OrderDetail; tab
     // En celular, el siguiente paso queda fijo abajo: se le deja su espacio.
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 max-sm:pb-32">
       <div>
-        <Link to="/orders" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+        <Link to="/orders" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline touch:min-h-11">
           <ArrowLeft className="size-4" aria-hidden /> Órdenes
         </Link>
       </div>
@@ -114,14 +113,14 @@ export function OrderDetailPage({ order, tab, onTab }: { order: OrderDetail; tab
         </TabsContent>
         <TabsContent value="reception">
           <Card>
-            <CardContent>
+            <CardContent className="max-sm:px-4">
               <ReceptionDetails order={order} />
             </CardContent>
           </Card>
         </TabsContent>
         <TabsContent value="history">
           <Card>
-            <CardContent>
+            <CardContent className="max-sm:px-4">
               <OrderHistory orderId={order.id} />
             </CardContent>
           </Card>

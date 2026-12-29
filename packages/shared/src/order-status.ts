@@ -163,7 +163,7 @@ export function statusBlocker(
   if (to === 'delivered' && toHundredths(facts.balance) > 0 && !can(role, 'orders.deliverWithBalance')) {
     return {
       code: 'balance',
-      message: `La orden tiene saldo pendiente de ${formatMoney(facts.balance)}: regístralo como cobro o pide al Administrador que la entregue a crédito`,
+      message: `Falta cobrar ${formatMoney(facts.balance)}: cóbralo o pide al Administrador que la entregue a crédito`,
     }
   }
   return null

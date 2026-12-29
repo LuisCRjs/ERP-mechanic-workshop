@@ -9,7 +9,7 @@ export function showServerErrors<T extends FieldValues>(err: unknown, setError: 
     toast.error(message)
     return
   }
-  for (const [field, msgs] of Object.entries(fields)) {
-    setError(field as Path<T>, { message: msgs[0] }, { shouldFocus: true })
-  }
+  Object.entries(fields).forEach(([field, msgs], i) =>
+    setError(field as Path<T>, { message: msgs[0] }, { shouldFocus: i === 0 }),
+  )
 }

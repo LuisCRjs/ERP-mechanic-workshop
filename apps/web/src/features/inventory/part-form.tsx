@@ -5,6 +5,7 @@ import {
   costSchema,
   formatMoney,
   marginSchema,
+  moneySchema,
   type Part,
   type PartSummary,
   PART_ORIGIN_LABELS,
@@ -19,14 +20,17 @@ import {
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, X } from 'lucide-react'
-import { useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { FormProvider, useFieldArray, useForm, useFormContext } from 'react-hook-form'
 import { toast } from 'sonner'
-import { Field } from '@/components/field'
+import { errorProps, Field, FieldError } from '@/components/field'
+import { ErrorSummary, FormActions } from '@/components/form-actions'
+import { FormCard, FormHeader, FormPart, formPageClass, MoreFields } from '@/components/form-page'
 import { NativeSelect } from '@/components/native-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { useUnsavedChanges } from '@/components/unsaved-changes'
 import { showServerErrors } from '@/features/orders/server-errors'
 import { readApiError } from '@/lib/api'
 import {
@@ -39,6 +43,7 @@ import {
   useSaveCategory,
   useSavePart,
 } from './api'
+import { shortCost } from './short-cost'
 
 const blank = (lists: PriceList[]): CreatePartFormValues => ({
   code: '',
@@ -72,10 +77,10 @@ function toFormValues(p: Part, lists: PriceList[]): CreatePartFormValues {
     categoryId: p.category?.id ?? null,
     unit: p.unit,
     shelfLocation: p.shelfLocation ?? '',
-    minStock: p.minStock ?? '',
+    minStock: p.minStock ? String(Number(p.minStock)) : '',
     satProductKey: p.satProductKey ?? '',
     satUnitKey: p.satUnitKey ?? '',
-    lastCost: p.lastCost ?? '0',
+    lastCost: shortCost(p.lastCost ?? '0'),
     active: p.active,
     notes: p.notes ?? '',
     references: p.references.map((r) => ({ kind: r.kind, brandName: r.brandName ?? '', number: r.number })),
@@ -90,14 +95,16 @@ function toFormValues(p: Part, lists: PriceList[]): CreatePartFormValues {
 }
 
 /**
- * Alta o edición de una refacción. Se usa en su propia página y en el alta
- * rápida desde la cotización (`compact`: solo lo indispensable).
+ * Alta o edición de una refacción: lo indispensable a la vista y todo lo demás
+ * en "Más datos". Es una pantalla, o va dentro de una ventana (`compact`: sin
+ * título ni barra fija; la ventana cuida lo escrito con `onDirtyChange`).
  */
 export function PartForm({
   part,
   compact,
   defaultName,
   defaults,
+  onDirtyChange,
   onSaved,
   onCancel,
 }: {
@@ -106,6 +113,8 @@ export function PartForm({
   defaultName?: string
   /** Datos propuestos para el alta (por ejemplo, por la IA desde una factura). */
   defaults?: Partial<CreatePartFormValues>
+  /** Avisa si hay algo escrito sin guardar. */
+  onDirtyChange?: (dirty: boolean) => void
   onSaved: (p: Part) => void
   onCancel: () => void
 }) {
@@ -118,6 +127,7 @@ export function PartForm({
       compact={compact}
       defaultName={defaultName}
       defaults={defaults}
+      onDirtyChange={onDirtyChange}
       onSaved={onSaved}
       onCancel={onCancel}
     />
@@ -130,6 +140,7 @@ function PartFormInner({
   compact,
   defaultName,
   defaults,
+  onDirtyChange,
   onSaved,
   onCancel,
 }: {
@@ -138,6 +149,7 @@ function PartFormInner({
   compact?: boolean
   defaultName?: string
   defaults?: Partial<CreatePartFormValues>
+  onDirtyChange?: (dirty: boolean) => void
   onSaved: (p: Part) => void
   onCancel: () => void
 }) {
@@ -145,11 +157,14 @@ function PartFormInner({
   const form = useForm<CreatePartFormValues, unknown, CreatePartInput>({
     resolver: zodResolver(createPartSchema),
     defaultValues: part ? toFormValues(part, lists) : { ...blank(lists), name: defaultName ?? '', ...defaults },
+    shouldFocusError: false,
   })
   const {
     register,
-    formState: { errors, isSubmitting },
+    formState: { errors, isDirty, isSubmitting },
   } = form
+  const { allowLeaving, leaveDialog } = useUnsavedChanges(isDirty, { enabled: !compact })
+  useEffect(() => onDirtyChange?.(isDirty), [isDirty, onDirtyChange])
 
   const [askLink, setAskLink] = useState<{ saved: Part; matches: PartSummary[] } | null>(null)
   const unlink = useUnlinkEquivalent()
@@ -157,6 +172,8 @@ function PartFormInner({
   const onSubmit = form.handleSubmit(async ({ initialStock, ...data }) => {
     try {
       const saved = await save.mutateAsync(part ? { id: part.id, data } : { data: { ...data, initialStock } })
+      allowLeaving()
+      onDirtyChange?.(false)
       toast.success(part ? 'Refacción actualizada' : `Refacción ${saved.code} dada de alta`)
       // Si comparte un número con otras, ya quedó como su equivalente: se avisa para confirmar o deshacer.
       if (!part) {
@@ -208,6 +225,113 @@ function PartFormInner({
     )
   }
 
+  const basics = (
+    <>
+      <div className="grid grid-cols-2 items-start gap-4 sm:grid-cols-6">
+        <div className="col-span-2 sm:col-span-6">
+          <Field id="part-name" label="Nombre" error={errors.name?.message}>
+            <Input autoFocus placeholder="Filtro de aceite" {...input('name')} />
+          </Field>
+        </div>
+        <div className="col-span-2 sm:col-span-3">
+          <BrandSelect />
+        </div>
+        <div className="col-span-2 sm:col-span-3">
+          <Field id="part-partNumber" label="Número de parte (opcional)" error={errors.partNumber?.message}>
+            <Input placeholder="GP-153" {...input('partNumber')} />
+          </Field>
+        </div>
+        <div className="col-span-2">
+          <Field id="part-lastCost" label="Costo sin IVA" error={errors.lastCost?.message}>
+            <Input inputMode="decimal" placeholder="$0.00" {...input('lastCost')} />
+          </Field>
+        </div>
+        {part ? null : (
+          <div className="sm:col-span-2">
+            <Field id="part-initialStock" label="Cuántas hay" error={errors.initialStock?.message}>
+              <Input inputMode="decimal" placeholder="0" {...input('initialStock')} />
+            </Field>
+          </div>
+        )}
+        <div className="sm:col-span-2">
+          <Field id="part-unit" label="Unidad" error={errors.unit?.message}>
+            <NativeSelect id="part-unit" {...register('unit')}>
+              {PART_UNITS.map((u) => (
+                <option key={u} value={u}>
+                  {PART_UNIT_LABELS[u]}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+        </div>
+      </div>
+      <PricesSection />
+    </>
+  )
+  const more = (
+    <MorePartFields inset={!compact}>
+      <MorePartGroup inset={!compact}>
+        <div className="grid grid-cols-2 items-start gap-4 sm:grid-cols-6">
+          <div className="col-span-2">
+            <CategorySelect />
+          </div>
+          <div className="col-span-2">
+            <Field id="part-shelfLocation" label="Ubicación (opcional)" error={errors.shelfLocation?.message}>
+              <Input placeholder="Anaquel 3-B" {...input('shelfLocation')} />
+            </Field>
+          </div>
+          <div className="col-span-2">
+            <Field id="part-minStock" label="Avisar si quedan menos de (opcional)" error={errors.minStock?.message}>
+              <Input inputMode="decimal" {...input('minStock')} />
+            </Field>
+          </div>
+          <div className="col-span-2">
+            <Field id="part-code" label="Código (opcional)" error={errors.code?.message}>
+              <Input className="uppercase placeholder:normal-case" placeholder="Automático" {...input('code')} />
+            </Field>
+          </div>
+          <div className="col-span-2">
+            <Field id="part-origin" label="Tipo de pieza (opcional)" error={errors.origin?.message}>
+              <NativeSelect id="part-origin" {...register('origin', { setValueAs: (v: string | null) => (v ? v : null) })}>
+                <option value="">—</option>
+                {PART_ORIGINS.map((o) => (
+                  <option key={o} value={o}>
+                    {PART_ORIGIN_LABELS[o]}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+          </div>
+          <div className="col-span-2">
+            <Field id="part-barcode" label="Código de barras (opcional)" error={errors.barcode?.message}>
+              <Input {...input('barcode')} />
+            </Field>
+          </div>
+        </div>
+      </MorePartGroup>
+      <ReferencesSection inset={!compact} />
+      <MorePartGroup title="Para facturar" inset={!compact}>
+        <div className="grid items-start gap-4 sm:grid-cols-2">
+          <Field id="part-satProductKey" label="Clave SAT (opcional)" error={errors.satProductKey?.message}>
+            <Input inputMode="numeric" placeholder="De la categoría" {...input('satProductKey')} />
+          </Field>
+          <Field id="part-satUnitKey" label="Clave de unidad SAT (opcional)" error={errors.satUnitKey?.message}>
+            <Input className="uppercase placeholder:normal-case" placeholder="De la unidad" {...input('satUnitKey')} />
+          </Field>
+        </div>
+      </MorePartGroup>
+      <MorePartGroup inset={!compact}>
+        <Field id="part-notes" label="Notas (opcional)" error={errors.notes?.message}>
+          <Textarea id="part-notes" rows={2} {...register('notes')} />
+        </Field>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4 accent-primary" {...register('active')} /> En uso (las dadas de baja no se pueden elegir)
+        </label>
+      </MorePartGroup>
+    </MorePartFields>
+  )
+  const submitLabel = part ? 'Guardar cambios' : 'Dar de alta'
+
   return (
     <FormProvider {...form}>
       <form
@@ -218,126 +342,90 @@ function PartFormInner({
           void onSubmit(e)
         }}
         noValidate
-        aria-label={part ? 'Editar refacción' : 'Nueva refacción'} className="grid gap-6">
-        <section className="grid gap-4 sm:grid-cols-6">
-          <div className="sm:col-span-4">
-            <Field id="part-name" label="Nombre" error={errors.name?.message}>
-              <Input autoFocus placeholder="Filtro de aceite" {...input('name')} />
-            </Field>
-          </div>
-          <div className="sm:col-span-2">
-            <Field id="part-code" label="Código (vacío = automático)" error={errors.code?.message}>
-              <Input className="uppercase" placeholder="P-000123" {...input('code')} />
-            </Field>
-          </div>
-          <div className="sm:col-span-2">
-            <BrandSelect />
-          </div>
-          <div className="sm:col-span-2">
-            <Field id="part-partNumber" label="Número de parte" error={errors.partNumber?.message}>
-              <Input placeholder="GP-153" {...input('partNumber')} />
-            </Field>
-          </div>
-          <div className="sm:col-span-2">
-            <Field id="part-unit" label="Unidad" error={errors.unit?.message}>
-              <NativeSelect id="part-unit" {...register('unit')}>
-                {PART_UNITS.map((u) => (
-                  <option key={u} value={u}>
-                    {PART_UNIT_LABELS[u]}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-          </div>
-          {compact ? null : (
-            <>
-              <div className="sm:col-span-2">
-                <CategorySelect />
-              </div>
-              <div className="sm:col-span-2">
-                <Field id="part-origin" label="Tipo de pieza (opcional)" error={errors.origin?.message}>
-                  <NativeSelect
-                    id="part-origin"
-                    {...register('origin', { setValueAs: (v: string | null) => (v ? v : null) })}
-                  >
-                    <option value="">—</option>
-                    {PART_ORIGINS.map((o) => (
-                      <option key={o} value={o}>
-                        {PART_ORIGIN_LABELS[o]}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </Field>
-              </div>
-              <div className="sm:col-span-2">
-                <Field id="part-barcode" label="Código de barras (opcional)" error={errors.barcode?.message}>
-                  <Input {...input('barcode')} />
-                </Field>
-              </div>
-              <div className="sm:col-span-2">
-                <Field id="part-shelfLocation" label="Ubicación (opcional)" error={errors.shelfLocation?.message}>
-                  <Input placeholder="Anaquel 3-B" {...input('shelfLocation')} />
-                </Field>
-              </div>
-              <div className="sm:col-span-2">
-                <Field id="part-minStock" label="Existencia mínima (opcional)" error={errors.minStock?.message}>
-                  <Input inputMode="decimal" {...input('minStock')} />
-                </Field>
-              </div>
-            </>
-          )}
-        </section>
-
-        <PricesSection />
-
-        {part ? null : (
-          <section className="grid gap-4 sm:grid-cols-6">
-            <div className="sm:col-span-2">
-              <Field id="part-initialStock" label="Existencia inicial (opcional)" error={errors.initialStock?.message}>
-                <Input inputMode="decimal" placeholder="0" {...input('initialStock')} />
-              </Field>
-            </div>
-          </section>
-        )}
-
-        {compact ? null : (
+        aria-label={part ? 'Editar refacción' : 'Nueva refacción'}
+        className={compact ? 'grid min-w-0 gap-4' : formPageClass}
+      >
+        {compact ? (
           <>
-            <ReferencesSection />
-            <section className="grid gap-4 sm:grid-cols-6">
-              <div className="sm:col-span-2">
-                <Field id="part-satProductKey" label="Clave SAT (opcional)" error={errors.satProductKey?.message}>
-                  <Input inputMode="numeric" placeholder="De la categoría" {...input('satProductKey')} />
-                </Field>
-              </div>
-              <div className="sm:col-span-2">
-                <Field id="part-satUnitKey" label="Clave de unidad SAT (opcional)" error={errors.satUnitKey?.message}>
-                  <Input className="uppercase" placeholder="De la unidad" {...input('satUnitKey')} />
-                </Field>
-              </div>
-              <div className="flex items-end pb-2 sm:col-span-2">
-                <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" {...register('active')} /> Activa
-                </label>
-              </div>
-              <div className="sm:col-span-6">
-                <Field id="part-notes" label="Notas (opcional)" error={errors.notes?.message}>
-                  <Textarea id="part-notes" rows={2} {...register('notes')} />
-                </Field>
-              </div>
-            </section>
+            {basics}
+            <div className="border-y">{more}</div>
+            <ErrorSummary control={form.control} />
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button type="button" variant="outline" onClick={onCancel}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting ? 'Guardando…' : submitLabel}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <FormHeader
+              back={{ to: '/parts', label: 'Refacciones' }}
+              title={part ? <>Editar <span className="font-mono">{part.code}</span></> : 'Nueva refacción'}
+            />
+            <FormCard className="w-full max-w-4xl">
+              <FormPart>{basics}</FormPart>
+              {more}
+            </FormCard>
+            <FormActions control={form.control} submitting={isSubmitting} submitLabel={submitLabel} onCancel={onCancel} />
+            {leaveDialog}
           </>
         )}
-
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onCancel}>
-            Cancelar
-          </Button>
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Guardando…' : part ? 'Guardar cambios' : 'Dar de alta'}
-          </Button>
-        </div>
       </form>
     </FormProvider>
+  )
+}
+
+const MORE_FIELDS = ['categoryId', 'shelfLocation', 'minStock', 'code', 'origin', 'barcode', 'references', 'satProductKey', 'satUnitKey', 'notes'] as const
+
+/** "Más datos": cerrado dice qué hay adentro o, si ya se llenó algo (también la IA), qué. */
+function MorePartFields({ inset, children }: { inset: boolean; children: ReactNode }) {
+  const {
+    watch,
+    formState: { errors },
+  } = useFormContext<CreatePartFormValues>()
+  const { data: categories = [] } = useQuery(categoriesQueryOptions)
+  const v = watch()
+  const text = (value: string | null | undefined) => value?.trim() || null
+  const minStock = text(v.minStock == null ? null : String(v.minStock))
+  const count = v.references.filter((x) => x.number.trim()).length
+  const filled = [
+    categories.find((c) => c.id === v.categoryId)?.name,
+    text(v.shelfLocation),
+    minStock && `mínimo ${minStock}`,
+    text(v.code),
+    v.origin && PART_ORIGIN_LABELS[v.origin],
+    text(v.barcode) && 'código de barras',
+    count ? (count === 1 ? '1 número más' : `${count} números más`) : null,
+    text(v.satProductKey) || text(v.satUnitKey) ? 'claves del SAT' : null,
+    text(v.notes) && 'notas',
+    v.active === false && 'dada de baja',
+  ].filter(Boolean)
+  return (
+    <MoreFields
+      title="Más datos"
+      summary={filled.length ? filled.join(', ') : 'Categoría, ubicación, códigos, otros números, claves del SAT y notas'}
+      errors={MORE_FIELDS.filter((f) => errors[f]).length}
+      inset={inset}
+    >
+      <div className={inset ? 'divide-y' : 'grid gap-5 pb-4'}>{children}</div>
+    </MoreFields>
+  )
+}
+
+function MorePartGroup({ title, action, inset, children }: { title?: ReactNode; action?: ReactNode; inset: boolean; children?: ReactNode }) {
+  return (
+    <div className={`grid gap-4 ${inset ? 'p-4 sm:px-6 sm:py-5' : ''}`}>
+      {title ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h3 className="text-sm font-semibold">{title}</h3>
+          {action}
+        </div>
+      ) : null}
+      {children}
+    </div>
   )
 }
 
@@ -357,7 +445,7 @@ function CreatableSelect({
   onCreate: (name: string) => Promise<{ id: string }>
   error?: string
 }) {
-  const { register, setValue } = useFormContext<CreatePartFormValues>()
+  const { register, setValue, watch } = useFormContext<CreatePartFormValues>()
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
 
@@ -406,6 +494,8 @@ function CreatableSelect({
               }
             },
           })}
+          // Las opciones llegan después: sin esto, al editar se vería vacío lo que ya tiene.
+          value={watch(field) ?? ''}
         >
           <option value="">—</option>
           {options.map((o) => (
@@ -452,7 +542,7 @@ function CategorySelect() {
   )
 }
 
-/** Último costo y precio por lista: con margen (se calcula) o fijo. */
+/** Precio en cada lista, calculado con el costo; para cambiar el margen o poner uno fijo se abre. */
 function PricesSection() {
   const { data: lists = [] } = useQuery(priceListsQueryOptions)
   const {
@@ -463,75 +553,95 @@ function PricesSection() {
   } = useFormContext<CreatePartFormValues>()
   const prices = watch('prices')
   const cost = costSchema().safeParse(watch('lastCost'))
+  const rows = prices.map((p) => {
+    const fixed = p.marginPercent === null
+    const margin = marginSchema().safeParse(p.marginPercent ?? '')
+    const fixedPrice = moneySchema().safeParse(p.price)
+    return {
+      list: lists.find((l) => l.id === p.priceListId),
+      fixed,
+      margin,
+      result: fixed ? (fixedPrice.success ? fixedPrice.data : null) : cost.success && margin.success ? priceFromCost(cost.data, margin.data) : null,
+    }
+  })
+  const known = rows.filter((x) => x.result !== null)
+  const [open, setOpen] = useState(false)
+  const hasError = !!errors.prices
+  useEffect(() => {
+    if (hasError) setOpen(true)
+  }, [hasError])
 
   return (
-    <section className="grid gap-3">
-      <h2 className="font-medium">Costo y precios (sin IVA)</h2>
-      <div className="grid gap-4 sm:grid-cols-6">
-        <div className="sm:col-span-2">
-          <Field id="part-lastCost" label="Último costo" error={errors.lastCost?.message}>
-            <Input id="part-lastCost" inputMode="decimal" autoComplete="off" aria-invalid={!!errors.lastCost} {...register('lastCost')} />
-          </Field>
-        </div>
-      </div>
-      <div className="grid gap-2">
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="group min-w-0 text-sm">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 [&::-webkit-details-marker]:hidden">
+        <span>
+          {known.length ? (
+            <>
+              Se venderá sin IVA en{' '}
+              {known.map((x, i) => (
+                <span key={i}>
+                  {i === 0 ? null : i === known.length - 1 ? ' y ' : ', '}
+                  <span className="font-semibold tabular-nums">{formatMoney(x.result!)}</span> {x.list?.name}
+                </span>
+              ))}
+              .
+            </>
+          ) : (
+            <span className="text-muted-foreground">Escribe el costo para calcular los precios.</span>
+          )}
+        </span>
+        <span className="py-1 underline underline-offset-4 touch:py-3">{open ? 'Cerrar precios' : 'Cambiar precios'}</span>
+      </summary>
+      <div className="grid gap-4 pt-3">
         {prices.map((p, i) => {
-          const list = lists.find((l) => l.id === p.priceListId)
-          const fixed = p.marginPercent === null
-          const margin = marginSchema().safeParse(p.marginPercent ?? '')
+          const { list, fixed, margin, result } = rows[i]!
           const err = errors.prices?.[i]
+          const id = `part-price-${i}`
+          const message = err?.price?.message ?? err?.marginPercent?.message
           return (
-            <div key={p.priceListId} className="grid items-start gap-2 sm:grid-cols-[10rem_9rem_9rem_1fr]">
-              <span className="pt-2 text-sm font-medium">{list?.name ?? 'Lista'}</span>
+            <div key={p.priceListId} className="grid grid-cols-2 items-start gap-2 sm:grid-cols-[10rem_9rem_9rem_1fr]">
+              <span className="font-medium max-sm:col-span-2 sm:pt-2">{list?.name ?? 'Lista'}</span>
               <NativeSelect
                 aria-label={`Tipo de precio ${list?.name ?? ''}`}
                 value={fixed ? 'fixed' : 'margin'}
                 onChange={(e) => {
                   if (e.target.value === 'fixed') {
-                    setValue(`prices.${i}.marginPercent`, null)
-                    setValue(`prices.${i}.price`, cost.success && margin.success ? priceFromCost(cost.data, margin.data) : '')
+                    setValue(`prices.${i}.marginPercent`, null, { shouldDirty: true })
+                    setValue(`prices.${i}.price`, cost.success && margin.success ? priceFromCost(cost.data, margin.data) : '', { shouldDirty: true })
                   } else {
-                    setValue(`prices.${i}.marginPercent`, list?.defaultMarginPercent ?? '0')
-                    setValue(`prices.${i}.price`, null)
+                    setValue(`prices.${i}.marginPercent`, list?.defaultMarginPercent ?? '0', { shouldDirty: true })
+                    setValue(`prices.${i}.price`, null, { shouldDirty: true })
                   }
                 }}
               >
                 <option value="margin">Margen %</option>
                 <option value="fixed">Precio fijo</option>
               </NativeSelect>
-              {fixed ? (
-                <Input
-                  aria-label={`Precio ${list?.name ?? ''}`}
-                  inputMode="decimal"
-                  autoComplete="off"
-                  aria-invalid={!!err?.price}
-                  {...register(`prices.${i}.price`)}
-                />
-              ) : (
-                <Input
-                  aria-label={`Margen ${list?.name ?? ''}`}
-                  inputMode="decimal"
-                  autoComplete="off"
-                  aria-invalid={!!err?.marginPercent}
-                  {...register(`prices.${i}.marginPercent`)}
-                />
-              )}
-              <span className="pt-2 text-sm text-muted-foreground tabular-nums">
-                {!fixed && cost.success && margin.success ? `= ${formatMoney(priceFromCost(cost.data, margin.data))}` : null}
-                {err?.price?.message || err?.marginPercent?.message ? (
-                  <span className="text-destructive">{err.price?.message ?? err.marginPercent?.message}</span>
+              <Input
+                key={fixed ? 'price' : 'margin'}
+                aria-label={`${fixed ? 'Precio' : 'Margen'} ${list?.name ?? ''}`}
+                inputMode="decimal"
+                autoComplete="off"
+                {...errorProps(id, message)}
+                {...register(fixed ? `prices.${i}.price` : `prices.${i}.marginPercent`)}
+              />
+              <div className="max-sm:col-span-2 sm:pt-2">
+                {message ? (
+                  <FieldError id={id}>{message}</FieldError>
+                ) : !fixed && result !== null ? (
+                  <span className="text-muted-foreground tabular-nums">= {formatMoney(result)}</span>
                 ) : null}
-              </span>
+              </div>
             </div>
           )
         })}
       </div>
-    </section>
+    </details>
   )
 }
 
 /** Números originales y de otras marcas que la refacción reemplaza (equivalencias). */
-function ReferencesSection() {
+function ReferencesSection({ inset }: { inset: boolean }) {
   const {
     register,
     control,
@@ -539,45 +649,43 @@ function ReferencesSection() {
   } = useFormContext<CreatePartFormValues>()
   const { fields, append, remove } = useFieldArray({ control, name: 'references' })
   return (
-    <details className="grid gap-3" open={fields.length > 0}>
-      <summary className="cursor-pointer font-medium">
-        Número original y otros números (opcional)
-        <span className="block text-sm font-normal text-muted-foreground">
-          Los números que vienen en la caja.
-        </span>
-      </summary>
-      {fields.map((f, i) => (
-        <div key={f.id} className="grid items-start gap-2 sm:grid-cols-[10rem_1fr_1fr_auto]">
-          <NativeSelect aria-label="Tipo de número" {...register(`references.${i}.kind`)}>
-            {PART_REFERENCE_KINDS.map((k) => (
-              <option key={k} value={k}>
-                {PART_REFERENCE_KIND_LABELS[k]}
-              </option>
-            ))}
-          </NativeSelect>
-          <Input aria-label="Marca del número" placeholder="Nissan" autoComplete="off" {...register(`references.${i}.brandName`)} />
-          <div>
-            <Input
-              aria-label="Número"
-              placeholder="15208-65F0E"
-              autoComplete="off"
-              aria-invalid={!!errors.references?.[i]?.number}
-              {...register(`references.${i}.number`)}
-            />
-            {errors.references?.[i]?.number ? (
-              <p className="text-sm text-destructive">{errors.references[i].number.message}</p>
-            ) : null}
-          </div>
-          <Button type="button" variant="ghost" size="icon" aria-label="Quitar número" onClick={() => remove(i)}>
-            <X aria-hidden />
-          </Button>
-        </div>
-      ))}
-      <div>
-        <Button type="button" variant="outline" size="sm" onClick={() => append({ kind: 'oe', brandName: '', number: '' })}>
+    <MorePartGroup
+      inset={inset}
+      title={
+        <>
+          Número original y otros números
+          <span className="block text-sm font-normal text-muted-foreground">Los que vienen en la caja.</span>
+        </>
+      }
+      action={
+        <Button type="button" variant="outline" onClick={() => append({ kind: 'oe', brandName: '', number: '' })}>
           <Plus aria-hidden /> Agregar número
         </Button>
-      </div>
-    </details>
+      }
+    >
+      {fields.map((f, i) => {
+        const id = `part-reference-${i}`
+        const message = errors.references?.[i]?.number?.message
+        return (
+          <div key={f.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[10rem_1fr_1fr_auto]">
+            <NativeSelect aria-label="Tipo de número" {...register(`references.${i}.kind`)}>
+              {PART_REFERENCE_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {PART_REFERENCE_KIND_LABELS[k]}
+                </option>
+              ))}
+            </NativeSelect>
+            <Button type="button" variant="ghost" size="icon" className="sm:order-last" aria-label="Quitar número" onClick={() => remove(i)}>
+              <X aria-hidden />
+            </Button>
+            <Input className="max-sm:col-span-2" aria-label="Marca del número" placeholder="Nissan" autoComplete="off" {...register(`references.${i}.brandName`)} />
+            <div className="grid gap-1.5 max-sm:col-span-2">
+              <Input aria-label="Número" placeholder="15208-65F0E" autoComplete="off" {...errorProps(id, message)} {...register(`references.${i}.number`)} />
+              <FieldError id={id}>{message}</FieldError>
+            </div>
+          </div>
+        )
+      })}
+    </MorePartGroup>
   )
 }

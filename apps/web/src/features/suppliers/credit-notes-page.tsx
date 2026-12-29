@@ -2,102 +2,124 @@ import { type CreditNoteSummary, formatCreditNoteNumber, formatMoney, fromHundre
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import type { ReactNode } from 'react'
+import { DataList, InRows, InTable, rowLinkClass, SubLine } from '@/components/data-list'
+import { EmptyState } from '@/components/empty-state'
+import { FilterToggle } from '@/components/filter-toggle'
+import { Summary, SummaryItem } from '@/components/summary'
 import { Button } from '@/components/ui/button'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { MessageRow } from '@/features/inventory/parts-page'
 import { formatDay } from '@/features/inventory/receipts-page'
 import { creditNotesQueryOptions } from './api'
-import { Stat } from './payables-page'
 
-/** Notas de crédito de proveedores: todas, o solo las que tienen saldo a favor. */
+/** Notas de crédito de proveedores: todas, o solo las que tienen dinero a favor. */
 export function CreditNotesPage({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { data = [], isPending, isError } = useQuery(creditNotesQueryOptions({ open: open || undefined }))
-  const favor = data.reduce((s, n) => s + toHundredths(n.available), 0)
+  const { data, status } = useQuery(creditNotesQueryOptions({ open: open || undefined }))
+  const favor = (data ?? []).reduce((s, n) => s + toHundredths(n.available), 0)
   return (
-    <div className="grid gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="grid grid-cols-1 gap-4 sm:gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Notas de crédito</h1>
           <p className="text-muted-foreground">Devoluciones y descuentos de tus proveedores.</p>
         </div>
-        <Button asChild>
+        <Button className="max-sm:w-full" asChild>
           <Link to="/credit-notes/new">
             <Plus aria-hidden /> Registrar nota de crédito
           </Link>
         </Button>
       </div>
-      <div className="flex flex-wrap items-center gap-4">
-        <Stat label="A favor del taller" value={formatMoney(fromHundredths(favor))} />
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={open} onChange={(e) => onOpenChange(e.target.checked)} />
-          Solo con saldo a favor
-        </label>
+      {favor > 0 ? (
+        <Summary>
+          <SummaryItem label="A favor del taller" value={formatMoney(fromHundredths(favor))} />
+        </Summary>
+      ) : null}
+      <div>
+        <FilterToggle pressed={open} onChange={onOpenChange}>
+          Solo con dinero a favor
+        </FilterToggle>
       </div>
-      {isPending ? (
-        <p className="text-muted-foreground">Cargando…</p>
-      ) : isError ? (
-        <p className="text-destructive">No se pudieron cargar las notas de crédito.</p>
-      ) : (
-        <CreditNotesTable notes={data} showSupplier empty={open ? 'No hay notas con saldo a favor.' : 'Aún no hay notas de crédito.'} />
-      )}
+      <CreditNotesTable
+        notes={data}
+        status={status}
+        showSupplier
+        empty={
+          open ? (
+            <EmptyState title="No hay notas con dinero a favor" />
+          ) : (
+            <EmptyState title="Todavía no hay notas de crédito">Aquí van las devoluciones y descuentos de tus proveedores.</EmptyState>
+          )
+        }
+      />
     </div>
   )
 }
 
-export function CreditNotesTable({ notes, showSupplier = false, empty }: { notes: CreditNoteSummary[]; showSupplier?: boolean; empty: string }) {
-  const columns = showSupplier ? 6 : 5
+export function CreditNotesTable({
+  notes,
+  status,
+  showSupplier = false,
+  empty,
+}: {
+  notes: CreditNoteSummary[] | undefined
+  status?: 'pending' | 'error' | 'success'
+  showSupplier?: boolean
+  empty: ReactNode
+}) {
   return (
-    <div className="rounded-lg border bg-background">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Nota</TableHead>
-            {showSupplier ? <TableHead>Proveedor</TableHead> : null}
-            <TableHead>Concepto</TableHead>
-            <TableHead className="text-right">Total</TableHead>
-            <TableHead className="text-right">Abonado</TableHead>
-            <TableHead className="text-right">A favor</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {notes.length === 0 ? (
-            <MessageRow columns={columns}>{empty}</MessageRow>
-          ) : (
-            notes.map((n) => (
-              <TableRow key={n.id} className={n.cancelled ? 'text-muted-foreground' : undefined}>
-                <TableCell className="whitespace-nowrap">
-                  <Link to="/credit-notes/$creditNoteId" params={{ creditNoteId: n.id }} className="font-mono hover:underline">
-                    {formatCreditNoteNumber(n.number)}
-                  </Link>
-                  <div className="text-xs text-muted-foreground">
-                    {formatDay(n.issuedOn)}
-                    {n.supplierInvoice ? ` · ${n.supplierInvoice}` : ''}
-                  </div>
-                </TableCell>
-                {showSupplier ? (
-                  <TableCell>
-                    <Link to="/suppliers/$supplierId" params={{ supplierId: n.supplier.id }} className="font-medium hover:underline">
-                      {n.supplier.name}
-                    </Link>
-                  </TableCell>
-                ) : null}
-                <TableCell>
-                  {n.description}
-                  {n.cancelled ? (
-                    <Badge variant="destructive" className="ml-2">
-                      Cancelada
-                    </Badge>
-                  ) : null}
-                </TableCell>
-                <TableCell className={`text-right tabular-nums ${n.cancelled ? 'line-through' : ''}`}>{formatMoney(n.total)}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatMoney(n.applied)}</TableCell>
-                <TableCell className="text-right font-medium tabular-nums">{formatMoney(n.available)}</TableCell>
-              </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
-    </div>
+    <DataList
+      label="Notas de crédito"
+      rows={notes}
+      rowKey={(n) => n.id}
+      status={status}
+      errorMessage="No se pudieron cargar las notas de crédito."
+      empty={empty}
+      rowClassName={(n) => (n.cancelled ? 'text-muted-foreground' : undefined)}
+      columns={[
+        {
+          header: 'Nota',
+          slot: 'title',
+          cell: (n) => (
+            <>
+              <Link to="/credit-notes/$creditNoteId" params={{ creditNoteId: n.id }} className={`${rowLinkClass} font-mono whitespace-nowrap`}>
+                {formatCreditNoteNumber(n.number)}
+              </Link>
+              <SubLine>
+                {formatDay(n.issuedOn)}
+                {n.supplierInvoice ? ` · ${n.supplierInvoice}` : ''}
+              </SubLine>
+            </>
+          ),
+        },
+        showSupplier && { header: 'Proveedor', slot: 'detail', className: 'font-medium text-foreground!', cell: (n) => n.supplier.name },
+        {
+          header: 'Qué incluye',
+          slot: 'extra',
+          cell: (n) => (
+            <>
+              {n.description}
+              {n.cancelled ? <SubLine className="text-destructive">Cancelada</SubLine> : null}
+            </>
+          ),
+        },
+        {
+          header: 'Total',
+          slot: 'amount',
+          align: 'right',
+          cell: (n) => <span className={n.cancelled ? 'line-through' : undefined}>{formatMoney(n.total)}</span>,
+        },
+        { header: 'Usado', slot: 'hidden', align: 'right', cell: (n) => formatMoney(n.applied) },
+        {
+          header: 'A favor',
+          slot: 'side',
+          align: 'right',
+          cell: (n) => (
+            <>
+              <InTable>{formatMoney(n.available)}</InTable>
+              {toHundredths(n.available) > 0 ? <InRows>A favor {formatMoney(n.available)}</InRows> : null}
+            </>
+          ),
+        },
+      ]}
+    />
   )
 }

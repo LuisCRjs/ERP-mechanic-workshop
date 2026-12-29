@@ -2,13 +2,10 @@ import {
   can,
   formatMoney,
   isPartReady,
-  ORDER_FLOW,
   type OrderDetail,
-  type OrderStatus,
   pendingKind,
   type StatusChange,
   statusChangeLabel,
-  statusChanges,
   toHundredths,
 } from '@erp/shared'
 import { useQuery } from '@tanstack/react-query'
@@ -20,11 +17,8 @@ import { useCurrentUser } from '@/features/auth/session'
 import { readApiError } from '@/lib/api'
 import { itemDraftsQueryOptions, useSetQuoteSent } from './api'
 import { formatDateTime } from './format'
+import { nextChange } from './order-actions'
 import { orderPartsQueryOptions } from './parts-api'
-
-/** El paso que sigue en el camino; null en entregadas y canceladas. */
-const nextStatus = (status: OrderStatus): OrderStatus | null =>
-  ORDER_FLOW[ORDER_FLOW.indexOf(status as (typeof ORDER_FLOW)[number]) + 1] ?? null
 
 const count = (n: number, one: string, many: string) => (n === 1 ? one : many.replace('#', String(n)))
 
@@ -50,8 +44,7 @@ export function NextStep({
   })
   const { data: tracks } = useQuery({ ...orderPartsQueryOptions(order.id), enabled: order.status === 'in_progress' })
 
-  const to = order.status === 'cancelled' ? null : nextStatus(order.status)
-  const change = to ? statusChanges(order, role).find((c) => c.to === to && c.kind === 'forward') : undefined
+  const change = nextChange(order, role)
   if (!change) return null
 
   const undecided = (drafts ?? []).filter((d) => d.dismissReason === null).length
@@ -147,7 +140,7 @@ function HintButton(props: { disabled?: boolean; onClick: () => void; children: 
   return (
     <button
       type="button"
-      className="ml-1 rounded-sm py-0.5 text-foreground underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 max-sm:py-2"
+      className="ml-1 rounded-sm py-0.5 text-foreground underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 touch:min-h-11"
       {...props}
     />
   )
