@@ -197,7 +197,7 @@ export function createInvoicesService({ users, workshops, provider, complements,
         if (item.partId && !productKey) await tx.parts.learn(actor, item.partId, satProductKey)
       }
 
-      const attempt = { receiver: input.receiver, paymentMethod: input.paymentMethod, paymentForm: input.paymentForm, total: order.total }
+      const attempt = { receiver: input.receiver, paymentMethod: input.paymentMethod, paymentForm: input.paymentForm, showVehicle: input.showVehicle, total: order.total }
       await tx.customers.saveTaxData(actor, order.customerId, input.receiver)
       const row = current
         ? await tx.repo.change(actor.workshopId, current.id, ['failed'], { ...attempt, status: 'pending', error: null, providerId: null, attemptedAt: now(), createdById: actor.id })
@@ -297,6 +297,7 @@ export function createInvoicesService({ users, workshops, provider, complements,
         stampedAt: row.stampedAt!,
         test: row.test,
         cancelled: row.status === 'cancelled',
+        showVehicle: row.showVehicle,
         document,
       })
       return { number: row.number, pdf }

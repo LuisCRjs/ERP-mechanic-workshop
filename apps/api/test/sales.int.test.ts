@@ -70,7 +70,13 @@ beforeAll(async () => {
   await call('PUT', '/api/workshop', { ...workshop, rfc: 'CACX7605101P8', legalName: 'Taller de Prueba', taxRegime: '612', postalCode: '29000' })
   vehicleId = await newVehicle('Vicente Ventas', 'VEN123A')
 })
-afterAll(() => env.close())
+afterAll(async () => {
+  // Las demás pruebas usan la misma base: con cuentas activas, sus transferencias pedirían elegir una.
+  for (const { id, ...account } of await json(await call('GET', '/api/payments/accounts'), 200, bankAccountSchema.array())) {
+    await json(await call('PUT', `/api/payments/accounts/${id}`, { ...account, active: false }), 200, bankAccountSchema)
+  }
+  await env.close()
+})
 
 describe('cuentas de banco', () => {
   it('sin cuentas registradas, una transferencia se toma como fiscal', async () => {

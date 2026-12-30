@@ -13,6 +13,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createFakeInvoicing } from './fake-invoicing.ts'
 import { ADMIN, createTestEnv } from './helpers.ts'
+import { pdfText } from './pdf-text.ts'
 
 let env: Awaited<ReturnType<typeof createTestEnv>>
 let admin: string
@@ -133,6 +134,16 @@ describe('facturar una orden', () => {
     const xml = await call('GET', `/api/invoices/${invoiceId}/xml`)
     expect(xml.headers.get('content-disposition')).toMatch(/attachment; filename="factura-FAC-\d{6}\.xml"/)
     expect(await xml.text()).toContain('EMPRESA EJEMPLO')
+  })
+
+  it('el PDF lleva los datos del vehículo, salvo que se pida sin ellos', async () => {
+    const textOf = async (id: string) => pdfText(Buffer.from(await (await call('GET', `/api/invoices/${id}/pdf`)).arrayBuffer()))
+    const withVehicle = await textOf(invoiceId)
+    for (const text of ['FAC123A', '3N1CN7AD0KL000001', 'Nissan', 'KMS', 'Rechina']) expect(withVehicle).toContain(text)
+
+    const without = await textOf((await issue(await createOrder(), { showVehicle: false })).id)
+    for (const text of ['FAC123A', '3N1CN7AD0KL000001', 'Nissan', 'KMS']) expect(without).not.toContain(text)
+    expect(without).toContain('Rechina')
   })
 
   it('solo el Administrador la cancela; después se puede volver a facturar con otro folio', async () => {

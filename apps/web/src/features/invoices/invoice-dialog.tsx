@@ -18,6 +18,7 @@ import {
   suggestedPaymentForm,
   toHundredths,
   usesFor,
+  vehicleLabel,
   type Workshop,
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -123,6 +124,7 @@ function InvoiceForm({
       paymentMethod: owes ? 'PPD' : 'PUE',
       paymentForm: owes ? '99' : ((suggestedPaymentForm(payments.payments) ?? '') as InvoiceFormValues['paymentForm']),
       items: draft.items.map((i) => ({ itemId: i.itemId, satProductKey: i.satProductKey ?? '' })),
+      showVehicle: true,
     },
   })
   const {
@@ -251,6 +253,14 @@ function InvoiceForm({
               Cada vez que pague hay que hacerle su complemento de pago, aquí mismo.
             </p>
           ) : null}
+        </fieldset>
+
+        <fieldset>
+          <legend className="mb-3 font-semibold">¿Qué lleva el PDF?</legend>
+          <label className="flex items-center gap-2 text-sm touch:min-h-11">
+            <input type="checkbox" className="size-4 shrink-0" {...register('showVehicle')} />
+            Datos del vehículo ({[vehicleLabel(order.vehicle), order.vehicle.plates].filter(Boolean).join(', ')})
+          </label>
         </fieldset>
 
         {missing.length ? (

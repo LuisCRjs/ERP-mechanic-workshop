@@ -25,6 +25,7 @@ export function renderComplementPdf({
   stampedAt,
   test,
   cancelled,
+  showVehicle,
   document: { order, workshop, logo, vehicle },
 }: {
   cfdi: Cfdi
@@ -33,6 +34,8 @@ export function renderComplementPdf({
   stampedAt: Date
   test: boolean
   cancelled: boolean
+  /** Lo que se eligió en su factura. */
+  showVehicle: boolean
   document: OrderDocument
 }): Promise<Buffer> {
   const folio = formatComplementNumber(number)
@@ -72,7 +75,7 @@ export function renderComplementPdf({
     [
       { label: 'Cantidad con letra', value: amountInWords(payment.amount) },
       { label: 'Orden de servicio', value: formatOrderNumber(order.number) },
-      { label: 'Vehículo', value: [vehicleLabel(vehicle), vehicle.plates && `[${vehicle.plates}]`].filter(Boolean).join(' ') },
+      ...(showVehicle ? [{ label: 'Vehículo', value: [vehicleLabel(vehicle), vehicle.plates && `[${vehicle.plates}]`].filter(Boolean).join(' ') }] : []),
     ],
     [
       { label: 'IVA incluido', value: formatMoney(tax.toFixed(2)) },

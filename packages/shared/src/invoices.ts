@@ -132,6 +132,8 @@ export const invoiceInputSchema = z
       })
       .array()
       .max(500),
+    /** El PDF lleva el vehículo y sus kilómetros (el XML nunca los lleva). */
+    showVehicle: z.boolean().default(true),
   })
   .superRefine((v, ctx) => {
     if (v.paymentMethod === 'PUE' && v.paymentForm === '99') {

@@ -5,6 +5,7 @@ import type { Mail, Mailer } from '../src/lib/mail.ts'
 import { paidAt } from '../src/modules/invoices/complements.ts'
 import { createFakeInvoicing } from './fake-invoicing.ts'
 import { ADMIN, createTestEnv } from './helpers.ts'
+import { pdfText } from './pdf-text.ts'
 
 let env: Awaited<ReturnType<typeof createTestEnv>>
 let admin: string
@@ -41,8 +42,8 @@ async function createOrder() {
   return id
 }
 const deliver = (id: string) => call('POST', `/orders/${id}/status`, { from: 'reception', to: 'delivered', reason: 'A crédito' })
-const bill = async (orderId: string, paymentMethod: 'PUE' | 'PPD' = 'PPD') =>
-  json(await call('POST', `/invoices/orders/${orderId}`, { receiver: RECEIVER, paymentMethod, paymentForm: paymentMethod === 'PPD' ? '99' : '03', items: [] }), 201, invoiceSchema)
+const bill = async (orderId: string, paymentMethod: 'PUE' | 'PPD' = 'PPD', extra: object = {}) =>
+  json(await call('POST', `/invoices/orders/${orderId}`, { receiver: RECEIVER, paymentMethod, paymentForm: paymentMethod === 'PPD' ? '99' : '03', items: [], ...extra }), 201, invoiceSchema)
 async function pay(orderId: string, amount: string, method = 'debit_card') {
   const body = { kind: 'payment', paidOn: mexicoToday(), method, amount, reference: null, notes: null, wantsInvoice: true }
   const { payments } = await json(await call('POST', `/payments/orders/${orderId}`, body), 201, orderPaymentsSchema)
@@ -99,6 +100,18 @@ describe('complementos de pago', () => {
     const xml = await call('GET', `/invoices/complements/${b.id}/xml`)
     expect(xml.headers.get('content-disposition')).toMatch(/complemento-CP-\d{6}\.xml/)
     expect(await xml.text()).toContain('ImpSaldoInsoluto="0.00"')
+  })
+
+  it('lleva el vehículo solo si su factura lo lleva', async () => {
+    const textOf = async (showVehicle: boolean) => {
+      const orderId = await createOrder()
+      await deliver(orderId)
+      await bill(orderId, 'PPD', { showVehicle })
+      const { id } = await issue(await pay(orderId, '1160'))
+      return pdfText(Buffer.from(await (await call('GET', `/invoices/complements/${id}/pdf`)).arrayBuffer()))
+    }
+    expect(await textOf(true)).toContain('CPA123A')
+    expect(await textOf(false)).not.toContain('CPA123A')
   })
 
   it('el anticipo también lleva el suyo: la factura salió por el total', async () => {

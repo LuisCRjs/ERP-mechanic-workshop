@@ -212,7 +212,12 @@ export function createComplementsService({ unit, inTransaction, users, provider,
 
     async pdf(actor: SessionUser, id: string) {
       const row = await getRow(actor, id)
-      const [xml, document, complement] = await Promise.all([stamping.xml(actor, row), orderDocument(actor, row.orderId), toComplement(actor, row)])
+      const [xml, document, complement, invoice] = await Promise.all([
+        stamping.xml(actor, row),
+        orderDocument(actor, row.orderId),
+        toComplement(actor, row),
+        unit.invoices.get(actor.workshopId, row.invoiceId),
+      ])
       const pdf = await renderComplementPdf({
         cfdi: readCfdi(xml),
         number: row.number,
@@ -220,6 +225,7 @@ export function createComplementsService({ unit, inTransaction, users, provider,
         stampedAt: row.stampedAt!,
         test: row.test,
         cancelled: row.status === 'cancelled',
+        showVehicle: invoice!.showVehicle,
         document,
       })
       return { number: row.number, pdf }

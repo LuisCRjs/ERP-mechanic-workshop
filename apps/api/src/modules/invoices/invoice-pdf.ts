@@ -111,6 +111,7 @@ export function renderInvoicePdf({
   stampedAt,
   test,
   cancelled,
+  showVehicle,
   document: { order, workshop, logo, customer, vehicle },
 }: {
   cfdi: Cfdi
@@ -119,6 +120,7 @@ export function renderInvoicePdf({
   stampedAt: Date
   test: boolean
   cancelled: boolean
+  showVehicle: boolean
   document: OrderDocument
 }): Promise<Buffer> {
   const folio = formatInvoiceNumber(number)
@@ -174,11 +176,15 @@ export function renderInvoicePdf({
     [
       { label: 'Cantidad con letra', value: amountInWords(cfdi.total) },
       { label: 'Orden de servicio', value: formatOrderNumber(order.number) },
-      { label: 'KMS', value: formatKm(order.mileage) },
-      {
-        label: 'Vehículo',
-        value: [vehicle.vin && `VIN ${vehicle.vin}`, vehicleLabel(vehicle), details, vehicle.plates && `[${vehicle.plates}]`].filter(Boolean).join(' '),
-      },
+      ...(showVehicle
+        ? [
+            { label: 'KMS', value: formatKm(order.mileage) },
+            {
+              label: 'Vehículo',
+              value: [vehicle.vin && `VIN ${vehicle.vin}`, vehicleLabel(vehicle), details, vehicle.plates && `[${vehicle.plates}]`].filter(Boolean).join(' '),
+            },
+          ]
+        : []),
       ...(order.reason ? [{ label: 'Comentarios', value: order.reason }] : []),
     ],
     [

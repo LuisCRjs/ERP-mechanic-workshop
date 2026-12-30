@@ -40,6 +40,8 @@ export const invoices = pgTable(
     receiver: jsonb().$type<InvoiceReceiver>().notNull(),
     paymentMethod: text({ enum: INVOICE_PAYMENT_METHODS }).notNull(),
     paymentForm: text({ enum: PAYMENT_FORMS }).notNull(),
+    /** El PDF, y el de sus complementos de pago, llevan los datos del vehículo. */
+    showVehicle: boolean().notNull().default(true),
     /** El de la orden al mandarla; ya timbrada, el del CFDI. */
     total: numeric({ precision: 12, scale: 2 }).notNull(),
     /** Id en el proveedor. Se guarda antes de timbrar: con él se averigua si quedó tras un corte. */

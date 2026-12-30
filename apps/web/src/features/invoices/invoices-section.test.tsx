@@ -88,6 +88,7 @@ describe('InvoicesSection', () => {
         paymentMethod: 'PUE',
         paymentForm: '01',
         items: [{ itemId: uid(6), satProductKey: '40161513' }, { itemId: uid(7), satProductKey: '78181500' }],
+        showVehicle: true,
       }),
     )
     await waitFor(() => expect(screen.queryByLabelText('RFC')).toBeNull())
@@ -104,6 +105,17 @@ describe('InvoicesSection', () => {
     await waitFor(() =>
       expect(http.post.mock.calls[0]?.[1]).toMatchObject({ receiver: { rfc: 'XAXX010101000', taxRegime: '616', postalCode: '29000', cfdiUse: 'S01' } }),
     )
+  })
+
+  it('se puede facturar sin los datos del vehículo', async () => {
+    http.post.mockResolvedValue({ data: invoice })
+    setup(makeOrder())
+    fireEvent.click(await screen.findByRole('button', { name: 'Facturar' }))
+    fireEvent.click(await screen.findByLabelText('El cliente no dio su RFC'))
+    fireEvent.click(screen.getByLabelText('Datos del vehículo (Nissan Versa 2019)'))
+    fireEvent.click(await screen.findByRole('button', { name: /Filtros de aceite/ }))
+    submit()
+    await waitFor(() => expect(http.post.mock.calls[0]?.[1]).toMatchObject({ showVehicle: false }))
   })
 
   it('muestra en su campo lo que rechazó el servidor y no pierde lo escrito', async () => {
