@@ -1,6 +1,4 @@
 import {
-  LOGO_MAX_BYTES,
-  LOGO_TYPES,
   type Workshop,
   type WorkshopSettingsFormValues,
   type WorkshopSettingsInput,
@@ -8,7 +6,7 @@ import {
 } from '@erp/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ImageUp, Trash2 } from 'lucide-react'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { type FieldPath, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { Field } from '@/components/field'
@@ -22,6 +20,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { useUnsavedChanges } from '@/components/unsaved-changes'
 import { AccountsCard } from '@/features/payments/accounts-card'
 import { readApiError } from '@/lib/api'
+import { CertificateCard } from '@/features/invoices/certificate-card'
+import { prepareLogo } from '@/lib/resize-image'
 import { logoUrl, useRemoveLogo, useSaveWorkshop, useUploadLogo } from './api'
 import { AppearanceCard } from './appearance-card'
 import { ImportSection } from './import-section'
@@ -52,6 +52,7 @@ export function WorkshopPage({ workshop, tab, onTab }: { workshop: Workshop; tab
         <TabsList aria-label="Secciones de Taller">
           <TabsTrigger value="details">Datos</TabsTrigger>
           <TabsTrigger value="accounts">Cuentas</TabsTrigger>
+          <TabsTrigger value="invoicing">Facturación</TabsTrigger>
           <TabsTrigger value="appearance">Apariencia</TabsTrigger>
           <TabsTrigger value="import">Importar</TabsTrigger>
         </TabsList>
@@ -60,6 +61,9 @@ export function WorkshopPage({ workshop, tab, onTab }: { workshop: Workshop; tab
         </TabsContent>
         <TabsContent value="accounts" className="min-w-0">
           <AccountsCard />
+        </TabsContent>
+        <TabsContent value="invoicing" className="min-w-0">
+          <CertificateCard />
         </TabsContent>
         <TabsContent value="appearance" className="min-w-0 max-sm:pb-24">
           <AppearanceCard workshop={workshop} logo={<LogoSection workshop={workshop} />} />
@@ -182,16 +186,18 @@ function LogoSection({ workshop }: { workshop: Workshop }) {
   const upload = useUploadLogo()
   const remove = useRemoveLogo()
   const fileInput = useRef<HTMLInputElement>(null)
+  const [error, setError] = useState<string | null>(null)
 
   async function onFile(file: File | undefined) {
     if (!file) return
-    if (!(LOGO_TYPES as readonly string[]).includes(file.type)) return toast.error('El logo debe ser PNG o JPG')
-    if (file.size > LOGO_MAX_BYTES) return toast.error('El logo debe pesar máximo 1 MB')
+    setError(null)
+    const logo = await prepareLogo(file).catch(() => null)
+    if (!logo) return setError('No se pudo leer esa imagen: prueba con un PNG o JPG.')
     try {
-      await upload.mutateAsync(file)
+      await upload.mutateAsync(logo)
       toast.success('Logo actualizado')
     } catch (err) {
-      toast.error(readApiError(err).message)
+      setError(readApiError(err).message)
     }
   }
 
@@ -205,7 +211,7 @@ function LogoSection({ workshop }: { workshop: Workshop }) {
   }
 
   return (
-    <SettingsSection title="Logo" description="PNG o JPG de máximo 1 MB. Se guarda al subirlo.">
+    <SettingsSection title="Logo" description="Sale en todos los PDFs. Se guarda al subirlo.">
       <div className="flex flex-wrap items-center gap-4">
         <div className="flex h-24 w-48 items-center justify-center rounded-md bg-muted">
           {workshop.logoUpdatedAt ? (
@@ -218,7 +224,7 @@ function LogoSection({ workshop }: { workshop: Workshop }) {
           <input
             ref={fileInput}
             type="file"
-            accept={LOGO_TYPES.join(',')}
+            accept="image/*"
             className="hidden"
             aria-label="Archivo del logo"
             onChange={(e) => {
@@ -235,6 +241,11 @@ function LogoSection({ workshop }: { workshop: Workshop }) {
             </Button>
           ) : null}
         </div>
+        {error ? (
+          <p role="alert" className="w-full text-sm text-destructive">
+            {error}
+          </p>
+        ) : null}
       </div>
     </SettingsSection>
   )

@@ -31,10 +31,14 @@ import { createOrdersRepo } from './modules/orders/repo.ts'
 import { createPartRequestsRepo } from './modules/orders/part-requests-repo.ts'
 import { createPartRequestCapture } from './modules/orders/parts.ts'
 import type { Mailer } from './lib/mail.ts'
+import { createCertificateService } from './modules/invoices/certificate.ts'
 import { createDocumentMail } from './modules/invoices/document-mail.ts'
 import type { InvoicingProvider } from './modules/invoices/provider.ts'
 import { createComplementsRepo } from './modules/invoices/complements-repo.ts'
 import { type ComplementsUnit, createComplementsService, createPaymentComplementLookup } from './modules/invoices/complements.ts'
+import { createSatRepo } from './modules/sat/repo.ts'
+import { satRoutes } from './modules/sat/routes.ts'
+import { createSatService } from './modules/sat/service.ts'
 import { createInvoicesRepo } from './modules/invoices/repo.ts'
 import { invoicesRoutes } from './modules/invoices/routes.ts'
 import { createInvoicesService, createOrderInvoices, type InvoicesUnit } from './modules/invoices/service.ts'
@@ -240,7 +244,9 @@ export function createApp({ db, auth, version, logRequests, ai = null, photos = 
     orderDocument: (actor, orderId) => orders.document(actor, orderId),
     inTransaction: (fn) => db.transaction((tx) => fn(paymentsUnit(tx, users))),
   })
-  const mail = createDocumentMail({ mailer, workshops, customers, audit: createAuditService({ repo: createAuditRepo(db), users }) })
+  const audit = createAuditService({ repo: createAuditRepo(db), users })
+  const mail = createDocumentMail({ mailer, workshops, customers, audit })
+  const certificate = createCertificateService({ provider: invoicing, workshops, audit })
   const complements = createComplementsService({
     mail,
     unit: complementsUnit(db, users),
@@ -288,11 +294,12 @@ export function createApp({ db, auth, version, logRequests, ai = null, photos = 
   app.route('/work', workRoutes(orders))
   app.route('/workshop', workshopRoutes(workshops))
   app.route('/inventory', inventoryRoutes(inventory))
+  app.route('/sat', satRoutes(createSatService({ repo: createSatRepo(db) })))
   app.route('/services', servicesRoutes(services))
   app.route('/suppliers', suppliersRoutes(suppliers))
   app.route('/expenses', expensesRoutes(expenses))
   app.route('/payments', paymentsRoutes(payments))
-  app.route('/invoices', invoicesRoutes(invoices, complements))
+  app.route('/invoices', invoicesRoutes(invoices, complements, certificate))
 
   app.notFound((c) => c.json({ error: 'No encontrado' }, 404))
   app.onError((err, c) => {

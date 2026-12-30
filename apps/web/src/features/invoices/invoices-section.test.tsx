@@ -42,7 +42,7 @@ function setup(order: OrderDetail, { invoices = [] as Invoice[], complements = [
       return { data: { items: [{ itemId: uid(6), description: 'Filtro de aceite', total: '500.00', satProductKey: null }, { itemId: uid(7), description: 'Mano de obra', total: '500.00', satProductKey: '78181500' }] } }
     }
     if (url.startsWith('/invoices/orders/')) return { data: { ready, invoices, complements } }
-    if (url === '/invoices/sat-products') return { data: [{ key: '40161513', description: 'Filtros de aceite' }] }
+    if (url === '/sat/products') return { data: [{ key: '40161504', name: 'Filtros de aceite' }] }
     if (url.startsWith('/customers/')) return { data: customer }
     if (url === '/workshop') return { data: workshop }
     if (url.startsWith('/payments/orders/')) {
@@ -87,7 +87,8 @@ describe('InvoicesSection', () => {
         receiver: { rfc: 'LOPA800101AB1', legalName: 'ANA LÓPEZ', taxRegime: '612', postalCode: '29000', cfdiUse: 'G03' },
         paymentMethod: 'PUE',
         paymentForm: '01',
-        items: [{ itemId: uid(6), satProductKey: '40161513' }, { itemId: uid(7), satProductKey: '78181500' }],
+        items: [{ itemId: uid(6), satProductKey: '40161504' }, { itemId: uid(7), satProductKey: '78181500' }],
+        showVehicle: true,
       }),
     )
     await waitFor(() => expect(screen.queryByLabelText('RFC')).toBeNull())
@@ -97,13 +98,24 @@ describe('InvoicesSection', () => {
     http.post.mockResolvedValue({ data: invoice })
     setup(makeOrder())
     fireEvent.click(await screen.findByRole('button', { name: 'Facturar' }))
-    fireEvent.click(await screen.findByLabelText('El cliente no dio su RFC'))
+    fireEvent.click(await screen.findByLabelText(/^RFC genérico/))
     expect(screen.queryByLabelText('Régimen fiscal')).toBeNull()
     fireEvent.click(await screen.findByRole('button', { name: /Filtros de aceite/ }))
     submit()
     await waitFor(() =>
       expect(http.post.mock.calls[0]?.[1]).toMatchObject({ receiver: { rfc: 'XAXX010101000', taxRegime: '616', postalCode: '29000', cfdiUse: 'S01' } }),
     )
+  })
+
+  it('se puede facturar sin los datos del vehículo', async () => {
+    http.post.mockResolvedValue({ data: invoice })
+    setup(makeOrder())
+    fireEvent.click(await screen.findByRole('button', { name: 'Facturar' }))
+    fireEvent.click(await screen.findByLabelText(/^RFC genérico/))
+    fireEvent.click(screen.getByLabelText('Datos del vehículo (Nissan Versa 2019)'))
+    fireEvent.click(await screen.findByRole('button', { name: /Filtros de aceite/ }))
+    submit()
+    await waitFor(() => expect(http.post.mock.calls[0]?.[1]).toMatchObject({ showVehicle: false }))
   })
 
   it('muestra en su campo lo que rechazó el servidor y no pierde lo escrito', async () => {
@@ -128,12 +140,12 @@ describe('InvoicesSection', () => {
   it('si pagó con tarjeta hay que decir de cuál; si debe, se propone que paga después', async () => {
     setup(makeOrder(), { method: 'card' })
     fireEvent.click(await screen.findByRole('button', { name: 'Facturar' }))
-    expect(((await screen.findByLabelText('Con qué paga')) as HTMLSelectElement).value).toBe('')
+    expect(((await screen.findByLabelText('Forma de pago')) as HTMLSelectElement).value).toBe('')
     cleanup()
     setup(makeOrder({ balance: '1160.00' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Facturar' }))
-    expect(((await screen.findByLabelText('Pago')) as HTMLSelectElement).value).toBe('PPD')
-    expect(screen.queryByLabelText('Con qué paga')).toBeNull()
+    expect(((await screen.findByLabelText('Método de pago')) as HTMLSelectElement).value).toBe('PPD')
+    expect((screen.getByLabelText('Forma de pago') as HTMLInputElement).value).toBe('99 Por definir')
   })
 
   it('no ofrece facturar antes de terminar ni sin conexión', async () => {
@@ -194,7 +206,7 @@ describe('InvoicesSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hacer complemento' }))
     const dialog = within(await screen.findByRole('dialog'))
     expect(dialog.getByText('$660.00')).toBeTruthy()
-    expect(dialog.getByText('Transferencia electrónica de fondos')).toBeTruthy()
+    expect(dialog.getByText('03 Transferencia electrónica de fondos')).toBeTruthy()
     fireEvent.click(dialog.getByRole('button', { name: 'Hacer complemento' }))
     await waitFor(() => expect(http.post).toHaveBeenCalledWith(`/invoices/complements/payments/${uid(4)}`, { paymentForm: null }))
   })
@@ -205,8 +217,8 @@ describe('InvoicesSection', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Hacer complemento' }))
     const dialog = within(await screen.findByRole('dialog'))
     fireEvent.click(dialog.getByRole('button', { name: 'Hacer complemento' }))
-    expect(dialog.getByRole('alert').textContent).toBe('Elige con qué pagó')
-    type('Con qué pagó', '28')
+    expect(dialog.getByRole('alert').textContent).toBe('Elige la forma de pago')
+    type('Forma de pago', '28')
     fireEvent.click(dialog.getByRole('button', { name: 'Hacer complemento' }))
     await waitFor(() => expect(http.post).toHaveBeenCalledWith(`/invoices/complements/payments/${uid(4)}`, { paymentForm: '28' }))
   })

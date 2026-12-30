@@ -204,6 +204,20 @@
       "when": 1797606844778,
       "tag": "0028_workshop_email",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797606845778,
+      "tag": "0029_invoice_show_vehicle",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797606846778,
+      "tag": "0030_sat_catalogs",
+      "breakpoints": true
     }
   ]
 }

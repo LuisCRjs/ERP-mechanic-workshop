@@ -26,6 +26,6 @@ export const useSaveAppearance = () =>
   useWorkshopMutation((data: WorkshopAppearanceInput) => api.put('/workshop/appearance', data))
 
 export const useUploadLogo = () =>
-  useWorkshopMutation((file: File) => api.put('/workshop/logo', file, { headers: { 'content-type': file.type } }))
+  useWorkshopMutation((file: Blob) => api.put('/workshop/logo', file, { headers: { 'content-type': file.type } }))
 
 export const useRemoveLogo = () => useWorkshopMutation((_: void) => api.delete('/workshop/logo'))

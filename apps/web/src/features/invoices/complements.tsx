@@ -12,6 +12,7 @@ import {
   type PaymentComplement,
   type PaymentForm,
   SAT_FORM_OF_METHOD,
+  satLabel,
 } from '@erp/shared'
 import { Ban, Download, FileText, Mail, ReceiptText, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
@@ -166,7 +167,7 @@ function IssueComplementDialog({ invoice, missing, onClose }: { invoice: Invoice
 
   async function submit() {
     if (!missing) return
-    if (!known && !form) return setError('Elige con qué pagó')
+    if (!known && !form) return setError('Elige la forma de pago')
     try {
       const done = await issue.mutateAsync({ paymentId: missing.payment.id, paymentForm: known ? null : form || null })
       if (done.status === 'valid') toast.success(`Complemento ${formatComplementNumber(done.number)} hecho`)
@@ -188,26 +189,26 @@ function IssueComplementDialog({ invoice, missing, onClose }: { invoice: Invoice
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm [&_dd]:text-right [&_dt]:text-muted-foreground">
             <dt>Factura</dt>
             <dd className="font-mono">{formatInvoiceNumber(invoice.number)}</dd>
-            <dt>Cliente</dt>
+            <dt>Receptor</dt>
             <dd className="wrap-anywhere">{invoice.receiver.legalName}</dd>
             <dt>Fecha de pago</dt>
             <dd>{formatDay(missing.payment.paidOn)}</dd>
             {known ? (
               <>
-                <dt>Con qué pagó</dt>
-                <dd>{PAYMENT_FORM_LABELS[known]}</dd>
+                <dt>Forma de pago</dt>
+                <dd>{satLabel(known, PAYMENT_FORM_LABELS)}</dd>
               </>
             ) : null}
-            <dt>Se debía</dt>
+            <dt>Saldo anterior</dt>
             <dd className="tabular-nums">{formatMoney(missing.next.previousBalance)}</dd>
-            <dt>Pagó</dt>
+            <dt>Importe pagado</dt>
             <dd className="font-semibold tabular-nums">{formatMoney(missing.next.amount)}</dd>
-            <dt>Queda por pagar</dt>
+            <dt>Saldo insoluto</dt>
             <dd className="tabular-nums">{formatMoney(missing.next.remaining)}</dd>
           </dl>
         ) : null}
         {missing && !known ? (
-          <Field id="complement-form" label="Con qué pagó">
+          <Field id="complement-form" label="Forma de pago">
             <NativeSelect
               id="complement-form"
               value={form}
@@ -219,7 +220,7 @@ function IssueComplementDialog({ invoice, missing, onClose }: { invoice: Invoice
               <option value="">Elige…</option>
               {(['04', '28'] as const).map((f) => (
                 <option key={f} value={f}>
-                  {PAYMENT_FORM_LABELS[f]}
+                  {satLabel(f, PAYMENT_FORM_LABELS)}
                 </option>
               ))}
             </NativeSelect>

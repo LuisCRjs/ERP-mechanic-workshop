@@ -1,4 +1,5 @@
 import {
+  csdStatusSchema,
   customerSchema,
   invoiceDraftSchema,
   invoiceListSchema,
@@ -11,8 +12,10 @@ import {
   vehicleSchema,
 } from '@erp/shared'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createFakeInvoicing } from './fake-invoicing.ts'
-import { ADMIN, createTestEnv } from './helpers.ts'
+import { FAKE_CER, FAKE_KEY } from './fake-csd.ts'
+import { createFakeInvoicing, CSD_PASSWORD } from './fake-invoicing.ts'
+import { ADMIN, createTestEnv, ORIGIN } from './helpers.ts'
+import { pdfText } from './pdf-text.ts'
 
 let env: Awaited<ReturnType<typeof createTestEnv>>
 let admin: string
@@ -135,6 +138,16 @@ describe('facturar una orden', () => {
     expect(await xml.text()).toContain('EMPRESA EJEMPLO')
   })
 
+  it('el PDF lleva los datos del vehículo, salvo que se pida sin ellos', async () => {
+    const textOf = async (id: string) => pdfText(Buffer.from(await (await call('GET', `/api/invoices/${id}/pdf`)).arrayBuffer()))
+    const withVehicle = await textOf(invoiceId)
+    for (const text of ['FAC123A', '3N1CN7AD0KL000001', 'Nissan', 'KMS', 'Rechina']) expect(withVehicle).toContain(text)
+
+    const without = await textOf((await issue(await createOrder(), { showVehicle: false })).id)
+    for (const text of ['FAC123A', '3N1CN7AD0KL000001', 'Nissan', 'KMS']) expect(without).not.toContain(text)
+    expect(without).toContain('Rechina')
+  })
+
   it('solo el Administrador la cancela; después se puede volver a facturar con otro folio', async () => {
     expect((await call('POST', `/api/invoices/${invoiceId}/cancel`, { motive: '02' }, reception)).status).toBe(403)
     const cancelled = await json(await call('POST', `/api/invoices/${invoiceId}/cancel`, { motive: '02' }), 200, invoiceSchema)
@@ -203,6 +216,39 @@ describe('cuando algo falla', () => {
   })
 })
 
+describe('certificado de sello digital', () => {
+  const upload = (password: string, cookie = admin, cer = FAKE_CER) => {
+    const body = new FormData()
+    body.set('cer', new Blob([new Uint8Array(cer)]), 'csd.cer')
+    body.set('key', new Blob([new Uint8Array(FAKE_KEY)]), 'csd.key')
+    body.set('password', password)
+    return env.app.request('/api/invoices/certificate', { method: 'PUT', headers: { origin: ORIGIN, cookie }, body })
+  }
+  const status = async () => json(await call('GET', '/api/invoices/certificate'), 200, csdStatusSchema)
+
+  it('solo el Administrador lo ve y lo sube', async () => {
+    expect((await call('GET', '/api/invoices/certificate', undefined, reception)).status).toBe(403)
+    expect((await upload(CSD_PASSWORD, reception)).status).toBe(403)
+    expect(await status()).toEqual({ ready: true, canUpload: true, certificate: null })
+  })
+
+  it('con la clave de prueba no se puede', async () => {
+    fake.provider.live = false
+    expect((await upload(CSD_PASSWORD)).status).toBe(409)
+    expect((await status()).canUpload).toBe(false)
+    fake.provider.live = true
+  })
+
+  it('dice qué está mal; bien hecho, queda cargado', async () => {
+    expect((await errorOf(await upload(CSD_PASSWORD, admin, FAKE_KEY))).fields).toEqual({ cer: ['Ese archivo no es un certificado del SAT'] })
+    expect((await upload(CSD_PASSWORD, admin, Buffer.alloc(200 * 1024))).status).toBe(413)
+    expect(await errorOf(await upload('otra'))).toMatchObject({ status: 422, error: 'La contraseña no es la de la llave' })
+    expect((await status()).certificate).toBeNull()
+    expect((await json(await upload(CSD_PASSWORD), 200, csdStatusSchema)).certificate).toMatchObject({ rfc: 'CACX7605101P8' })
+    expect((await status()).certificate?.serialNumber).toBe('30001000000500003416')
+  })
+})
+
 describe('reglas', () => {
   it('solo se factura lo terminado', async () => {
     const orderId = await createOrder('approved')
@@ -214,7 +260,7 @@ describe('reglas', () => {
     const bad = await errorOf(await call('POST', `/api/invoices/orders/${orderId}`, input({ receiver: { ...RECEIVER, taxRegime: '612' } })))
     expect(bad.fields).toMatchObject({ 'receiver.taxRegime': ['Ese régimen no es de una empresa'] })
     const ppd = await errorOf(await call('POST', `/api/invoices/orders/${orderId}`, input({ paymentMethod: 'PPD' })))
-    expect(ppd.fields).toMatchObject({ paymentForm: ['Si paga después, va “Por definir”'] })
+    expect(ppd.fields).toMatchObject({ paymentForm: ['Con PPD la forma de pago es 99 Por definir'] })
   })
 
   it('sin RFC usa el código postal del taller y no toca los datos del cliente', async () => {

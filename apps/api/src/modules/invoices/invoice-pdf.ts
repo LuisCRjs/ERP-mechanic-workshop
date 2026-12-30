@@ -5,12 +5,11 @@ import {
   formatOrderNumber,
   formatPhone,
   formatQuantity,
-  INVOICE_PAYMENT_METHODS,
+  INVOICE_PAYMENT_METHOD_LABELS,
   IVA_RATE_PERCENT,
   PAYMENT_FORM_LABELS,
-  type PaymentForm,
+  satLabel,
   TAX_REGIME_LABELS,
-  type TaxRegime,
   vehicleLabel,
 } from '@erp/shared'
 import qrcode from 'qrcode-generator'
@@ -30,12 +29,6 @@ const COLUMNS: TableColumn[] = [
   { title: 'Importe', width: 66, align: 'right' },
 ]
 
-/** Clave del SAT con su nombre: "601 General de Ley Personas Morales". */
-export const named = (key: string, labels: Record<string, string>) => [key, labels[key]].filter(Boolean).join(' ')
-const PAYMENT_METHOD_NAMES: Record<(typeof INVOICE_PAYMENT_METHODS)[number], string> = {
-  PUE: 'Pago en una sola exhibición',
-  PPD: 'Pago en parcialidades o diferido',
-}
 const VOUCHER_TYPES: Record<string, string> = { I: 'Ingreso', E: 'Egreso', P: 'Pago' }
 
 function drawQr(sheet: PdfSheet, text: string, x: number, y: number, size: number) {
@@ -88,7 +81,7 @@ export function drawFiscalFooter(sheet: PdfSheet, cfdi: Cfdi, test: boolean) {
       top + 4,
       half - 8,
       [
-        { label: 'Uso del comprobante', value: named(cfdi.receiver.use, { ...CFDI_USE_LABELS, CP01: 'Pagos' }) },
+        { label: 'Uso del comprobante', value: satLabel(cfdi.receiver.use, { ...CFDI_USE_LABELS, CP01: 'Pagos' }) },
         { label: 'Tipo comprobante', value: VOUCHER_TYPES[cfdi.type] ?? cfdi.type },
         { label: 'Moneda', value: cfdi.currency },
       ],
@@ -111,6 +104,7 @@ export function renderInvoicePdf({
   stampedAt,
   test,
   cancelled,
+  showVehicle,
   document: { order, workshop, logo, customer, vehicle },
 }: {
   cfdi: Cfdi
@@ -119,6 +113,7 @@ export function renderInvoicePdf({
   stampedAt: Date
   test: boolean
   cancelled: boolean
+  showVehicle: boolean
   document: OrderDocument
 }): Promise<Buffer> {
   const folio = formatInvoiceNumber(number)
@@ -133,16 +128,16 @@ export function renderInvoicePdf({
       { label: 'Folio fiscal', value: cfdi.stamp.uuid },
       { label: 'Fecha', value: pdfDateTime(stampedAt) },
       { label: 'Registró', value: createdBy },
-      { label: 'Forma de pago', value: named(cfdi.paymentForm, PAYMENT_FORM_LABELS as Record<PaymentForm, string>) },
+      { label: 'Forma de pago', value: satLabel(cfdi.paymentForm, PAYMENT_FORM_LABELS) },
       { label: 'Término de pago', value: now ? 'Pago inmediato' : 'Crédito' },
       { label: 'Condición', value: 'Venta' },
-      { label: 'Método de pago', value: named(cfdi.paymentMethod, PAYMENT_METHOD_NAMES) },
+      { label: 'Método de pago', value: satLabel(cfdi.paymentMethod, INVOICE_PAYMENT_METHOD_LABELS) },
     ],
   })
   sheet.parties(
     issuerParty({ ...workshop, legalName: cfdi.issuer.name, rfc: cfdi.issuer.rfc }, [
       { label: 'Lugar de expedición', value: cfdi.expeditionPlace },
-      { label: 'Régimen Fiscal', value: named(cfdi.issuer.regime, TAX_REGIME_LABELS as Record<TaxRegime, string>) },
+      { label: 'Régimen Fiscal', value: satLabel(cfdi.issuer.regime, TAX_REGIME_LABELS) },
     ]),
     {
       name: cfdi.receiver.name,
@@ -151,7 +146,7 @@ export function renderInvoicePdf({
         customer.address,
         `C.P. ${cfdi.receiver.postalCode}`,
         customer.phone && `TEL: ${formatPhone(customer.phone)}`,
-        { label: 'Régimen Fiscal', value: named(cfdi.receiver.regime, TAX_REGIME_LABELS as Record<TaxRegime, string>) },
+        { label: 'Régimen Fiscal', value: satLabel(cfdi.receiver.regime, TAX_REGIME_LABELS) },
       ],
     },
   )
@@ -174,11 +169,15 @@ export function renderInvoicePdf({
     [
       { label: 'Cantidad con letra', value: amountInWords(cfdi.total) },
       { label: 'Orden de servicio', value: formatOrderNumber(order.number) },
-      { label: 'KMS', value: formatKm(order.mileage) },
-      {
-        label: 'Vehículo',
-        value: [vehicle.vin && `VIN ${vehicle.vin}`, vehicleLabel(vehicle), details, vehicle.plates && `[${vehicle.plates}]`].filter(Boolean).join(' '),
-      },
+      ...(showVehicle
+        ? [
+            { label: 'KMS', value: formatKm(order.mileage) },
+            {
+              label: 'Vehículo',
+              value: [vehicle.vin && `VIN ${vehicle.vin}`, vehicleLabel(vehicle), details, vehicle.plates && `[${vehicle.plates}]`].filter(Boolean).join(' '),
+            },
+          ]
+        : []),
       ...(order.reason ? [{ label: 'Comentarios', value: order.reason }] : []),
     ],
     [

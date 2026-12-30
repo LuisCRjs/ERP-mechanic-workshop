@@ -8,6 +8,7 @@ export type InvoiceAttempt = {
   receiver: InvoiceReceiver
   paymentMethod: InvoicePaymentMethod
   paymentForm: PaymentForm
+  showVehicle: boolean
   total: string
 }
 
@@ -22,6 +23,7 @@ const { xml: _xml, ...columns } = {
   receiver: invoices.receiver,
   paymentMethod: invoices.paymentMethod,
   paymentForm: invoices.paymentForm,
+  showVehicle: invoices.showVehicle,
   total: invoices.total,
   providerId: invoices.providerId,
   test: invoices.test,

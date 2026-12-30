@@ -1,0 +1,1 @@
+ALTER TABLE "invoices" ADD COLUMN "show_vehicle" boolean DEFAULT true NOT NULL;

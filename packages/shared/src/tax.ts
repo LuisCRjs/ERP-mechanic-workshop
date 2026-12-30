@@ -28,6 +28,9 @@ const REGIMES = {
   '626': ['Simplificado de Confianza (RESICO)', 'both'],
 } as const satisfies Record<string, readonly [string, 'person' | 'company' | 'both']>
 
+/** Clave del SAT con su nombre, como va en la factura: "601 General de Ley Personas Morales". */
+export const satLabel = (key: string, labels: Record<string, string>) => [key, labels[key]].filter(Boolean).join(' ')
+
 export type TaxRegime = keyof typeof REGIMES
 export const TAX_REGIMES = Object.keys(REGIMES) as [TaxRegime, ...TaxRegime[]]
 export const TAX_REGIME_LABELS = Object.fromEntries(TAX_REGIMES.map((r) => [r, REGIMES[r][0]])) as Record<TaxRegime, string>

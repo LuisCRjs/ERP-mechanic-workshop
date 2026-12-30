@@ -19,6 +19,7 @@ ENV NODE_ENV=production \
     MIGRATIONS_DIR=/app/migrations
 COPY --from=build /repo/apps/api/dist ./dist
 COPY --from=build /repo/packages/db/migrations ./migrations
+COPY --from=build /repo/packages/db/data ./data
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
 USER node

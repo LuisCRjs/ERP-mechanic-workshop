@@ -32,6 +32,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { useCurrentUser } from '@/features/auth/session'
+import { SatKey } from '@/features/sat/sat-key-field'
 import { showServerErrors } from '@/features/orders/server-errors'
 import { ApplicationsSection } from './applications-section'
 import { EquivalentsSection } from './equivalents-section'
@@ -57,7 +58,8 @@ export function PartDetailPage({ part }: { part: Part }) {
     ['Mínimo', part.minStock ? formatPartQuantity(part.minStock, part.unit) : '—'],
     ['Código de barras', part.barcode ?? '—'],
     ...(showPrices ? ([['Último costo', part.lastCost ? formatCost(part.lastCost) : '—']] as [string, string][]) : []),
-    ['Claves SAT', [part.satProductKey, part.satUnitKey].filter(Boolean).join(' · ') || '—'],
+    ['Clave del SAT', part.satProductKey ? <SatKey key="sat" catalog="part" value={part.satProductKey} /> : '—'],
+    ['Unidad del SAT', part.satUnitKey ? <SatKey key="sat-unit" catalog="unit" value={part.satUnitKey} /> : '—'],
   ]
 
   return (

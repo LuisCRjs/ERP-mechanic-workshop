@@ -2,6 +2,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { migrate } from 'drizzle-orm/postgres-js/migrator'
 import { createDb } from './client.ts'
+import { loadSatCatalog } from './sat-catalog.ts'
 import { seed } from './seed.ts'
 
 /**
@@ -14,6 +15,8 @@ export async function runMigrations(databaseUrl: string, migrationsFolder: strin
   try {
     await migrate(db, { migrationsFolder })
     await seed(db)
+    // Junto a las migraciones, también en el contenedor de producción.
+    await loadSatCatalog(db, path.resolve(migrationsFolder, '../data/sat-catalog.tsv.gz'))
   } finally {
     await client.end()
   }

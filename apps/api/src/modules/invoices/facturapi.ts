@@ -1,4 +1,4 @@
-import { fromHundredths, IVA_RATE_PERCENT, satProductSchema } from '@erp/shared'
+import { type Csd, fromHundredths, IVA_RATE_PERCENT } from '@erp/shared'
 import { z } from 'zod'
 import { type InvoicingProvider, type PaidInvoice, type ProviderDraft, ProviderError, type ProviderInvoice } from './provider.ts'
 
@@ -27,7 +27,11 @@ const paymentSummarySchema = z.object({
   taxes: z.object({ type: z.string(), factor: z.string(), rate: z.number(), base: z.number(), withholding: z.boolean() }).array(),
 })
 const errorSchema = z.object({ message: z.string(), code: z.string().nullish() })
-const catalogSchema = z.object({ data: satProductSchema.array() })
+/** Lo que se usa de la organización: su certificado y el RFC que se lee de él. */
+const organizationSchema = z.object({
+  legal: z.object({ tax_id: z.string().nullish() }).nullish(),
+  certificate: z.object({ has_certificate: z.boolean().nullish(), expires_at: z.coerce.date().nullish(), serial_number: z.string().nullish() }).nullish(),
+})
 
 const money = (n: number) => fromHundredths(Math.round(n * 100))
 const toPaidInvoice = (body: unknown): PaidInvoice => {
@@ -40,6 +44,11 @@ const toCustomer = (r: ProviderDraft['receiver']) => ({
   tax_system: r.taxRegime,
   address: { zip: r.postalCode },
 })
+
+const toCsd = (body: unknown): Csd | null => {
+  const { legal, certificate: c } = organizationSchema.parse(body)
+  return c?.has_certificate ? { rfc: legal?.tax_id ?? null, serialNumber: c.serial_number ?? null, expiresAt: c.expires_at ?? null } : null
+}
 
 const toInvoice = (body: unknown): ProviderInvoice => {
   const i = invoiceSchema.parse(body)
@@ -67,8 +76,8 @@ export function createFacturapiClient({
     try {
       res = await doFetch(`${baseUrl}${path}`, {
         method,
-        headers: { authorization: `Bearer ${apiKey}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: { authorization: `Bearer ${apiKey}`, ...(body === undefined || body instanceof FormData ? {} : { 'content-type': 'application/json' }) },
+        body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       })
     } catch (err) {
@@ -159,9 +168,14 @@ export function createFacturapiClient({
     refresh: (id) => invoice('PUT', at(id, '/status')),
     cancel: (id, motive) => invoice('DELETE', at(id, `?motive=${motive}`)),
     xml: async (id) => (await call('GET', at(id, '/xml'))).text(),
-    searchProducts: async (q) =>
-      json(await call('GET', `/catalogs/products?q=${encodeURIComponent(q)}`), (b) =>
-        catalogSchema.parse(b).data.map(({ key, description }) => ({ key, description })),
-      ),
+    live: apiKey.startsWith('sk_live_'),
+    certificate: async () => json(await call('GET', '/organizations/me'), toCsd),
+    async uploadCertificate({ cer, key, password }) {
+      const form = new FormData()
+      form.set('cer', new Blob([new Uint8Array(cer)]), 'csd.cer')
+      form.set('key', new Blob([new Uint8Array(key)]), 'csd.key')
+      form.set('password', password)
+      return json(await call('PUT', '/organizations/me/certificate', form), toCsd)
+    },
   }
 }

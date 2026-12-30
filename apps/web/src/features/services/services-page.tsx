@@ -29,6 +29,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentUser } from '@/features/auth/session'
 import { showServerErrors } from '@/features/orders/server-errors'
+import { SatKeyField } from '@/features/sat/sat-key-field'
 import { serviceCategoriesQueryOptions, servicesQueryOptions, useSaveService } from './api'
 
 /** "$450.00" o "4 h × tarifa". */
@@ -151,6 +152,7 @@ function ServiceDialog({ open, service, onClose }: { open: boolean; service?: Se
     register,
     reset,
     watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = form
 
@@ -175,6 +177,7 @@ function ServiceDialog({ open, service, onClose }: { open: boolean; service?: Se
   }, [open, service, reset])
 
   const hourly = watch('laborMode') === 'hourly'
+  const inherited = categories.find((c) => c.id === watch('categoryId'))?.satProductKey
 
   const onSubmit = form.handleSubmit(async (data) => {
     try {
@@ -199,19 +202,6 @@ function ServiceDialog({ open, service, onClose }: { open: boolean; service?: Se
               <Input id="service-name" autoFocus autoComplete="off" placeholder="Alineación y balanceo" {...register('name')} />
             </Field>
           </div>
-          <Field id="service-code" label="Código (vacío = automático)" error={errors.code?.message}>
-            <Input id="service-code" className="uppercase" autoComplete="off" {...register('code')} />
-          </Field>
-          <Field id="service-categoryId" label="Categoría (opcional)" error={errors.categoryId?.message}>
-            <NativeSelect id="service-categoryId" {...register('categoryId', { setValueAs: (v: string | null) => (v ? v : null) })}>
-              <option value="">—</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
           <Field id="service-laborMode" label="Cobro" error={errors.laborMode?.message}>
             <NativeSelect id="service-laborMode" {...register('laborMode')}>
               {LABOR_MODES.map((m) => (
@@ -230,8 +220,30 @@ function ServiceDialog({ open, service, onClose }: { open: boolean; service?: Se
               <Input id="service-price" inputMode="decimal" autoComplete="off" {...register('price')} />
             </Field>
           )}
-          <Field id="service-satProductKey" label="Clave SAT (opcional)" error={errors.satProductKey?.message}>
-            <Input id="service-satProductKey" inputMode="numeric" autoComplete="off" {...register('satProductKey')} />
+          <div className="min-w-0 sm:col-span-2">
+            <SatKeyField
+              id="service-satProductKey"
+              label="Clave del SAT (opcional)"
+              catalog="labor"
+              name={watch('name')}
+              value={watch('satProductKey') ?? ''}
+              fallback={inherited ? { key: inherited, from: 'De la categoría' } : null}
+              error={errors.satProductKey?.message}
+              onChange={(key) => setValue('satProductKey', key, { shouldDirty: true, shouldValidate: true })}
+            />
+          </div>
+          <Field id="service-code" label="Código (vacío = automático)" error={errors.code?.message}>
+            <Input id="service-code" className="uppercase" autoComplete="off" {...register('code')} />
+          </Field>
+          <Field id="service-categoryId" label="Categoría (opcional)" error={errors.categoryId?.message}>
+            <NativeSelect id="service-categoryId" {...register('categoryId', { setValueAs: (v: string | null) => (v ? v : null) })}>
+              <option value="">—</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </NativeSelect>
           </Field>
           <div className="flex items-end pb-2">
             <label className="flex items-center gap-2 text-sm">

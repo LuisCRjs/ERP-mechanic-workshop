@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithRouter } from '@/test/render-with-router'
 import { PartForm } from './part-form'
@@ -15,7 +15,12 @@ const type = (label: RegExp | string, value: string) => fireEvent.change(screen.
 
 describe('alta de refacción', () => {
   it('"Más datos" empieza cerrado, se puede llenar y todo se manda', async () => {
-    http.get.mockImplementation(async (url: string) => ({ data: url === '/inventory/price-lists' ? [list] : [] }))
+    http.get.mockImplementation(async (url: string, options?: { params?: { q?: string } }) => {
+      if (url === '/inventory/price-lists') return { data: [list] }
+      if (url === '/sat/products') return { data: [{ key: '25171713', name: 'Almohadillas de discos de freno' }] }
+      if (url === '/sat/units') return { data: options?.params?.q === 'juego' ? [{ key: 'SET', name: 'Conjunto', symbol: null }] : [{ key: 'H87', name: 'Pieza', symbol: null }] }
+      return { data: [] }
+    })
     http.post.mockRejectedValue(new Error('no importa'))
     renderWithRouter(<PartForm onSaved={vi.fn()} onCancel={vi.fn()} />)
     const more = (await screen.findByText('Más datos')).closest('details')!
@@ -24,14 +29,21 @@ describe('alta de refacción', () => {
     type(/Costo sin IVA/, '100')
     expect(await screen.findByText(/140\.00/, { selector: 'summary span' })).toBeTruthy()
 
+    // La clave del SAT sale del nombre y se acepta con un toque.
+    fireEvent.click(await screen.findByRole('button', { name: /25171713 Almohadillas/ }))
+    expect(http.get).toHaveBeenCalledWith('/sat/products', { params: { q: 'Balata', kind: 'part' } })
+
     fireEvent.click(screen.getByText('Más datos'))
     type(/Ubicación/, 'Anaquel 1')
     type(/Avisar si quedan menos de/, '2')
     type(/^Código \(/, 'cap-1')
     type(/Tipo de pieza/, 'oem')
     type(/Código de barras/, '750123')
-    type(/Clave SAT/, '25171700')
-    type(/Clave de unidad SAT/, 'H87')
+    const unit = screen.getByRole('group', { name: 'Unidad del SAT', hidden: true })
+    expect(await within(unit).findByText(/Pieza/)).toBeTruthy()
+    fireEvent.click(within(unit).getByRole('button', { name: 'Cambiar', hidden: true }))
+    fireEvent.change(within(unit).getByRole('searchbox', { hidden: true }), { target: { value: 'juego' } })
+    fireEvent.click(await within(unit).findByRole('button', { name: /SET/, hidden: true }))
     type(/Notas/, 'Delantera')
     fireEvent.click(screen.getByRole('button', { name: 'Agregar número' }))
     type('Marca del número', 'Nissan')
@@ -45,8 +57,8 @@ describe('alta de refacción', () => {
       code: 'CAP-1',
       origin: 'oem',
       barcode: '750123',
-      satProductKey: '25171700',
-      satUnitKey: 'H87',
+      satProductKey: '25171713',
+      satUnitKey: 'SET',
       notes: 'Delantera',
       active: true,
       references: [{ kind: 'oe', brandName: 'Nissan', number: '41060-1HL0A' }],
@@ -56,14 +68,14 @@ describe('alta de refacción', () => {
   it('un error en "Más datos" lo abre y lleva el cursor ahí', async () => {
     http.get.mockResolvedValue({ data: [] })
     renderWithRouter(<PartForm defaultName="Balata" onSaved={vi.fn()} onCancel={vi.fn()} />)
-    const sat = await screen.findByLabelText(/Clave SAT/)
+    const min = await screen.findByLabelText(/Avisar si quedan menos de/)
     type(/Costo sin IVA/, '100')
-    fireEvent.change(sat, { target: { value: '12' } })
-    const more = sat.closest('details')!
+    fireEvent.change(min, { target: { value: 'dos' } })
+    const more = min.closest('details')!
     expect(more.open).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'Dar de alta' }))
     await waitFor(() => expect(more.open).toBe(true))
-    await waitFor(() => expect(document.activeElement).toBe(sat))
+    await waitFor(() => expect(document.activeElement).toBe(min))
     expect(http.post).not.toHaveBeenCalled()
   })
 })

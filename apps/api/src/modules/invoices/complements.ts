@@ -137,7 +137,7 @@ export function createComplementsService({ unit, inTransaction, users, provider,
       const waiting = complements.find((c) => c.invoiceId === next.invoiceId && (c.status === 'pending' || c.status === 'cancel_pending'))
       if (waiting) throw new BusinessError(409, `Primero revisa cómo quedó ${formatComplementNumber(waiting.number)}`)
       const paymentForm = SAT_FORM_OF_METHOD[payment.method] ?? input.paymentForm
-      if (!paymentForm) throw new BusinessError(400, 'Elige con qué pagó', { paymentForm: ['Elige con qué pagó'] })
+      if (!paymentForm) throw new BusinessError(400, 'Elige la forma de pago', { paymentForm: ['Elige la forma de pago'] })
 
       const attempt = {
         invoiceId: next.invoiceId,
@@ -212,7 +212,12 @@ export function createComplementsService({ unit, inTransaction, users, provider,
 
     async pdf(actor: SessionUser, id: string) {
       const row = await getRow(actor, id)
-      const [xml, document, complement] = await Promise.all([stamping.xml(actor, row), orderDocument(actor, row.orderId), toComplement(actor, row)])
+      const [xml, document, complement, invoice] = await Promise.all([
+        stamping.xml(actor, row),
+        orderDocument(actor, row.orderId),
+        toComplement(actor, row),
+        unit.invoices.get(actor.workshopId, row.invoiceId),
+      ])
       const pdf = await renderComplementPdf({
         cfdi: readCfdi(xml),
         number: row.number,
@@ -220,6 +225,7 @@ export function createComplementsService({ unit, inTransaction, users, provider,
         stampedAt: row.stampedAt!,
         test: row.test,
         cancelled: row.status === 'cancelled',
+        showVehicle: invoice!.showVehicle,
         document,
       })
       return { number: row.number, pdf }
