@@ -2,9 +2,13 @@ import type { Workshop } from '@erp/shared'
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/lib/api'
+import { prepareLogo } from '@/lib/resize-image'
 import { renderWithRouter } from '@/test/render-with-router'
 import { WorkshopPage } from './workshop-page'
 import type { WorkshopTab } from './workshop-tabs'
+
+// jsdom no dibuja imágenes: la conversión se prueba en el navegador.
+vi.mock('@/lib/resize-image', () => ({ prepareLogo: vi.fn() }))
 
 const workshop = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -13,6 +17,9 @@ const workshop = {
   phone: null,
   email: null,
   rfc: null,
+  legalName: null,
+  taxRegime: null,
+  postalCode: null,
   laborRate: '450.00',
   quoteValidityDays: 15,
   quoteTerms: null,
@@ -51,6 +58,22 @@ describe('Taller', () => {
     fireEvent.click(await screen.findByRole('radio', { name: 'Azul' }))
     fireEvent.click(screen.getByRole('button', { name: 'Guardar color' }))
     await waitFor(() => expect(put).toHaveBeenCalledWith('/workshop/appearance', { brandColor: '#2563eb' }))
+  })
+
+  it('el logo se ajusta antes de subirlo; si no es una imagen, lo dice y ahí se queda', async () => {
+    const put = vi.spyOn(api, 'put').mockResolvedValue({ data: { ...workshop, logoUpdatedAt: new Date() } })
+    show('appearance')
+    const input = await screen.findByLabelText('Archivo del logo')
+    vi.mocked(prepareLogo).mockRejectedValueOnce(new Error('no es imagen'))
+    fireEvent.change(input, { target: { files: [new File(['x'], 'logo.pdf')] } })
+    expect((await screen.findByRole('alert')).textContent).toBe('No se pudo leer esa imagen: prueba con un PNG o JPG.')
+    expect(put).not.toHaveBeenCalled()
+
+    const png = new Blob(['png'], { type: 'image/png' })
+    vi.mocked(prepareLogo).mockResolvedValueOnce(png)
+    fireEvent.change(input, { target: { files: [new File(['x'], 'logo.webp')] } })
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/workshop/logo', png, { headers: { 'content-type': 'image/png' } }))
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('importar dice cuántos entraron, cuántos ya estaban y qué falló', async () => {

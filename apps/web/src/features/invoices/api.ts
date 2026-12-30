@@ -2,6 +2,7 @@ import {
   type CancelInvoiceInput,
   type EmailDocumentInput,
   complementListSchema,
+  csdStatusSchema,
   invoiceDraftSchema,
   type InvoiceInput,
   invoiceListSchema,
@@ -38,6 +39,25 @@ export const orderInvoicesQueryOptions = (orderId: string) =>
     queryKey: invoicesKeys.order(orderId),
     queryFn: async () => orderInvoicesSchema.parse((await api.get(`/invoices/orders/${orderId}`)).data),
   })
+
+/** Certificado con el que se firman las facturas. */
+export const certificateQueryOptions = queryOptions({
+  queryKey: [...invoicesKeys.all, 'certificate'],
+  queryFn: async () => csdStatusSchema.parse((await api.get('/invoices/certificate')).data),
+})
+export function useUploadCertificate() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (files: { cer: File; key: File; password: string }) => {
+      const form = new FormData()
+      for (const [name, value] of Object.entries(files)) form.set(name, value)
+      return csdStatusSchema.parse((await api.put('/invoices/certificate', form)).data)
+    },
+    onSuccess: (status) => qc.setQueryData(certificateQueryOptions.queryKey, status),
+    // La contraseña no se queda en memoria.
+    gcTime: 0,
+  })
+}
 
 /** Complementos de pago: los que faltan y los hechos en el mes. */
 export const complementsQueryOptions = (month: string) =>

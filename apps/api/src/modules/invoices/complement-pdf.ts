@@ -1,9 +1,9 @@
-import { formatComplementNumber, formatMoney, formatOrderNumber, PAYMENT_FORM_LABELS, TAX_REGIME_LABELS, vehicleLabel } from '@erp/shared'
+import { formatComplementNumber, formatMoney, formatOrderNumber, PAYMENT_FORM_LABELS, satLabel, TAX_REGIME_LABELS, vehicleLabel } from '@erp/shared'
 import { issuerParty, PdfSheet, pdfDateTime, type TableColumn } from '../../lib/pdf/document.ts'
 import { amountInWords } from '../../lib/pdf/words.ts'
 import type { OrderDocument } from '../orders/order-pdf.ts'
 import type { Cfdi } from './cfdi.ts'
-import { drawFiscalFooter, named } from './invoice-pdf.ts'
+import { drawFiscalFooter } from './invoice-pdf.ts'
 
 const COLUMNS: TableColumn[] = [
   { title: 'Factura', width: 74 },
@@ -51,18 +51,18 @@ export function renderComplementPdf({
       { label: 'Folio fiscal', value: cfdi.stamp.uuid },
       { label: 'Fecha', value: pdfDateTime(stampedAt) },
       { label: 'Fecha de pago', value: payment.date.slice(0, 10).split('-').reverse().join('/') },
-      { label: 'Forma de pago', value: named(payment.form, PAYMENT_FORM_LABELS) },
+      { label: 'Forma de pago', value: satLabel(payment.form, PAYMENT_FORM_LABELS) },
       { label: 'Registró', value: createdBy },
     ],
   })
   sheet.parties(
     issuerParty({ ...workshop, legalName: cfdi.issuer.name, rfc: cfdi.issuer.rfc }, [
       { label: 'Lugar de expedición', value: cfdi.expeditionPlace },
-      { label: 'Régimen Fiscal', value: named(cfdi.issuer.regime, TAX_REGIME_LABELS) },
+      { label: 'Régimen Fiscal', value: satLabel(cfdi.issuer.regime, TAX_REGIME_LABELS) },
     ]),
     {
       name: cfdi.receiver.name,
-      lines: [cfdi.receiver.rfc, `C.P. ${cfdi.receiver.postalCode}`, { label: 'Régimen Fiscal', value: named(cfdi.receiver.regime, TAX_REGIME_LABELS) }],
+      lines: [cfdi.receiver.rfc, `C.P. ${cfdi.receiver.postalCode}`, { label: 'Régimen Fiscal', value: satLabel(cfdi.receiver.regime, TAX_REGIME_LABELS) }],
     },
   )
   sheet.table(

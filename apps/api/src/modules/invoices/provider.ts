@@ -1,4 +1,4 @@
-import type { CancelMotive, InvoicePaymentMethod, InvoiceReceiver, PaymentForm, SatProduct } from '@erp/shared'
+import type { CancelMotive, Csd, InvoicePaymentMethod, InvoiceReceiver, PaymentForm, SatProduct } from '@erp/shared'
 
 /** Renglón listo para el CFDI: precios sin IVA, el descuento es de todo el renglón. */
 export type ProviderLine = {
@@ -68,6 +68,9 @@ export class ProviderError extends Error {
   }
 }
 
+/** Certificado de sello digital y su llave, como los da el SAT. */
+export type CsdFiles = { cer: Buffer; key: Buffer; password: string }
+
 /** Quien timbra ante el SAT. Solo `facturapi.ts` sabe cuál es; cambiarlo no toca el módulo. */
 export type InvoicingProvider = {
   /** Borrador: calcula el total sin mandar nada al SAT. */
@@ -84,4 +87,10 @@ export type InvoicingProvider = {
   cancel: (id: string, motive: CancelMotive) => Promise<ProviderInvoice>
   xml: (id: string) => Promise<string>
   searchProducts: (q: string) => Promise<SatProduct[]>
+  /** Conectado con la clave real; con la de prueba no se cambia el certificado. */
+  live: boolean
+  /** Certificado cargado, null si no hay. */
+  certificate: () => Promise<Csd | null>
+  /** Sube el certificado o reemplaza el que había. */
+  uploadCertificate: (files: CsdFiles) => Promise<Csd | null>
 }

@@ -50,8 +50,8 @@ export const INVOICE_PAYMENT_METHODS = ['PUE', 'PPD'] as const
 export const invoicePaymentMethodSchema = z.enum(INVOICE_PAYMENT_METHODS)
 export type InvoicePaymentMethod = z.infer<typeof invoicePaymentMethodSchema>
 export const INVOICE_PAYMENT_METHOD_LABELS: Record<InvoicePaymentMethod, string> = {
-  PUE: 'Ya pagó o paga este mes',
-  PPD: 'Paga después o en partes',
+  PUE: 'Pago en una sola exhibición',
+  PPD: 'Pago en parcialidades o diferido',
 }
 
 /** Forma de pago del SAT (las que usa un taller). */
@@ -123,7 +123,7 @@ export const invoiceInputSchema = z
   .object({
     receiver: invoiceReceiverSchema,
     paymentMethod: invoicePaymentMethodSchema,
-    paymentForm: z.enum(PAYMENT_FORMS, { error: 'Elige cómo pagó' }),
+    paymentForm: z.enum(PAYMENT_FORMS, { error: 'Elige la forma de pago' }),
     /** Clave del SAT de cada renglón que se factura. */
     items: z
       .object({
@@ -137,11 +137,11 @@ export const invoiceInputSchema = z
   })
   .superRefine((v, ctx) => {
     if (v.paymentMethod === 'PUE' && v.paymentForm === '99') {
-      ctx.addIssue({ code: 'custom', path: ['paymentForm'], message: 'Elige cómo pagó' })
+      ctx.addIssue({ code: 'custom', path: ['paymentForm'], message: 'Elige la forma de pago' })
     }
     // Todavía no se sabe con qué va a pagar.
     if (v.paymentMethod === 'PPD' && v.paymentForm !== '99') {
-      ctx.addIssue({ code: 'custom', path: ['paymentForm'], message: 'Si paga después, va “Por definir”' })
+      ctx.addIssue({ code: 'custom', path: ['paymentForm'], message: 'Con PPD la forma de pago es 99 Por definir' })
     }
   })
 export type InvoiceFormValues = z.input<typeof invoiceInputSchema>

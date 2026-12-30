@@ -137,7 +137,7 @@ export function createComplementsService({ unit, inTransaction, users, provider,
       const waiting = complements.find((c) => c.invoiceId === next.invoiceId && (c.status === 'pending' || c.status === 'cancel_pending'))
       if (waiting) throw new BusinessError(409, `Primero revisa cómo quedó ${formatComplementNumber(waiting.number)}`)
       const paymentForm = SAT_FORM_OF_METHOD[payment.method] ?? input.paymentForm
-      if (!paymentForm) throw new BusinessError(400, 'Elige con qué pagó', { paymentForm: ['Elige con qué pagó'] })
+      if (!paymentForm) throw new BusinessError(400, 'Elige la forma de pago', { paymentForm: ['Elige la forma de pago'] })
 
       const attempt = {
         invoiceId: next.invoiceId,

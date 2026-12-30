@@ -1,5 +1,6 @@
 import {
   cancelInvoiceSchema,
+  CSD_FILE_MAX_BYTES,
   complementInputSchema,
   emailDocumentSchema,
   formatComplementNumber,
@@ -10,19 +11,22 @@ import {
   searchSatProductsSchema,
 } from '@erp/shared'
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
 import { pdfResponse } from '../../lib/pdf/response.ts'
 import { validate } from '../../lib/validate.ts'
 import { type AuthedEnv, requirePermission } from '../../middleware/auth.ts'
+import type { CertificateService } from './certificate.ts'
 import type { ComplementsService } from './complements.ts'
 import type { InvoicesService } from './service.ts'
 
 const idParam = z.object({ id: z.uuid('Id inválido') })
 const paymentParam = z.object({ paymentId: z.uuid('Id inválido') })
+const fileOf = async (v: unknown) => (v instanceof File ? Buffer.from(await v.arrayBuffer()) : Buffer.alloc(0))
 const orderParam = z.object({ orderId: z.uuid('Id inválido') })
 
 /** Mostrador (admin, recepción, caja) factura y descarga; cancelar ante el SAT: solo admin. */
-export function invoicesRoutes(service: InvoicesService, complements: ComplementsService) {
+export function invoicesRoutes(service: InvoicesService, complements: ComplementsService, certificate: CertificateService) {
   const xmlResponse = (xml: string, name: string) =>
     new Response(xml, {
       headers: {
@@ -36,6 +40,17 @@ export function invoicesRoutes(service: InvoicesService, complements: Complement
     .get('/', validate('query', searchInvoicesSchema), async (c) => c.json(await service.search(c.var.user, c.req.valid('query'))))
     .get('/sat-products', validate('query', searchSatProductsSchema), async (c) =>
       c.json(await service.searchProducts(c.req.valid('query').q)),
+    )
+    // Certificado de sello digital del taller: solo el Administrador.
+    .get('/certificate', requirePermission('workshop.manage'), async (c) => c.json(await certificate.status()))
+    .put(
+      '/certificate',
+      requirePermission('workshop.manage'),
+      bodyLimit({ maxSize: CSD_FILE_MAX_BYTES * 4, onError: (c) => c.json({ error: 'Esos archivos no son del SAT: pesan demasiado' }, 413) }),
+      async (c) => {
+        const { cer, key, password } = await c.req.parseBody()
+        return c.json(await certificate.upload(c.var.user, { cer: await fileOf(cer), key: await fileOf(key), password: typeof password === 'string' ? password : '' }))
+      },
     )
     .get('/orders/:orderId', validate('param', orderParam), async (c) =>
       c.json(await service.forOrder(c.var.user, c.req.valid('param').orderId)),

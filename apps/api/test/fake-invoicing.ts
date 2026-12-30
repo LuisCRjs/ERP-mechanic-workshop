@@ -1,7 +1,9 @@
-import { type CancelMotive, fromHundredths, toHundredths } from '@erp/shared'
+import { type CancelMotive, type Csd, fromHundredths, toHundredths } from '@erp/shared'
 import { type InvoicingProvider, type ProviderDraft, ProviderError, type ProviderInvoice, type ProviderPaymentDraft } from '../src/modules/invoices/provider.ts'
 
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
+/** La que acepta el proveedor de mentira. */
+export const CSD_PASSWORD = '12345678a'
 const SEAL = 'SELLOdePRUEBAsinVALIDEZabcdefghijklmnopqrstuvwxyz0123456'.repeat(6)
 
 /** Importes como los calcula el SAT: IVA redondeado por renglón. */
@@ -57,6 +59,7 @@ type Stored = ProviderInvoice & { draft: ProviderDraft; payment?: undefined } | 
 export function createFakeInvoicing() {
   const stored = new Map<string, Stored>()
   let sequence = 0
+  let csd: Csd | null = null
   const next: {
     /** Rechaza el timbrado con este mensaje. */
     reject?: string
@@ -138,6 +141,13 @@ export function createFakeInvoicing() {
     async xml(id) {
       const i = find(id)
       return i.payment ? fakePaymentCfdi(i.payment, i.uuid!) : fakeCfdi(i.draft, i.uuid!)
+    },
+    live: true,
+    certificate: async () => csd,
+    async uploadCertificate({ password }) {
+      if (password !== CSD_PASSWORD) throw new ProviderError('rejected', 'La contraseña no es la de la llave')
+      csd = { rfc: 'CACX7605101P8', serialNumber: '30001000000500003416', expiresAt: new Date('2030-01-15T18:00:00Z') }
+      return csd
     },
     searchProducts: async (q) => (q.includes('filtro') ? [{ key: '40161513', description: 'Filtros de aceite' }] : []),
   }

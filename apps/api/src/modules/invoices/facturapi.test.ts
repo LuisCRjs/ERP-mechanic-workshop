@@ -45,6 +45,23 @@ describe('Facturapi', () => {
     })
   })
 
+  it('sube el certificado con la clave real y lee cuál quedó', async () => {
+    const organization = { id: 'o1', legal: { tax_id: 'EKU9003173C9' }, certificate: { has_certificate: true, expires_at: '2027-05-18T00:00:00.000Z', serial_number: '30001000000500003416' } }
+    const { api, calls } = client(() => Response.json(organization))
+    const csd = { rfc: 'EKU9003173C9', serialNumber: '30001000000500003416', expiresAt: new Date('2027-05-18T00:00:00Z') }
+    expect(await api.uploadCertificate({ cer: Buffer.from('cer'), key: Buffer.from('key'), password: 'secreta' })).toEqual(csd)
+    const { url, init } = calls[0]!
+    expect([init.method, url]).toEqual(['PUT', 'https://www.facturapi.io/v2/organizations/me/certificate'])
+    // `fetch` pone el tipo con su separador; ponerlo a mano lo rompe.
+    expect(init.headers).not.toHaveProperty('content-type')
+    const form = init.body as FormData
+    expect([await (form.get('cer') as File).text(), await (form.get('key') as File).text(), form.get('password')]).toEqual(['cer', 'key', 'secreta'])
+
+    expect(api.live).toBe(false)
+    expect(createFacturapiClient({ apiKey: 'sk_live_x' }).live).toBe(true)
+    expect(await client(() => Response.json({ id: 'o1', certificate: { has_certificate: false } })).api.certificate()).toBeNull()
+  })
+
   it('pide el saldo de la factura y manda con él el complemento de pago', async () => {
     const summary = client(() =>
       Response.json({ uuid: 'U-1', folio_number: 12, series: 'FAC', installment: 2, last_balance: 6600, total: 11600, currency: 'MXN', amount: 1000.5, taxes: [{ base: 862.5, rate: 0.16, type: 'IVA', factor: 'Tasa', withholding: false }] }),

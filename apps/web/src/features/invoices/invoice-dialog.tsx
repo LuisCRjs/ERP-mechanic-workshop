@@ -15,6 +15,7 @@ import {
   type OrderPayments,
   PAYMENT_FORM_LABELS,
   PAYMENT_FORMS,
+  satLabel,
   suggestedPaymentForm,
   toHundredths,
   usesFor,
@@ -69,7 +70,7 @@ export function InvoiceDialog({ order, open, onClose }: { order: OrderDetail; op
         <DialogHeader>
           <DialogTitle>Facturar {formatOrderNumber(order.number)}</DialogTitle>
           <DialogDescription>
-            Total {formatMoney(order.total)}. Los datos van como en la constancia fiscal del cliente.
+            Total {formatMoney(order.total)}. Los datos van como en la constancia de situación fiscal del cliente.
           </DialogDescription>
         </DialogHeader>
         {customer.data && workshop.data && payments.data && draft.data ? (
@@ -165,10 +166,10 @@ function InvoiceForm({
     <>
       <form id="invoice-form" onSubmit={onSubmit} onChange={() => onDirty(true)} className="grid gap-6" noValidate>
         <fieldset className="grid gap-4 sm:grid-cols-2">
-          <legend className="mb-3 font-semibold">¿A nombre de quién?</legend>
+          <legend className="mb-3 font-semibold">Receptor</legend>
           <label className="flex items-center gap-2 text-sm sm:col-span-2 touch:min-h-11">
             <input type="checkbox" className="size-4" checked={generic} onChange={(e) => setGeneric(e.target.checked)} />
-            El cliente no dio su RFC
+            RFC genérico ({GENERIC_RFC}): el cliente no dio el suyo
           </label>
           {noPostalCode ? (
             <p role="alert" className="text-sm text-destructive sm:col-span-2">
@@ -207,7 +208,7 @@ function InvoiceForm({
               <Field id="invoice-receiver.postalCode" label="Código postal" error={errors.receiver?.postalCode?.message}>
                 <Input inputMode="numeric" autoComplete="off" maxLength={5} {...input('receiver.postalCode')} />
               </Field>
-              <Field id="invoice-receiver.cfdiUse" label="Para qué la usa" error={errors.receiver?.cfdiUse?.message}>
+              <Field id="invoice-receiver.cfdiUse" label="Uso de CFDI" error={errors.receiver?.cfdiUse?.message}>
                 <NativeSelect {...input('receiver.cfdiUse')}>
                   <CfdiUseOptions regime={receiver.taxRegime} value={receiver.cfdiUse} />
                 </NativeSelect>
@@ -216,9 +217,9 @@ function InvoiceForm({
           )}
         </fieldset>
 
-        <fieldset className="grid gap-4 sm:grid-cols-2">
-          <legend className="mb-3 font-semibold">¿Cómo paga?</legend>
-          <Field id="invoice-paymentMethod" label="Pago" error={errors.paymentMethod?.message}>
+        <fieldset className="grid gap-4">
+          <legend className="mb-3 font-semibold">Pago</legend>
+          <Field id="invoice-paymentMethod" label="Método de pago" error={errors.paymentMethod?.message}>
             <NativeSelect
               id="invoice-paymentMethod"
               {...register('paymentMethod', {
@@ -231,32 +232,36 @@ function InvoiceForm({
             >
               {INVOICE_PAYMENT_METHODS.map((m) => (
                 <option key={m} value={m}>
-                  {INVOICE_PAYMENT_METHOD_LABELS[m]}
+                  {satLabel(m, INVOICE_PAYMENT_METHOD_LABELS)}
                 </option>
               ))}
             </NativeSelect>
           </Field>
-          {later ? null : (
-            <Field id="invoice-paymentForm" label="Con qué paga" error={errors.paymentForm?.message}>
+          {later ? (
+            <Field id="invoice-paymentForm" label="Forma de pago" error={errors.paymentForm?.message}>
+              <Input id="invoice-paymentForm" readOnly value={satLabel('99', PAYMENT_FORM_LABELS)} />
+            </Field>
+          ) : (
+            <Field id="invoice-paymentForm" label="Forma de pago" error={errors.paymentForm?.message}>
               <NativeSelect {...input('paymentForm')}>
                 <option value="">Elige…</option>
                 {PAYMENT_FORMS.filter((f) => f !== '99').map((f) => (
                   <option key={f} value={f}>
-                    {PAYMENT_FORM_LABELS[f]}
+                    {satLabel(f, PAYMENT_FORM_LABELS)}
                   </option>
                 ))}
               </NativeSelect>
             </Field>
           )}
           {later ? (
-            <p className="text-sm text-muted-foreground sm:col-span-2">
-              Cada vez que pague hay que hacerle su complemento de pago, aquí mismo.
+            <p className="text-sm text-muted-foreground">
+              Por cada pago que recibas hay que hacer un complemento de pago.
             </p>
           ) : null}
         </fieldset>
 
         <fieldset>
-          <legend className="mb-3 font-semibold">¿Qué lleva el PDF?</legend>
+          <legend className="mb-3 font-semibold">Contenido del PDF</legend>
           <label className="flex items-center gap-2 text-sm touch:min-h-11">
             <input type="checkbox" className="size-4 shrink-0" {...register('showVehicle')} />
             Datos del vehículo ({[vehicleLabel(order.vehicle), order.vehicle.plates].filter(Boolean).join(', ')})
@@ -265,7 +270,7 @@ function InvoiceForm({
 
         {missing.length ? (
           <fieldset className="grid min-w-0 gap-3">
-            <legend className="mb-1 font-semibold">Claves del SAT</legend>
+            <legend className="mb-1 font-semibold">Clave de producto o servicio (SAT)</legend>
             <p className="text-sm text-muted-foreground">Elige qué es cada cosa; en las refacciones se guarda para la próxima.</p>
             {missing.map(({ item, index }) => (
               <SatProductPicker
