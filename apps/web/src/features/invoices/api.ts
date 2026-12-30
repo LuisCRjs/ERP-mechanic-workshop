@@ -10,7 +10,6 @@ import {
   orderInvoicesSchema,
   type PaymentForm,
   paymentComplementSchema,
-  satProductSchema,
   type SearchInvoicesInput,
 } from '@erp/shared'
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -74,16 +73,6 @@ export const invoiceDraftQueryOptions = (orderId: string) =>
     queryFn: async () => invoiceDraftSchema.parse((await api.get(`/invoices/orders/${orderId}/draft`)).data),
     staleTime: 0,
     gcTime: 0,
-  })
-
-/** Búsqueda en el catálogo de productos y servicios del SAT. */
-export const satProductsQueryOptions = (q: string) =>
-  queryOptions({
-    queryKey: ['sat-products', q],
-    queryFn: async () => satProductSchema.array().parse((await api.get('/invoices/sat-products', { params: { q } })).data),
-    enabled: q.length >= 3,
-    staleTime: Number.POSITIVE_INFINITY,
-    retry: false,
   })
 
 export const invoicePdfUrl = (id: string) => `/api/invoices/${id}/pdf`

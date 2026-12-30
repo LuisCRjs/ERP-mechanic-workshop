@@ -12,7 +12,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import { Pencil, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { type FieldValues, type Path, useForm } from 'react-hook-form'
+import { type FieldValues, type Path, type PathValue, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import type { z } from 'zod'
 import { Field } from '@/components/field'
@@ -22,10 +22,12 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input'
 import { useCurrentUser } from '@/features/auth/session'
 import { showServerErrors } from '@/features/orders/server-errors'
+import type { SatCatalog } from '@/features/sat/api'
+import { SatKeyField } from '@/features/sat/sat-key-field'
 import { serviceCategoriesQueryOptions, useSaveServiceCategory } from '@/features/services/api'
 import { brandsQueryOptions, categoriesQueryOptions, priceListsQueryOptions, useSaveBrand, useSaveCategory, useSavePriceList } from './api'
 
-type FieldDef = { name: string; label: string; type?: 'text' | 'number' | 'checkbox'; adminOnly?: boolean }
+type FieldDef = { name: string; label: string; type?: 'text' | 'number' | 'checkbox'; /** Clave del SAT, propuesta por el nombre. */ sat?: SatCatalog; adminOnly?: boolean }
 
 /** Diálogo genérico de alta/edición para catálogos sencillos. */
 function CatalogDialog<V extends FieldValues>({
@@ -50,6 +52,8 @@ function CatalogDialog<V extends FieldValues>({
   const {
     register,
     reset,
+    watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = form
   useEffect(() => {
@@ -76,7 +80,18 @@ function CatalogDialog<V extends FieldValues>({
           {fields
             .filter((f) => !f.adminOnly || can(me.role, 'inventory.manage'))
             .map((f) =>
-              f.type === 'checkbox' ? (
+              f.sat ? (
+                <SatKeyField
+                  key={f.name}
+                  id={`catalog-${f.name}`}
+                  label={f.label}
+                  catalog={f.sat}
+                  name={String(watch('name' as Path<V>) ?? '')}
+                  value={String(watch(f.name as Path<V>) ?? '')}
+                  error={errors[f.name]?.message as string | undefined}
+                  onChange={(key) => setValue(f.name as Path<V>, key as PathValue<V, Path<V>>, { shouldDirty: true, shouldValidate: true })}
+                />
+              ) : f.type === 'checkbox' ? (
                 <label key={f.name} className="flex items-center gap-2 text-sm">
                   <input type="checkbox" {...register(f.name as Path<V>)} /> {f.label}
                 </label>
@@ -178,9 +193,9 @@ export function CatalogsPage() {
   const savePriceList = useSavePriceList()
   const [editing, setEditing] = useState<Editing>(null)
   const close = () => setEditing(null)
-  const satFields: FieldDef[] = [
+  const satFields = (sat: SatCatalog): FieldDef[] => [
     { name: 'name', label: 'Nombre' },
-    { name: 'satProductKey', label: 'Clave SAT que se propone (opcional)' },
+    { name: 'satProductKey', label: 'Clave del SAT que se propone (opcional)', sat },
   ]
 
   return (
@@ -254,7 +269,7 @@ export function CatalogsPage() {
           title={editing.item ? 'Editar categoría' : 'Nueva categoría'}
           values={{ name: editing.item?.name ?? '', satProductKey: editing.item?.satProductKey ?? '' }}
           schema={categoryInputSchema}
-          fields={satFields}
+          fields={satFields(editing.kind === 'category' ? 'part' : 'labor')}
           onSave={(data) => {
             const parsed = categoryInputSchema.parse(data)
             return editing.kind === 'category'

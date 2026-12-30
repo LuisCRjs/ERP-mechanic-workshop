@@ -149,7 +149,6 @@ export function createFakeInvoicing() {
       csd = { rfc: 'CACX7605101P8', serialNumber: '30001000000500003416', expiresAt: new Date('2030-01-15T18:00:00Z') }
       return csd
     },
-    searchProducts: async (q) => (q.includes('filtro') ? [{ key: '40161513', description: 'Filtros de aceite' }] : []),
   }
   return {
     provider,

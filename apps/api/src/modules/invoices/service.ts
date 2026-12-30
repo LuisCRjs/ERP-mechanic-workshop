@@ -44,7 +44,7 @@ import { readCfdi } from './cfdi.ts'
 import { renderInvoicePdf } from './invoice-pdf.ts'
 import type { ComplementsService } from './complements.ts'
 import type { DocumentMail } from './document-mail.ts'
-import { type InvoicingProvider, ProviderError, type ProviderLine } from './provider.ts'
+import type { InvoicingProvider, ProviderLine } from './provider.ts'
 import type { InvoiceData, InvoicesRepo } from './repo.ts'
 import { createStamping } from './stamping.ts'
 
@@ -234,15 +234,6 @@ export function createInvoicesService({ users, workshops, provider, complements,
           satProductKey: known(item).productKey,
         })),
       }
-    },
-
-    async searchProducts(q: string) {
-      return stamping
-        .connected()
-        .searchProducts(q)
-        .catch((err: unknown) => {
-          throw err instanceof ProviderError ? new BusinessError(502, err.message) : err
-        })
     },
 
     /** Factura la orden. Si no se supo si quedó, la devuelve `pending`. */

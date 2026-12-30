@@ -42,7 +42,7 @@ function setup(order: OrderDetail, { invoices = [] as Invoice[], complements = [
       return { data: { items: [{ itemId: uid(6), description: 'Filtro de aceite', total: '500.00', satProductKey: null }, { itemId: uid(7), description: 'Mano de obra', total: '500.00', satProductKey: '78181500' }] } }
     }
     if (url.startsWith('/invoices/orders/')) return { data: { ready, invoices, complements } }
-    if (url === '/invoices/sat-products') return { data: [{ key: '40161513', description: 'Filtros de aceite' }] }
+    if (url === '/sat/products') return { data: [{ key: '40161504', name: 'Filtros de aceite' }] }
     if (url.startsWith('/customers/')) return { data: customer }
     if (url === '/workshop') return { data: workshop }
     if (url.startsWith('/payments/orders/')) {
@@ -87,7 +87,7 @@ describe('InvoicesSection', () => {
         receiver: { rfc: 'LOPA800101AB1', legalName: 'ANA LÓPEZ', taxRegime: '612', postalCode: '29000', cfdiUse: 'G03' },
         paymentMethod: 'PUE',
         paymentForm: '01',
-        items: [{ itemId: uid(6), satProductKey: '40161513' }, { itemId: uid(7), satProductKey: '78181500' }],
+        items: [{ itemId: uid(6), satProductKey: '40161504' }, { itemId: uid(7), satProductKey: '78181500' }],
         showVehicle: true,
       }),
     )

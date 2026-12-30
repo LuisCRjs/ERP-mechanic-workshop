@@ -1,4 +1,4 @@
-import type { CancelMotive, Csd, InvoicePaymentMethod, InvoiceReceiver, PaymentForm, SatProduct } from '@erp/shared'
+import type { CancelMotive, Csd, InvoicePaymentMethod, InvoiceReceiver, PaymentForm } from '@erp/shared'
 
 /** Renglón listo para el CFDI: precios sin IVA, el descuento es de todo el renglón. */
 export type ProviderLine = {
@@ -86,7 +86,6 @@ export type InvoicingProvider = {
   refresh: (id: string) => Promise<ProviderInvoice>
   cancel: (id: string, motive: CancelMotive) => Promise<ProviderInvoice>
   xml: (id: string) => Promise<string>
-  searchProducts: (q: string) => Promise<SatProduct[]>
   /** Conectado con la clave real; con la de prueba no se cambia el certificado. */
   live: boolean
   /** Certificado cargado, null si no hay. */

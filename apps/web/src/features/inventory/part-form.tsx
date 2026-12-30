@@ -13,6 +13,7 @@ import {
   PART_REFERENCE_KIND_LABELS,
   PART_REFERENCE_KINDS,
   PART_UNIT_LABELS,
+  PART_UNIT_SAT_KEYS,
   PART_UNITS,
   type PriceList,
   priceFromCost,
@@ -32,6 +33,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useUnsavedChanges } from '@/components/unsaved-changes'
 import { showServerErrors } from '@/features/orders/server-errors'
+import { SatKeyField } from '@/features/sat/sat-key-field'
 import { readApiError } from '@/lib/api'
 import {
   brandsQueryOptions,
@@ -189,7 +191,7 @@ function PartFormInner({
     }
   })
 
-  const input = (name: 'code' | 'name' | 'partNumber' | 'barcode' | 'shelfLocation' | 'minStock' | 'satProductKey' | 'satUnitKey' | 'lastCost' | 'initialStock') => ({
+  const input = (name: 'code' | 'name' | 'partNumber' | 'barcode' | 'shelfLocation' | 'minStock' | 'lastCost' | 'initialStock') => ({
     id: `part-${name}`,
     autoComplete: 'off',
     'aria-invalid': !!errors[name],
@@ -266,6 +268,7 @@ function PartFormInner({
         </div>
       </div>
       <PricesSection />
+      <PartSatKey />
     </>
   )
   const more = (
@@ -311,14 +314,7 @@ function PartFormInner({
       </MorePartGroup>
       <ReferencesSection inset={!compact} />
       <MorePartGroup title="Para facturar" inset={!compact}>
-        <div className="grid items-start gap-4 sm:grid-cols-2">
-          <Field id="part-satProductKey" label="Clave SAT (opcional)" error={errors.satProductKey?.message}>
-            <Input inputMode="numeric" placeholder="De la categoría" {...input('satProductKey')} />
-          </Field>
-          <Field id="part-satUnitKey" label="Clave de unidad SAT (opcional)" error={errors.satUnitKey?.message}>
-            <Input className="uppercase placeholder:normal-case" placeholder="De la unidad" {...input('satUnitKey')} />
-          </Field>
-        </div>
+        <PartSatUnit />
       </MorePartGroup>
       <MorePartGroup inset={!compact}>
         <Field id="part-notes" label="Notas (opcional)" error={errors.notes?.message}>
@@ -378,7 +374,49 @@ function PartFormInner({
   )
 }
 
-const MORE_FIELDS = ['categoryId', 'shelfLocation', 'minStock', 'code', 'origin', 'barcode', 'references', 'satProductKey', 'satUnitKey', 'notes'] as const
+/** Con qué clave del SAT se factura: se propone por el nombre, o se queda la de su categoría. */
+function PartSatKey() {
+  const {
+    watch,
+    setValue,
+    formState: { errors },
+  } = useFormContext<CreatePartFormValues>()
+  const { data: categories = [] } = useQuery(categoriesQueryOptions)
+  const inherited = categories.find((c) => c.id === watch('categoryId'))?.satProductKey
+  return (
+    <SatKeyField
+      id="part-satProductKey"
+      label="Clave del SAT (opcional)"
+      catalog="part"
+      name={watch('name')}
+      value={watch('satProductKey') ?? ''}
+      fallback={inherited ? { key: inherited, from: 'De la categoría' } : null}
+      error={errors.satProductKey?.message}
+      onChange={(key) => setValue('satProductKey', key, { shouldDirty: true, shouldValidate: true })}
+    />
+  )
+}
+
+function PartSatUnit() {
+  const {
+    watch,
+    setValue,
+    formState: { errors },
+  } = useFormContext<CreatePartFormValues>()
+  return (
+    <SatKeyField
+      id="part-satUnitKey"
+      label="Unidad del SAT"
+      catalog="unit"
+      value={watch('satUnitKey') ?? ''}
+      fallback={{ key: PART_UNIT_SAT_KEYS[watch('unit')], from: 'De la unidad' }}
+      error={errors.satUnitKey?.message}
+      onChange={(key) => setValue('satUnitKey', key, { shouldDirty: true, shouldValidate: true })}
+    />
+  )
+}
+
+const MORE_FIELDS = ['categoryId', 'shelfLocation', 'minStock', 'code', 'origin', 'barcode', 'references', 'satUnitKey', 'notes'] as const
 
 /** "Más datos": cerrado dice qué hay adentro o, si ya se llenó algo (también la IA), qué. */
 function MorePartFields({ inset, children }: { inset: boolean; children: ReactNode }) {
@@ -399,14 +437,14 @@ function MorePartFields({ inset, children }: { inset: boolean; children: ReactNo
     v.origin && PART_ORIGIN_LABELS[v.origin],
     text(v.barcode) && 'código de barras',
     count ? (count === 1 ? '1 número más' : `${count} números más`) : null,
-    text(v.satProductKey) || text(v.satUnitKey) ? 'claves del SAT' : null,
+    text(v.satUnitKey) && 'unidad del SAT',
     text(v.notes) && 'notas',
     v.active === false && 'dada de baja',
   ].filter(Boolean)
   return (
     <MoreFields
       title="Más datos"
-      summary={filled.length ? filled.join(', ') : 'Categoría, ubicación, códigos, otros números, claves del SAT y notas'}
+      summary={filled.length ? filled.join(', ') : 'Categoría, ubicación, códigos, otros números y notas'}
       errors={MORE_FIELDS.filter((f) => errors[f]).length}
       inset={inset}
     >

@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "generate": "drizzle-kit generate",
     "migrate": "tsx --env-file-if-exists=../../.env src/migrate.ts",
+    "sat:build": "tsx scripts/build-sat-catalog.ts",
     "studio": "drizzle-kit studio",
     "test": "vitest run --passWithNoTests"
   },

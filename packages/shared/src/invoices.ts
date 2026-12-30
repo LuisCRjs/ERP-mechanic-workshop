@@ -217,10 +217,6 @@ export type InvoiceDraft = z.infer<typeof invoiceDraftSchema>
 /** "Servicios de mantenimiento y reparación": la mano de obra sin clave propia. */
 export const LABOR_SAT_PRODUCT_KEY = '78181500'
 
-export const satProductSchema = z.object({ key: z.string(), description: z.string() })
-export type SatProduct = z.infer<typeof satProductSchema>
-export const searchSatProductsSchema = z.object({ q: z.string().trim().min(3, 'Escribe al menos 3 letras').max(100) })
-
 // ── Facturas ─────────────────────────────────────────────────────────────────
 
 /** Motivos del SAT que no necesitan una factura que la sustituya. */

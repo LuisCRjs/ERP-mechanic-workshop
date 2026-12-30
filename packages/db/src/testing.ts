@@ -32,3 +32,6 @@ export async function prepareTestDatabase(url: string) {
   }
   await runMigrations(url, MIGRATIONS_DIR)
 }
+
+/** Para probar la carga del catálogo del SAT. */
+export { loadSatCatalog } from './sat-catalog.ts'

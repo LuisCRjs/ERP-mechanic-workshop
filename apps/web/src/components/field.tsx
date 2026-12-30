@@ -28,6 +28,17 @@ export function FieldError({ id, children }: { id: string; children?: ReactNode 
 const isControl = (node: ReactNode): node is ReactElement<object> =>
   isValidElement(node) && (typeof node.type !== 'string' || ['input', 'select', 'textarea'].includes(node.type))
 
+/** El texto de una etiqueta; "(opcional)" va más tenue. */
+export function LabelText({ children: label }: { children: string }) {
+  if (!label.endsWith(OPTIONAL)) return label
+  return (
+    <>
+      <span>{label.slice(0, -OPTIONAL.length)}</span>{' '}
+      <span className="font-normal text-muted-foreground">(opcional)</span>
+    </>
+  )
+}
+
 /** Etiqueta + control + mensaje de error, para formularios con React Hook Form. */
 export function Field({
   id,
@@ -40,18 +51,10 @@ export function Field({
   error?: string
   children: ReactNode
 }) {
-  const optional = label.endsWith(OPTIONAL)
   return (
     <div className="grid min-w-0 content-start gap-2">
       <Label htmlFor={id} className="justify-between">
-        {optional ? (
-          <>
-            <span>{label.slice(0, -OPTIONAL.length)}</span>{' '}
-            <span className="font-normal text-muted-foreground">(opcional)</span>
-          </>
-        ) : (
-          label
-        )}
+        <LabelText>{label}</LabelText>
       </Label>
       {error && isControl(children) ? cloneElement(children, errorProps(id, error)) : children}
       <FieldError id={id}>{error}</FieldError>

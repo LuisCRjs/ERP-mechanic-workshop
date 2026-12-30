@@ -8,7 +8,6 @@ import {
   invoiceInputSchema,
   monthSchema,
   searchInvoicesSchema,
-  searchSatProductsSchema,
 } from '@erp/shared'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
@@ -38,9 +37,6 @@ export function invoicesRoutes(service: InvoicesService, complements: Complement
   return new Hono<AuthedEnv>()
     .use(requirePermission('invoices.issue'))
     .get('/', validate('query', searchInvoicesSchema), async (c) => c.json(await service.search(c.var.user, c.req.valid('query'))))
-    .get('/sat-products', validate('query', searchSatProductsSchema), async (c) =>
-      c.json(await service.searchProducts(c.req.valid('query').q)),
-    )
     // Certificado de sello digital del taller: solo el Administrador.
     .get('/certificate', requirePermission('workshop.manage'), async (c) => c.json(await certificate.status()))
     .put(

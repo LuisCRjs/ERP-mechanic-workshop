@@ -36,6 +36,9 @@ import { createDocumentMail } from './modules/invoices/document-mail.ts'
 import type { InvoicingProvider } from './modules/invoices/provider.ts'
 import { createComplementsRepo } from './modules/invoices/complements-repo.ts'
 import { type ComplementsUnit, createComplementsService, createPaymentComplementLookup } from './modules/invoices/complements.ts'
+import { createSatRepo } from './modules/sat/repo.ts'
+import { satRoutes } from './modules/sat/routes.ts'
+import { createSatService } from './modules/sat/service.ts'
 import { createInvoicesRepo } from './modules/invoices/repo.ts'
 import { invoicesRoutes } from './modules/invoices/routes.ts'
 import { createInvoicesService, createOrderInvoices, type InvoicesUnit } from './modules/invoices/service.ts'
@@ -291,6 +294,7 @@ export function createApp({ db, auth, version, logRequests, ai = null, photos = 
   app.route('/work', workRoutes(orders))
   app.route('/workshop', workshopRoutes(workshops))
   app.route('/inventory', inventoryRoutes(inventory))
+  app.route('/sat', satRoutes(createSatService({ repo: createSatRepo(db) })))
   app.route('/services', servicesRoutes(services))
   app.route('/suppliers', suppliersRoutes(suppliers))
   app.route('/expenses', expensesRoutes(expenses))

@@ -38,8 +38,8 @@ import { customerQueryOptions } from '@/features/customers/api'
 import { showServerErrors } from '@/features/orders/server-errors'
 import { orderPaymentsQueryOptions } from '@/features/payments/api'
 import { workshopQueryOptions } from '@/features/workshop/api'
+import { SatKeyField } from '@/features/sat/sat-key-field'
 import { invoiceDraftQueryOptions, useIssueInvoice } from './api'
-import { SatProductPicker } from './sat-product-picker'
 
 /** Lo que ya se sabe del cliente; lo que falte queda vacío para escribirlo. */
 export const receiverOf = (c: Customer): InvoiceFormValues['receiver'] => ({
@@ -273,13 +273,15 @@ function InvoiceForm({
             <legend className="mb-1 font-semibold">Clave de producto o servicio (SAT)</legend>
             <p className="text-sm text-muted-foreground">Elige qué es cada cosa; en las refacciones se guarda para la próxima.</p>
             {missing.map(({ item, index }) => (
-              <SatProductPicker
+              <SatKeyField
                 key={item.itemId}
                 id={`invoice-key-${index}`}
-                description={item.description}
+                label={item.description}
+                catalog="part"
+                name={item.description}
                 value={watch(`items.${index}.satProductKey`)}
                 error={errors.items?.[index]?.satProductKey ? 'Elige una de la lista' : undefined}
-                onPick={(key) => {
+                onChange={(key) => {
                   setValue(`items.${index}.satProductKey`, key, { shouldDirty: true })
                   if (key) clearErrors(`items.${index}.satProductKey`)
                   onDirty(true)
